@@ -115,3 +115,6 @@ InitTestScene*.unity*
 
 # 擬真水族箱模擬器：Aquarium/Capture Screenshot 的輸出
 /[Ss]creenshots/
+
+# macOS Finder 產生的檔案
+.DS_Store
