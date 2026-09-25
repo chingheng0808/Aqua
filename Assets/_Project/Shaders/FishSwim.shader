@@ -126,11 +126,14 @@ Shader "Aquarium/Fish Swim"
 
             struct Varyings
             {
-                float4 positionCS : SV_POSITION;
-                float3 positionWS : TEXCOORD0;
-                float3 normalWS   : TEXCOORD1;
-                float2 uv         : TEXCOORD2;
-                float  fogFactor  : TEXCOORD3;
+                float4 positionCS  : SV_POSITION;
+                float3 positionWS  : TEXCOORD0;
+                float3 normalWS    : TEXCOORD1;
+                float2 uv          : TEXCOORD2;
+                float  fogFactor   : TEXCOORD3;
+                // 法線貼圖需要完整的 TBN 才能從切線空間轉到世界空間
+                float3 tangentWS   : TEXCOORD4;
+                float3 bitangentWS : TEXCOORD5;
                 UNITY_VERTEX_INPUT_INSTANCE_ID
             };
 
@@ -151,6 +154,9 @@ Shader "Aquarium/Fish Swim"
                 output.positionCS = positionInputs.positionCS;
                 output.positionWS = positionInputs.positionWS;
                 output.normalWS = normalInputs.normalWS;
+                // ApplyFishDeform 已經把切線一起旋轉過，這裡帶到 fragment 組 TBN
+                output.tangentWS = normalInputs.tangentWS;
+                output.bitangentWS = normalInputs.bitangentWS;
                 output.uv = input.uv;
                 output.fogFactor = ComputeFogFactor(positionInputs.positionCS.z);
                 return output;
@@ -174,7 +180,16 @@ Shader "Aquarium/Fish Swim"
 
                 InputData inputData = (InputData)0;
                 inputData.positionWS = input.positionWS;
-                inputData.normalWS = normalize(input.normalWS);
+
+                // 把切線空間的法線轉到世界空間。
+                // UniversalFragmentPBR 讀的是 inputData.normalWS —— 少了這一步，
+                // surfaceData.normalTS 會被完全忽略，法線貼圖等於白取樣。
+                float3x3 tangentToWorld = float3x3(
+                    normalize(input.tangentWS),
+                    normalize(input.bitangentWS),
+                    normalize(input.normalWS));
+                inputData.normalWS = normalize(TransformTangentToWorld(surfaceData.normalTS, tangentToWorld));
+                inputData.tangentToWorld = tangentToWorld;
                 inputData.viewDirectionWS = GetWorldSpaceNormalizeViewDir(input.positionWS);
                 inputData.shadowCoord = TransformWorldToShadowCoord(input.positionWS);
                 inputData.fogCoord = input.fogFactor;
