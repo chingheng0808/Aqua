@@ -93,6 +93,9 @@ Shader "Aquarium/Fish Swim"
             Name "ForwardLit"
             Tags { "LightMode" = "UniversalForward" }
 
+            // 魚鰭是薄片幾何，兩面都必須可見；否則從另一側看會像缺少貼圖或尾鰭消失。
+            Cull Off
+
             HLSLPROGRAM
             #pragma target 2.0
             #pragma vertex FishForwardVertex
@@ -270,6 +273,7 @@ Shader "Aquarium/Fish Swim"
 
             ZWrite On
             ColorMask R
+            Cull Off
 
             HLSLPROGRAM
             #pragma target 2.0
