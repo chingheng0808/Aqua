@@ -36,12 +36,11 @@
 
 ## 已知技術細節
 以下為實作時踩過的坑，對照 Unity 6000.6.3f1 / URP 17.6.0 驗證；升版後請重新確認
-- URP 透明材質只需設定 `_Surface` 與 `_Blend`，其餘混合狀態、關鍵字、renderQueue 由 MaterialPostprocessor 在 import 時重算，手寫 `_SrcBlend` 會被覆蓋
-- 材質出現 `_ALPHAPREMULTIPLY_ON` + `_SrcBlend=One` 是 URP preserve specular lighting 的正確行為（高光刻意不隨 alpha 衰減），不是 bug
-- 燈光強度單位是 Candela。因為高光不受透明度衰減、多層透明面又會累加，強度要設得比直覺低很多
+- URP 透明材質只需設定 `_Surface` 與 `_Blend`；混合狀態、關鍵字、renderQueue 由 MaterialPostprocessor 在 import 時重算，手寫 `_SrcBlend` 會被覆蓋。因此 `_ALPHAPREMULTIPLY_ON` + `_SrcBlend=One` 是 preserve specular lighting 的正確結果，不是 bug
+- 燈光強度單位是 Candela。透明材質的高光不隨 alpha 衰減、多層透明面會累加，所以實際值遠低於直覺：測試場景的水族燈為 3 candela（見 BuildTestScene.cs）
 - URP 的 Rectangle Area Light 只支援 Baked，照不亮會動的物件；矩形燈具用 emissive mesh + Spot Light 模擬
 - `AssetDatabase.FindAssets` 會連 Packages/ 下套件內建的唯讀資產一起找出來，需以 `path.StartsWith("Assets/")` 過濾
-- 專案為 Linear 色彩空間，截圖需經 sRGB 轉換才不會偏暗
+- 專案為 Linear 色彩空間
 
 ## 專案管理（Linear）
 - 使用 Linear 管理所有工作，團隊為「Aquarium」（代號 AQ），專案為「擬真水族箱模擬器」
