@@ -162,9 +162,13 @@ Shader "Aquarium/Fish Swim"
                 return output;
             }
 
-            half4 FishForwardFragment(Varyings input) : SV_Target
+            half4 FishForwardFragment(Varyings input, FRONT_FACE_TYPE frontFace : FRONT_FACE_SEMANTIC) : SV_Target
             {
                 UNITY_SETUP_INSTANCE_ID(input);
+
+                // 鰭是零厚度平片且此 pass 為 Cull Off，背面 fragment 會沿用正面的
+                // 切線基底。三軸一起翻轉，背面的打光與法線貼圖方向才會正確。
+                half faceSign = IS_FRONT_VFACE(frontFace, 1.0h, -1.0h);
 
                 half4 albedo = SAMPLE_TEXTURE2D(_BaseMap, sampler_BaseMap, input.uv);
                 half4 gloss = SAMPLE_TEXTURE2D(_GlossMap, sampler_GlossMap, input.uv);
@@ -185,9 +189,9 @@ Shader "Aquarium/Fish Swim"
                 // UniversalFragmentPBR 讀的是 inputData.normalWS —— 少了這一步，
                 // surfaceData.normalTS 會被完全忽略，法線貼圖等於白取樣。
                 float3x3 tangentToWorld = float3x3(
-                    normalize(input.tangentWS),
-                    normalize(input.bitangentWS),
-                    normalize(input.normalWS));
+                    normalize(input.tangentWS) * faceSign,
+                    normalize(input.bitangentWS) * faceSign,
+                    normalize(input.normalWS) * faceSign);
                 inputData.normalWS = normalize(TransformTangentToWorld(surfaceData.normalTS, tangentToWorld));
                 inputData.tangentToWorld = tangentToWorld;
                 inputData.viewDirectionWS = GetWorldSpaceNormalizeViewDir(input.positionWS);

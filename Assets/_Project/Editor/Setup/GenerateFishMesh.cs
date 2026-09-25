@@ -176,7 +176,7 @@ namespace Aquarium.Editor.Setup
         }
 
         // ------------------------------------------------------------------
-        // 鰭（零厚度平片，位於 x = 0 平面，雙面輸出）
+        // 鰭（零厚度平片，位於 x = 0 平面；雙面由 shader 的 Cull Off 負責）
         // ------------------------------------------------------------------
 
         private static void BuildTailFin(List<Vector3> vertices, List<Vector2> uvs, List<int> triangles)
@@ -193,10 +193,10 @@ namespace Aquarium.Editor.Setup
             var tipBottom = new Vector3(0f, -TailFinHalfHeight, zBack);
             var fork = new Vector3(0f, 0f, zFork); // 後緣中央內凹形成分叉
 
-            AddDoubleSidedTriangle(vertices, uvs, triangles, rootTop, tipTop, fork);
-            AddDoubleSidedTriangle(vertices, uvs, triangles, rootTop, fork, rootMid);
-            AddDoubleSidedTriangle(vertices, uvs, triangles, rootMid, fork, rootBottom);
-            AddDoubleSidedTriangle(vertices, uvs, triangles, rootBottom, fork, tipBottom);
+            AddFinTriangle(vertices, uvs, triangles, rootTop, tipTop, fork);
+            AddFinTriangle(vertices, uvs, triangles, rootTop, fork, rootMid);
+            AddFinTriangle(vertices, uvs, triangles, rootMid, fork, rootBottom);
+            AddFinTriangle(vertices, uvs, triangles, rootBottom, fork, tipBottom);
         }
 
         private static void BuildDorsalFin(List<Vector3> vertices, List<Vector2> uvs, List<int> triangles)
@@ -206,7 +206,7 @@ namespace Aquarium.Editor.Setup
             var rear = new Vector3(0f, BodyTop(DorsalRearU) * 0.92f, ZAt(DorsalRearU));
             var tip = new Vector3(0f, BodyTop(DorsalPeakU) + DorsalHeight, ZAt(DorsalPeakU));
 
-            AddDoubleSidedTriangle(vertices, uvs, triangles, front, tip, rear);
+            AddFinTriangle(vertices, uvs, triangles, front, tip, rear);
         }
 
         private static float ZAt(float u) => HalfLength - u * BodyLength;
@@ -214,9 +214,13 @@ namespace Aquarium.Editor.Setup
         private static float BodyTop(float u) => MaxHalfHeight * BodyProfile(u);
 
         /// <summary>
-        /// 加入一片雙面三角形。鰭是零厚度平片，只輸出單面的話從另一側看會整片消失。
+        /// 加入一片單面鰭三角形。
+        ///
+        /// 刻意「不」在網格層複製出背面：FishSwim shader 的三個 pass 都是 Cull Off，
+        /// 兩種雙面機制並存會讓每個鰭三角形被畫兩次且完全共面，造成 z-fighting
+        /// 與雙倍 overdraw。雙面交給 shader 處理，網格保持單面。
         /// </summary>
-        private static void AddDoubleSidedTriangle(
+        private static void AddFinTriangle(
             List<Vector3> vertices, List<Vector2> uvs, List<int> triangles,
             Vector3 a, Vector3 b, Vector3 c)
         {
@@ -225,11 +229,6 @@ namespace Aquarium.Editor.Setup
             vertices.Add(a); vertices.Add(b); vertices.Add(c);
             uvs.Add(UvFor(a)); uvs.Add(UvFor(b)); uvs.Add(UvFor(c));
             triangles.Add(baseIndex); triangles.Add(baseIndex + 1); triangles.Add(baseIndex + 2);
-
-            // 背面：頂點複製一份並反轉繞序，法線才會朝反方向
-            vertices.Add(a); vertices.Add(b); vertices.Add(c);
-            uvs.Add(UvFor(a)); uvs.Add(UvFor(b)); uvs.Add(UvFor(c));
-            triangles.Add(baseIndex + 3); triangles.Add(baseIndex + 5); triangles.Add(baseIndex + 4);
         }
 
         /// <summary>鰭的 UV 以身體的長軸與高度線性對應，讓貼圖方向與身體一致。</summary>
