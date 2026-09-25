@@ -1,0 +1,151 @@
+using System;
+using System.Reflection;
+using Aquarium.Fish;
+using UnityEditor;
+using UnityEngine;
+using Object = UnityEngine.Object;
+
+namespace Aquarium.Editor.Setup
+{
+    /// <summary>直接執行正式 FishMotor，以固定步長驗證行為；不需要額外測試套件。</summary>
+    public static class ValidateFishMotor
+    {
+        private const BindingFlags PrivateInstance = BindingFlags.Instance | BindingFlags.NonPublic;
+
+        [MenuItem("Aquarium/Validation/Validate Fish Motor")]
+        public static void Run()
+        {
+            if (EditorApplication.isPlayingOrWillChangePlaymode)
+            {
+                Debug.LogWarning("[Aquarium] 請先停止 Play 再執行固定步長驗證。");
+                return;
+            }
+
+            var randomState = UnityEngine.Random.state;
+            try
+            {
+                foreach (var fps in new[] { 30, 60, 120 })
+                {
+                    ValidateAtFrameRate(fps);
+                }
+                Debug.Log("[Aquarium] FishMotor 驗證通過：30／60／120 fps 模擬各 20 秒，衝刺與滑行、stride 耦合、相位連續、左右轉向與阻尼、純俯仰、即時參數、逐魚材質參數、無 Profile 與數值邊界。");
+            }
+            catch (Exception exception)
+            {
+                Debug.LogException(exception);
+            }
+            finally
+            {
+                UnityEngine.Random.state = randomState;
+            }
+        }
+
+        private static void ValidateAtFrameRate(int fps)
+        {
+            var profile = ScriptableObject.CreateInstance<FishProfile>();
+            var fish = new GameObject("__AQ9Validation") { hideFlags = HideFlags.HideAndDontSave };
+            try
+            {
+                var renderer = fish.AddComponent<MeshRenderer>();
+                var material = AssetDatabase.LoadAssetAtPath<Material>(SetupFishMotorTest.MaterialPath);
+                Require(material != null, "找不到 Fish_Basic 材質");
+                renderer.sharedMaterial = material;
+                var motor = fish.AddComponent<FishMotor>();
+                Set(motor, "profile", profile);
+                Invoke(motor, "Awake");
+                motor.DesiredForward = Vector3.forward;
+                Require(Mathf.Abs(motor.TailBeatFrequency - 1.428571f) < 0.0001f, "初始頻率應為約 1.43 Hz");
+
+                var block = new MaterialPropertyBlock();
+                renderer.GetPropertyBlock(block);
+                block.SetFloat("_AQ9Probe", 17f);
+                renderer.SetPropertyBlock(block);
+                var previousPhase = block.GetFloat("_Phase");
+                var accelerated = false;
+                var coasted = false;
+                var wrapped = false;
+                var dt = 1f / fps;
+                for (var i = 0; i < fps * 20; i++)
+                {
+                    if (i == fps * 5)
+                    {
+                        Set(profile, "strideLength", 0.5f);
+                        Set(profile, "waveAmplitude", 0.003f);
+                    }
+                    var previousSpeed = motor.Speed;
+                    Invoke(motor, "Simulate", dt);
+                    renderer.GetPropertyBlock(block);
+                    var phase = block.GetFloat("_Phase");
+                    var expected = Mathf.Repeat(previousPhase + dt * 2f * Mathf.PI * motor.TailBeatFrequency, 2f * Mathf.PI);
+                    Require(Mathf.Abs(Mathf.DeltaAngle(phase * Mathf.Rad2Deg, expected * Mathf.Rad2Deg)) < 0.01f, "改變頻率或跨週期時相位不連續");
+                    Require(Mathf.Abs(motor.TailBeatFrequency * profile.StrideDistance - motor.Speed) < 0.00001f, "游速與擺尾頻率未耦合");
+                    Require(Mathf.Abs(block.GetFloat("_Amplitude") - profile.WaveAmplitude) < 0.00001f, "振幅未即時更新");
+                    Require(block.GetFloat("_AQ9Probe") == 17f && renderer.sharedMaterial == material, "材質或其他逐魚參數被覆寫");
+                    Require(Vector3.Angle(fish.transform.forward, Vector3.forward) < 0.01f, "外部方向遭漂移覆寫");
+                    accelerated |= motor.IsBursting && motor.Speed > previousSpeed;
+                    coasted |= !motor.IsBursting && motor.Speed < previousSpeed;
+                    if (!motor.IsBursting)
+                    {
+                        Require(Mathf.Abs(motor.Speed - previousSpeed * Mathf.Exp(-profile.DragCoefficient * dt)) < 0.00001f, "滑行不是純阻力衰減");
+                    }
+                    wrapped |= phase < previousPhase;
+                    previousPhase = phase;
+                }
+                Require(accelerated && coasted && wrapped, "未完整經過衝刺、滑行與相位跨週期");
+
+                motor.DesiredForward = Vector3.right;
+                Invoke(motor, "Simulate", dt);
+                renderer.GetPropertyBlock(block);
+                var bend = block.GetFloat("_TurnBend");
+                Require(bend > 0f && bend < profile.MaxTurnRate * profile.TurnBendGain, "右轉彎曲方向或阻尼不正確");
+                Require(Vector3.Angle(Vector3.forward, fish.transform.forward) <= profile.MaxTurnRate * dt + 0.01f, "超過最大轉向速度");
+                motor.DesiredForward = fish.transform.forward;
+                Invoke(motor, "Simulate", dt);
+                renderer.GetPropertyBlock(block);
+                Require(block.GetFloat("_TurnBend") > 0f && block.GetFloat("_TurnBend") < bend, "停止轉向時未平滑回正");
+                motor.DesiredForward = Vector3.left;
+                for (var i = 0; i < fps / 2; i++) Invoke(motor, "Simulate", dt);
+                renderer.GetPropertyBlock(block);
+                Require(block.GetFloat("_TurnBend") < 0f, "左轉未反向彎曲");
+
+                fish.transform.rotation = Quaternion.identity;
+                Set(motor, "turnBend", 0f);
+                motor.DesiredForward = new Vector3(0f, 0.5f, 1f).normalized;
+                Invoke(motor, "Simulate", dt);
+                renderer.GetPropertyBlock(block);
+                Require(Mathf.Abs(block.GetFloat("_TurnBend")) < 0.000001f, "純俯仰產生側彎");
+
+                Set(motor, "bursting", true);
+                Set(motor, "stageElapsed", 0.1f);
+                Set(profile, "burstDuration", 0.01f);
+                Invoke(motor, "Simulate", dt);
+                Require(!motor.IsBursting, "衝刺時間未即時生效");
+                Set(profile, "bodyLength", 0f);
+                Set(profile, "strideLength", 0f);
+                Set(profile, "burstIntervalMin", -1f);
+                Set(profile, "burstIntervalMax", -2f);
+                Require(profile.StrideDistance > 0f && profile.BurstIntervalMax >= profile.BurstIntervalMin && profile.BurstIntervalMin > 0f, "參數邊界未保護");
+                Set(motor, "profile", null);
+                var position = fish.transform.position;
+                Invoke(motor, "Simulate", dt);
+                Require(motor.TailBeatFrequency == 0f && fish.transform.position == position, "缺少 Profile 時未安全停止");
+            }
+            finally
+            {
+                Object.DestroyImmediate(fish);
+                Object.DestroyImmediate(profile);
+            }
+        }
+
+        private static void Set(object target, string name, object value) =>
+            target.GetType().GetField(name, PrivateInstance).SetValue(target, value);
+
+        private static void Invoke(object target, string name, params object[] args) =>
+            target.GetType().GetMethod(name, PrivateInstance).Invoke(target, args);
+
+        private static void Require(bool condition, string message)
+        {
+            if (!condition) throw new InvalidOperationException("[AQ-9] " + message);
+        }
+    }
+}

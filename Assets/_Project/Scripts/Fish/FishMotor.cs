@@ -1,0 +1,243 @@
+using UnityEngine;
+
+namespace Aquarium.Fish
+{
+    /// <summary>
+    /// 驅動一條魚的游動與擺尾。
+    ///
+    /// 負責三件事：
+    /// 1. 速度的「衝刺後滑行」節奏
+    /// 2. 朝 <see cref="DesiredForward"/> 平滑轉向
+    /// 3. 依游速累加擺尾相位，並把 _Phase / _Amplitude / _TurnBend 推給 shader
+    ///
+    /// 導航（決定 DesiredForward）不在這裡，由 AQ-10 的缸內導航負責。
+    /// </summary>
+    [DisallowMultipleComponent]
+    [RequireComponent(typeof(MeshRenderer))]
+    public sealed class FishMotor : MonoBehaviour
+    {
+        private static readonly int PhaseId = Shader.PropertyToID("_Phase");
+        private static readonly int AmplitudeId = Shader.PropertyToID("_Amplitude");
+        private static readonly int TurnBendId = Shader.PropertyToID("_TurnBend");
+
+        private const float TwoPi = Mathf.PI * 2f;
+
+        [SerializeField] private FishProfile profile;
+
+        [Tooltip("沒有外部導航時，自行以雜訊緩慢漂移航向。AQ-10 接上導航後關閉")]
+        [SerializeField] private bool wanderWhenUnsteered = true;
+
+        [Tooltip("讓每條魚的擺尾與漂移不同步。留 0 則在 Awake 隨機產生")]
+        [SerializeField] private float seed;
+
+        /// <summary>期望的前進方向，由導航邏輯每幀設定。</summary>
+        public Vector3 DesiredForward
+        {
+            get => desiredForward;
+            set
+            {
+                desiredForward = value;
+                externallySteered = true;
+            }
+        }
+
+        /// <summary>解除外部導航，恢復 Inspector 設定的漂移行為。</summary>
+        public void ClearSteering() => externallySteered = false;
+
+        /// <summary>目前速度（公尺／秒）。</summary>
+        public float Speed => speed;
+
+        /// <summary>目前擺尾頻率（Hz），由速度與 stride 換算。</summary>
+        public float TailBeatFrequency => profile != null ? speed / profile.StrideDistance : 0f;
+
+        public bool IsBursting => bursting;
+
+        private Renderer cachedRenderer;
+        private MaterialPropertyBlock propertyBlock;
+
+        private Vector3 desiredForward;
+        private bool externallySteered;
+        private Quaternion initialHeading;
+        private float phase;
+        private float speed;
+        private float turnBend;
+
+        private bool bursting;
+        private float stageElapsed;
+        private float coastIntervalSample;
+
+        private void Awake()
+        {
+            cachedRenderer = GetComponent<Renderer>();
+            propertyBlock = new MaterialPropertyBlock();
+
+            if (Mathf.Approximately(seed, 0f))
+            {
+                seed = Random.Range(0f, 1000f);
+            }
+
+            // 每條魚的起始相位不同，否則整群會同步擺尾
+            phase = Random.Range(0f, TwoPi);
+            speed = profile != null ? profile.CruiseSpeed : 0f;
+            initialHeading = transform.rotation;
+            if (!externallySteered)
+            {
+                desiredForward = transform.forward;
+            }
+            coastIntervalSample = Random.value;
+            stageElapsed = profile != null ? Random.value * profile.BurstIntervalMin : 0f;
+            if (profile != null)
+            {
+                PushToShader();
+            }
+        }
+
+        private void Update() => Simulate(Time.deltaTime);
+
+        // 保持模擬步驟獨立，Editor 驗證可用固定步長重現加速與轉向。
+        private void Simulate(float deltaTime)
+        {
+            if (profile == null)
+            {
+                return;
+            }
+
+            if (deltaTime <= 0f)
+            {
+                return;
+            }
+
+            UpdateSpeed(deltaTime);
+            UpdateHeading(deltaTime);
+
+            transform.position += transform.forward * (speed * deltaTime);
+
+            UpdatePhase(deltaTime);
+            PushToShader();
+        }
+
+        // ------------------------------------------------------------------
+
+        /// <summary>
+        /// 衝刺後滑行：短暫出力加速，然後停止出力任阻力減速，如此反覆。
+        /// 真實的魚不是等速前進的。
+        /// </summary>
+        private void UpdateSpeed(float deltaTime)
+        {
+            stageElapsed += deltaTime;
+            var duration = bursting
+                ? profile.BurstDuration
+                : Mathf.Lerp(profile.BurstIntervalMin, profile.BurstIntervalMax, coastIntervalSample);
+            if (stageElapsed >= duration || (!bursting && speed <= profile.MinSpeed))
+            {
+                bursting = !bursting;
+                stageElapsed = 0f;
+                if (!bursting)
+                {
+                    coastIntervalSample = Random.value;
+                }
+            }
+
+            if (bursting)
+            {
+                speed = Mathf.MoveTowards(speed, profile.BurstSpeed, profile.BurstAcceleration * deltaTime);
+            }
+            else
+            {
+                // 停止出力後只剩阻力；速度過低時由下一次衝刺恢復動力。
+                speed *= Mathf.Exp(-profile.DragCoefficient * deltaTime);
+            }
+
+            speed = Mathf.Clamp(speed, 0f, profile.BurstSpeed);
+        }
+
+        private void UpdateHeading(float deltaTime)
+        {
+            if (wanderWhenUnsteered && !externallySteered)
+            {
+                desiredForward = WanderDirection();
+            }
+
+            var desired = DesiredForward.sqrMagnitude > 1e-8f
+                ? DesiredForward.normalized
+                : transform.forward;
+
+            var maxRadians = profile.MaxTurnRate * Mathf.Deg2Rad * deltaTime;
+            var newForward = Vector3.RotateTowards(transform.forward, desired, maxRadians, 0f);
+
+            // 以世界上方為 up，魚不做翻滾
+            var previousForward = transform.forward;
+            transform.rotation = Quaternion.LookRotation(newForward, Vector3.up);
+
+            UpdateTurnBend(previousForward, newForward, deltaTime);
+        }
+
+        /// <summary>
+        /// 轉彎時把身體彎成 C 形。必須阻尼平滑 ——
+        /// 直接把角速度餵給 shader，角速度的細微變化會讓身體顫動。
+        /// </summary>
+        private void UpdateTurnBend(Vector3 previousForward, Vector3 newForward, float deltaTime)
+        {
+            // 只取水平偏航；純俯仰不應造成側向彎曲。
+            var previousYaw = Vector3.ProjectOnPlane(previousForward, Vector3.up);
+            var newYaw = Vector3.ProjectOnPlane(newForward, Vector3.up);
+            var yawDelta = previousYaw.sqrMagnitude > 1e-8f && newYaw.sqrMagnitude > 1e-8f
+                ? Vector3.SignedAngle(previousYaw, newYaw, Vector3.up)
+                : 0f;
+            var angularSpeed = yawDelta / deltaTime; // 度／秒
+
+            var target = Mathf.Clamp(
+                angularSpeed * profile.TurnBendGain,
+                -profile.MaxTurnBend,
+                profile.MaxTurnBend);
+
+            // 與幀率無關的指數平滑
+            var blend = 1f - Mathf.Exp(-profile.TurnBendDamping * deltaTime);
+            turnBend = Mathf.Lerp(turnBend, target, blend);
+        }
+
+        /// <summary>
+        /// 擺尾相位每幀累加。
+        ///
+        /// 頻率由 stride length 決定：游得快就擺得快，兩者自動保持一致。
+        /// 累加而非「時間 × 頻率」——後者在頻率改變的瞬間乘積會跳值，尾巴會彈一下。
+        /// </summary>
+        private void UpdatePhase(float deltaTime)
+        {
+            var frequency = speed / profile.StrideDistance;
+            phase += deltaTime * TwoPi * frequency;
+
+            // 長時間累積會讓 float 精度流失造成抖動；sin 有週期性，取模是安全的
+            if (phase > TwoPi)
+            {
+                phase -= TwoPi * Mathf.Floor(phase / TwoPi);
+            }
+        }
+
+        /// <summary>
+        /// 用 MaterialPropertyBlock 寫入逐實例參數。
+        /// 直接改 sharedMaterial 會讓所有魚同步；改 material 則會產生材質實例，
+        /// 階段 2 有大量的魚時兩者都不可行。
+        /// </summary>
+        private void PushToShader()
+        {
+            cachedRenderer.GetPropertyBlock(propertyBlock);
+            propertyBlock.SetFloat(PhaseId, phase);
+            propertyBlock.SetFloat(AmplitudeId, profile.WaveAmplitude);
+            propertyBlock.SetFloat(TurnBendId, turnBend);
+            cachedRenderer.SetPropertyBlock(propertyBlock);
+        }
+
+        /// <summary>
+        /// 佔位用的航向漂移，讓 FishMotor 不必等導航就能單獨測試。
+        /// 用 Perlin 雜訊而非亂數，航向才會連續而不是每幀跳動。
+        /// </summary>
+        private Vector3 WanderDirection()
+        {
+            var t = Time.time * profile.WanderFrequency;
+            var yaw = (Mathf.PerlinNoise(seed, t) - 0.5f) * 2f * profile.WanderYawRange;
+            var pitch = (Mathf.PerlinNoise(seed + 37f, t) - 0.5f) * 2f * profile.WanderPitchRange;
+            return initialHeading * Quaternion.Euler(pitch, yaw, 0f) * Vector3.forward;
+        }
+    }
+}
