@@ -19,7 +19,7 @@ Material:
   m_CustomRenderQueue: -1
   stringTagMap: {}
   disabledShaderPasses: []
-  m_LockedProperties:
+  m_LockedProperties: 
   m_SavedProperties:
     serializedVersion: 3
     m_TexEnvs:
@@ -44,13 +44,13 @@ Material:
     - _AOStrength: 0.8
     - _Amplitude: 0.006
     - _GlossStrength: 0.9
-    - _HeadZ: 0.0215
+    - _HeadZ: 0.024999997
     - _Metallic: 0
     - _NormalScale: 0.85
     - _Phase: 0
     - _Smoothness: 0.58
     - _TailStart: 0.72
-    - _TailZ: -0.0285
+    - _TailZ: -0.024999997
     - _TurnBend: 0
     - _WaveLength: 1
     m_Colors:

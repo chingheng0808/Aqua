@@ -35,7 +35,7 @@ namespace Aquarium.Editor.Setup
             ConfigureTexture(NormalPath, true);
             ConfigureTexture(AoPath, false);
             ConfigureTexture(GlossPath, false);
-            var material = BuildMaterial();
+            var material = BuildMaterial(mesh);
             ApplyToScene(mesh, material);
 
             Debug.Log($"[Aquarium] 孔雀魚匯入完成：{MeshPath}\n材質：{MaterialPath}\n三條魚已改用 FishSwim 貼圖材質。");
@@ -87,7 +87,7 @@ namespace Aquarium.Editor.Setup
             return mesh;
         }
 
-        private static Material BuildMaterial()
+        private static Material BuildMaterial(Mesh mesh)
         {
             var material = AssetDatabase.LoadAssetAtPath<Material>(MaterialPath);
             if (material == null)
@@ -103,8 +103,12 @@ namespace Aquarium.Editor.Setup
             material.SetFloat("_AOStrength", 0.8f);
             material.SetFloat("_GlossStrength", 0.9f);
             material.SetFloat("_WaveLength", 1f);
-            material.SetFloat("_HeadZ", 0.0215f);
-            material.SetFloat("_TailZ", -0.0285f);
+
+            // 從網格實測取值，不可寫死：BuildProjectMesh 會旋轉軸向並重算 bounds，
+            // 範圍由網格決定。兩者對不上時 shader 的 t 會偏移，頭部就不是零振幅。
+            var bounds = mesh.bounds;
+            material.SetFloat("_HeadZ", bounds.max.z);
+            material.SetFloat("_TailZ", bounds.min.z);
             material.SetFloat("_TailStart", 0.72f);
             material.SetTexture("_BaseMap", AssetDatabase.LoadAssetAtPath<Texture2D>(AlbedoPath));
             material.SetTexture("_NormalMap", AssetDatabase.LoadAssetAtPath<Texture2D>(NormalPath));
