@@ -11,6 +11,15 @@ Shader "Aquarium/Fish Swim"
         _Smoothness("Smoothness", Range(0, 1)) = 0.55
         _Metallic("Metallic", Range(0, 1)) = 0.1
 
+        [Header(Guppy Textures)]
+        [MainTexture] _BaseMap("Albedo", 2D) = "white" {}
+        [Normal] _NormalMap("Normal / Bump", 2D) = "bump" {}
+        _AOMap("Ambient Occlusion", 2D) = "white" {}
+        _GlossMap("Gloss", 2D) = "white" {}
+        _NormalScale("Normal Strength", Range(0, 2)) = 1
+        _AOStrength("AO Strength", Range(0, 1)) = 1
+        _GlossStrength("Gloss Influence", Range(0, 1)) = 1
+
         [Header(Swim)]
         _Phase("Phase (由 C# 累加傳入)", Float) = 0
         _Amplitude("Amplitude (公尺)", Float) = 0.006
@@ -41,11 +50,23 @@ Shader "Aquarium/Fish Swim"
             half4 _BaseColor;
             half _Smoothness;
             half _Metallic;
+            half _NormalScale;
+            half _AOStrength;
+            half _GlossStrength;
             float _WaveLength;
             float _HeadZ;
             float _TailZ;
             float _TailStart;
         CBUFFER_END
+
+        TEXTURE2D(_BaseMap);
+        SAMPLER(sampler_BaseMap);
+        TEXTURE2D(_NormalMap);
+        SAMPLER(sampler_NormalMap);
+        TEXTURE2D(_AOMap);
+        SAMPLER(sampler_AOMap);
+        TEXTURE2D(_GlossMap);
+        SAMPLER(sampler_GlossMap);
 
         // 逐實例參數：階段 2 大量的魚各自有不同的相位，才不會整群同步擺尾
         UNITY_INSTANCING_BUFFER_START(PerInstance)
@@ -136,14 +157,17 @@ Shader "Aquarium/Fish Swim"
             {
                 UNITY_SETUP_INSTANCE_ID(input);
 
-                // 階段 7 換上孔雀魚模型時，這裡接上 albedo / normal / AO / gloss 取樣即可，
-                // 不必更動位移邏輯。
+                half4 albedo = SAMPLE_TEXTURE2D(_BaseMap, sampler_BaseMap, input.uv);
+                half4 gloss = SAMPLE_TEXTURE2D(_GlossMap, sampler_GlossMap, input.uv);
+                half ao = SAMPLE_TEXTURE2D(_AOMap, sampler_AOMap, input.uv).r;
                 SurfaceData surfaceData = (SurfaceData)0;
-                surfaceData.albedo = _BaseColor.rgb;
+                surfaceData.albedo = albedo.rgb * _BaseColor.rgb;
                 surfaceData.metallic = _Metallic;
-                surfaceData.smoothness = _Smoothness;
-                surfaceData.occlusion = 1.0h;
+                surfaceData.smoothness = saturate(_Smoothness * lerp(1.0h, gloss.r, _GlossStrength));
+                surfaceData.occlusion = lerp(1.0h, ao, _AOStrength);
                 surfaceData.alpha = 1.0h;
+                surfaceData.normalTS = UnpackNormalScale(
+                    SAMPLE_TEXTURE2D(_NormalMap, sampler_NormalMap, input.uv), _NormalScale);
 
                 InputData inputData = (InputData)0;
                 inputData.positionWS = input.positionWS;
