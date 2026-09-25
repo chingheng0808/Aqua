@@ -47,12 +47,15 @@ namespace Aquarium.Fish
         /// <summary>目前速度（公尺／秒）。</summary>
         public float Speed => speed;
 
+        public FishProfile Profile => profile;
+
         /// <summary>目前擺尾頻率（Hz），由速度與 stride 換算。</summary>
         public float TailBeatFrequency => profile != null ? speed / profile.StrideDistance : 0f;
 
         public bool IsBursting => bursting;
 
         private Renderer cachedRenderer;
+        private FishNavigator navigator;
         private MaterialPropertyBlock propertyBlock;
 
         private Vector3 desiredForward;
@@ -69,6 +72,7 @@ namespace Aquarium.Fish
         private void Awake()
         {
             cachedRenderer = GetComponent<Renderer>();
+            navigator = GetComponent<FishNavigator>();
             propertyBlock = new MaterialPropertyBlock();
 
             if (Mathf.Approximately(seed, 0f))
@@ -108,9 +112,22 @@ namespace Aquarium.Fish
             }
 
             UpdateSpeed(deltaTime);
+            var navigating = navigator != null && navigator.isActiveAndEnabled;
+            if (navigating)
+            {
+                DesiredForward = navigator.Steer(this, deltaTime);
+            }
             UpdateHeading(deltaTime);
+            if (navigating)
+            {
+                speed = Mathf.Min(speed, navigator.GetSpeedLimit(this, deltaTime));
+            }
 
             transform.position += transform.forward * (speed * deltaTime);
+            if (navigating)
+            {
+                navigator.ConstrainPosition(profile);
+            }
 
             UpdatePhase(deltaTime);
             PushToShader();
@@ -162,12 +179,20 @@ namespace Aquarium.Fish
                 ? DesiredForward.normalized
                 : transform.forward;
 
-            var maxRadians = profile.MaxTurnRate * Mathf.Deg2Rad * deltaTime;
-            var newForward = Vector3.RotateTowards(transform.forward, desired, maxRadians, 0f);
-
-            // 以世界上方為 up，魚不做翻滾
+            // 偏航與俯仰共用角速度預算，避免幾乎反向的目標沿大圓路徑向上翻轉。
             var previousForward = transform.forward;
-            transform.rotation = Quaternion.LookRotation(newForward, Vector3.up);
+            var yaw = Mathf.Atan2(previousForward.x, previousForward.z) * Mathf.Rad2Deg;
+            var pitch = Mathf.Asin(Mathf.Clamp(previousForward.y, -1f, 1f)) * Mathf.Rad2Deg;
+            var desiredYaw = desired.x * desired.x + desired.z * desired.z > 1e-8f
+                ? Mathf.Atan2(desired.x, desired.z) * Mathf.Rad2Deg
+                : yaw;
+            var desiredPitch = Mathf.Asin(Mathf.Clamp(desired.y, -1f, 1f)) * Mathf.Rad2Deg;
+            var yawDelta = Mathf.DeltaAngle(yaw, desiredYaw);
+            var pitchDelta = desiredPitch - pitch;
+            var angle = Mathf.Sqrt(yawDelta * yawDelta + pitchDelta * pitchDelta);
+            var blend = angle > 1e-5f ? Mathf.Min(1f, profile.MaxTurnRate * deltaTime / angle) : 1f;
+            transform.rotation = Quaternion.Euler(-(pitch + pitchDelta * blend), yaw + yawDelta * blend, 0f);
+            var newForward = transform.forward;
 
             UpdateTurnBend(previousForward, newForward, deltaTime);
         }

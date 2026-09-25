@@ -1,4 +1,5 @@
 using System.IO;
+using Aquarium.Tank;
 using UnityEditor;
 using UnityEditor.SceneManagement;
 using UnityEngine;
@@ -40,6 +41,12 @@ namespace Aquarium.Editor.Setup
         [MenuItem("Aquarium/Setup/Build Test Scene")]
         public static void Run()
         {
+            if (EditorApplication.isPlayingOrWillChangePlaymode)
+            {
+                Debug.LogWarning("[Aquarium] 請先停止 Play 再重建測試場景。");
+                return;
+            }
+
             // 重建會覆蓋現有場景，先讓使用者決定要不要保存目前的修改。
             if (!EditorSceneManager.SaveCurrentModifiedScenesIfUserWantsTo())
             {
@@ -52,7 +59,8 @@ namespace Aquarium.Editor.Setup
             var materials = CreateMaterials();
 
             BuildRoom(materials);
-            BuildTank(materials);
+            var swimBounds = BuildTank(materials);
+            BuildTestFish.Run(swimBounds);
             BuildLighting(materials);
             BuildCamera();
             ConfigureEnvironment();
@@ -97,7 +105,7 @@ namespace Aquarium.Editor.Setup
                 material: materials.Stand);
         }
 
-        private static void BuildTank(Materials materials)
+        private static SwimBounds BuildTank(Materials materials)
         {
             var tank = new GameObject("Tank");
             tank.transform.position = new Vector3(0f, StandHeight, 0f);
@@ -157,6 +165,10 @@ namespace Aquarium.Editor.Setup
                 position: new Vector3(0f, waterBottom + waterHeight * 0.5f, 0f),
                 size: new Vector3(innerWidth, waterHeight, innerDepth),
                 material: materials.Water);
+
+            var bounds = tank.AddComponent<SwimBounds>();
+            bounds.Configure(new Vector3(TankWidth, TankHeight, TankDepth), GlassThickness, SubstrateThickness, WaterSurfaceGap);
+            return bounds;
         }
 
         private static void BuildLighting(Materials materials)
