@@ -1,0 +1,325 @@
+using System.IO;
+using UnityEditor;
+using UnityEditor.SceneManagement;
+using UnityEngine;
+using UnityEngine.Rendering;
+
+namespace Aquarium.Editor.Setup
+{
+    /// <summary>
+    /// 產生可重複重建的測試場景，作為後續所有視覺工作的基準。
+    ///
+    /// 尺寸一律以公尺為單位（1 unit = 1 公尺）。魚缸為 90×45×45 公分。
+    /// 材質皆為 placeholder，擬真材質分別在階段 3（水體、玻璃）與階段 5（底砂）處理。
+    /// </summary>
+    public static class BuildTestScene
+    {
+        private const string ScenePath = "Assets/_Project/Scenes/AquariumTest.unity";
+        private const string MaterialFolder = "Assets/_Project/Art/Materials";
+
+        // --- 魚缸尺寸（公尺）---
+        private const float TankWidth = 0.9f;
+        private const float TankHeight = 0.45f;
+        private const float TankDepth = 0.45f;
+        private const float GlassThickness = 0.008f;
+
+        /// <summary>缸架高度，讓攝影機能以自然視線平視缸體。</summary>
+        private const float StandHeight = 0.7f;
+
+        private const float SubstrateThickness = 0.05f;
+
+        /// <summary>水位低於缸緣的距離。</summary>
+        private const float WaterSurfaceGap = 0.03f;
+
+        /// <summary>燈具離缸緣的高度。</summary>
+        private const float FixtureGap = 0.22f;
+
+        /// <summary>攝影機距離前玻璃的距離。</summary>
+        private const float CameraDistance = 1.25f;
+
+        [MenuItem("Aquarium/Setup/Build Test Scene")]
+        public static void Run()
+        {
+            // 重建會覆蓋現有場景，先讓使用者決定要不要保存目前的修改。
+            if (!EditorSceneManager.SaveCurrentModifiedScenesIfUserWantsTo())
+            {
+                Debug.Log("[Aquarium] Build Test Scene：使用者取消，未重建。");
+                return;
+            }
+
+            var scene = EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single);
+
+            var materials = CreateMaterials();
+
+            BuildRoom(materials);
+            BuildTank(materials);
+            BuildLighting(materials);
+            BuildCamera();
+            ConfigureEnvironment();
+
+            Directory.CreateDirectory(Path.GetDirectoryName(ScenePath));
+            EditorSceneManager.SaveScene(scene, ScenePath);
+            AssetDatabase.SaveAssets();
+
+            Debug.Log(
+                $"[Aquarium] Build Test Scene：完成\n" +
+                $"場景：{ScenePath}\n" +
+                $"魚缸：{TankWidth * 100f:0}×{TankHeight * 100f:0}×{TankDepth * 100f:0} 公分，" +
+                $"缸底離地 {StandHeight * 100f:0} 公分，水位 {WaterSurfaceGap * 100f:0} 公分低於缸緣");
+        }
+
+        // ------------------------------------------------------------------
+        // 建置
+        // ------------------------------------------------------------------
+
+        private static void BuildRoom(Materials materials)
+        {
+            var room = new GameObject("Room");
+
+            CreateBox("Floor", room.transform,
+                position: new Vector3(0f, -0.025f, 0f),
+                size: new Vector3(6f, 0.05f, 6f),
+                material: materials.Floor);
+
+            CreateBox("BackWall", room.transform,
+                position: new Vector3(0f, 1.3f, 1.6f),
+                size: new Vector3(6f, 2.6f, 0.05f),
+                material: materials.Wall);
+
+            CreateBox("SideWall", room.transform,
+                position: new Vector3(-2.2f, 1.3f, 0f),
+                size: new Vector3(0.05f, 2.6f, 6f),
+                material: materials.Wall);
+
+            CreateBox("Stand", room.transform,
+                position: new Vector3(0f, StandHeight * 0.5f, 0f),
+                size: new Vector3(TankWidth + 0.06f, StandHeight, TankDepth + 0.04f),
+                material: materials.Stand);
+        }
+
+        private static void BuildTank(Materials materials)
+        {
+            var tank = new GameObject("Tank");
+            tank.transform.position = new Vector3(0f, StandHeight, 0f);
+
+            var glass = new GameObject("Glass");
+            glass.transform.SetParent(tank.transform, false);
+
+            var halfWidth = TankWidth * 0.5f;
+            var halfDepth = TankDepth * 0.5f;
+            var glassCenterOffset = halfDepth - GlassThickness * 0.5f;
+            var sideCenterOffset = halfWidth - GlassThickness * 0.5f;
+
+            // 底面
+            CreateBox("Bottom", glass.transform,
+                position: new Vector3(0f, StandHeight + GlassThickness * 0.5f, 0f),
+                size: new Vector3(TankWidth, GlassThickness, TankDepth),
+                material: materials.Glass);
+
+            // 前後兩片（前面朝向攝影機，也就是 -Z）
+            CreateBox("Front", glass.transform,
+                position: new Vector3(0f, StandHeight + TankHeight * 0.5f, -glassCenterOffset),
+                size: new Vector3(TankWidth, TankHeight, GlassThickness),
+                material: materials.Glass);
+
+            CreateBox("Back", glass.transform,
+                position: new Vector3(0f, StandHeight + TankHeight * 0.5f, glassCenterOffset),
+                size: new Vector3(TankWidth, TankHeight, GlassThickness),
+                material: materials.Glass);
+
+            // 左右兩片
+            CreateBox("Left", glass.transform,
+                position: new Vector3(-sideCenterOffset, StandHeight + TankHeight * 0.5f, 0f),
+                size: new Vector3(GlassThickness, TankHeight, TankDepth),
+                material: materials.Glass);
+
+            CreateBox("Right", glass.transform,
+                position: new Vector3(sideCenterOffset, StandHeight + TankHeight * 0.5f, 0f),
+                size: new Vector3(GlassThickness, TankHeight, TankDepth),
+                material: materials.Glass);
+
+            // 缸內可用空間
+            var innerWidth = TankWidth - GlassThickness * 2f;
+            var innerDepth = TankDepth - GlassThickness * 2f;
+            var innerFloor = StandHeight + GlassThickness;
+
+            CreateBox("Substrate", tank.transform,
+                position: new Vector3(0f, innerFloor + SubstrateThickness * 0.5f, 0f),
+                size: new Vector3(innerWidth, SubstrateThickness, innerDepth),
+                material: materials.Substrate);
+
+            // 水體：從底砂上緣到水位線
+            var waterBottom = innerFloor + SubstrateThickness;
+            var waterTop = StandHeight + TankHeight - WaterSurfaceGap;
+            var waterHeight = waterTop - waterBottom;
+
+            CreateBox("WaterVolume", tank.transform,
+                position: new Vector3(0f, waterBottom + waterHeight * 0.5f, 0f),
+                size: new Vector3(innerWidth, waterHeight, innerDepth),
+                material: materials.Water);
+        }
+
+        private static void BuildLighting(Materials materials)
+        {
+            var lighting = new GameObject("Lighting");
+
+            var tankTop = StandHeight + TankHeight;
+            var fixtureY = tankTop + FixtureGap;
+
+            // 燈具外殼：看起來像水族燈的細長方體，本身不發光只是 emissive 材質。
+            CreateBox("Fixture", lighting.transform,
+                position: new Vector3(0f, fixtureY, 0f),
+                size: new Vector3(TankWidth - 0.1f, 0.04f, 0.09f),
+                material: materials.FixtureEmissive);
+
+            // URP 的 Rectangle Area Light 只支援 Baked，無法即時照亮會游動的魚。
+            // 因此用兩盞往下照的 Spot Light 模擬矩形光源，沿缸寬方向配置讓光照均勻。
+            CreateSpotLight("KeyLight_L", lighting.transform,
+                new Vector3(-TankWidth * 0.25f, fixtureY - 0.03f, 0f));
+
+            CreateSpotLight("KeyLight_R", lighting.transform,
+                new Vector3(TankWidth * 0.25f, fixtureY - 0.03f, 0f));
+        }
+
+        private static void BuildCamera()
+        {
+            var go = new GameObject("Main Camera");
+            go.tag = "MainCamera";
+
+            // 缸體中心高度，正前方 1.25 公尺處平視。
+            // 0.8 公尺會讓 90 公分寬的缸佔滿約 87% 畫面寬度，看不到缸體輪廓與周圍房間。
+            var tankCenterY = StandHeight + TankHeight * 0.5f;
+            var frontGlassZ = -TankDepth * 0.5f;
+            go.transform.position = new Vector3(0f, tankCenterY, frontGlassZ - CameraDistance);
+            go.transform.rotation = Quaternion.identity;
+
+            var camera = go.AddComponent<Camera>();
+            camera.fieldOfView = 40f;
+            camera.nearClipPlane = 0.05f;
+            camera.farClipPlane = 50f;
+            camera.clearFlags = CameraClearFlags.SolidColor;
+            camera.backgroundColor = new Color(0.02f, 0.02f, 0.03f);
+        }
+
+        /// <summary>壓低環境光，讓缸內成為畫面中最亮的地方。</summary>
+        private static void ConfigureEnvironment()
+        {
+            RenderSettings.skybox = null;
+            RenderSettings.ambientMode = AmbientMode.Flat;
+            RenderSettings.ambientLight = new Color(0.04f, 0.045f, 0.055f);
+            RenderSettings.fog = false;
+        }
+
+        // ------------------------------------------------------------------
+        // 輔助
+        // ------------------------------------------------------------------
+
+        private static GameObject CreateBox(string name, Transform parent, Vector3 position, Vector3 size, Material material)
+        {
+            var go = GameObject.CreatePrimitive(PrimitiveType.Cube);
+            go.name = name;
+            go.transform.SetParent(parent, false);
+            go.transform.position = position;
+            go.transform.localScale = size;
+            go.GetComponent<MeshRenderer>().sharedMaterial = material;
+            return go;
+        }
+
+        private static void CreateSpotLight(string name, Transform parent, Vector3 position)
+        {
+            var go = new GameObject(name);
+            go.transform.SetParent(parent, false);
+            go.transform.position = position;
+            go.transform.rotation = Quaternion.Euler(90f, 0f, 0f); // 垂直往下照
+
+            var light = go.AddComponent<Light>();
+            light.type = LightType.Spot;
+            light.color = new Color(0.95f, 0.98f, 1f); // 水族燈偏冷白
+            // 單位是 Candela。URP Lit 的透明材質會保留全強度高光（preserve specular），
+            // 過亮會讓堆疊的玻璃與水面高光累加爆白，因此強度要壓得比直覺低。
+            light.intensity = 3f;
+            light.range = 2.5f;
+            light.spotAngle = 110f;
+            light.innerSpotAngle = 45f;
+            light.shadows = LightShadows.Soft;
+            light.shadowStrength = 0.8f;
+        }
+
+        // ------------------------------------------------------------------
+        // 材質
+        // ------------------------------------------------------------------
+
+        private sealed class Materials
+        {
+            public Material Floor;
+            public Material Wall;
+            public Material Stand;
+            public Material Glass;
+            public Material Substrate;
+            public Material Water;
+            public Material FixtureEmissive;
+        }
+
+        private static Materials CreateMaterials()
+        {
+            if (!AssetDatabase.IsValidFolder(MaterialFolder))
+            {
+                Directory.CreateDirectory(MaterialFolder);
+                AssetDatabase.Refresh();
+            }
+
+            return new Materials
+            {
+                Floor = SaveMaterial("TestScene_Floor", new Color(0.18f, 0.17f, 0.16f), smoothness: 0.25f),
+                Wall = SaveMaterial("TestScene_Wall", new Color(0.26f, 0.26f, 0.27f), smoothness: 0.1f),
+                Stand = SaveMaterial("TestScene_Stand", new Color(0.12f, 0.1f, 0.09f), smoothness: 0.35f),
+                Substrate = SaveMaterial("TestScene_Substrate", new Color(0.30f, 0.26f, 0.20f), smoothness: 0.2f),
+                Glass = SaveMaterial("TestScene_Glass", new Color(0.8f, 0.9f, 0.95f, 0.08f), smoothness: 0.95f, transparent: true),
+                // 水體的 smoothness 刻意壓低：它是體積而非表面，高光應由水面而非整個水團產生。
+                Water = SaveMaterial("TestScene_Water", new Color(0.35f, 0.62f, 0.68f, 0.18f), smoothness: 0.35f, transparent: true),
+                FixtureEmissive = SaveMaterial("TestScene_Fixture", new Color(0.9f, 0.95f, 1f), smoothness: 0.5f,
+                    emission: new Color(0.9f, 0.96f, 1f) * 1.5f),
+            };
+        }
+
+        private static Material SaveMaterial(
+            string name,
+            Color color,
+            float smoothness,
+            bool transparent = false,
+            Color? emission = null)
+        {
+            var path = $"{MaterialFolder}/{name}.mat";
+            var material = AssetDatabase.LoadAssetAtPath<Material>(path);
+
+            if (material == null)
+            {
+                material = new Material(Shader.Find("Universal Render Pipeline/Lit"));
+                AssetDatabase.CreateAsset(material, path);
+            }
+
+            material.SetColor("_BaseColor", color);
+            material.SetFloat("_Smoothness", smoothness);
+            material.SetFloat("_Metallic", 0f);
+
+            if (transparent)
+            {
+                // 只設定意圖（透明 + 一般 alpha 混合）。
+                // 實際的 _SrcBlend / _DstBlend / _ZWrite / 關鍵字 / renderQueue 由 URP 的
+                // MaterialPostprocessor 在 import 時依這兩個值重算，手動寫入會被覆蓋且沒有必要。
+                material.SetFloat("_Surface", 1f); // SurfaceType.Transparent
+                material.SetFloat("_Blend", 0f);   // BlendMode.Alpha
+            }
+
+            if (emission.HasValue)
+            {
+                material.EnableKeyword("_EMISSION");
+                material.SetColor("_EmissionColor", emission.Value);
+                material.globalIlluminationFlags = MaterialGlobalIlluminationFlags.RealtimeEmissive;
+            }
+
+            EditorUtility.SetDirty(material);
+            return material;
+        }
+    }
+}
