@@ -112,3 +112,6 @@ InitTestScene*.unity*
 
 # Auto-generated cache in Assets folder
 /[Aa]ssets/[Ss]ceneDependencyCache*
+
+# 擬真水族箱模擬器：Aquarium/Capture Screenshot 的輸出
+/[Ss]creenshots/
