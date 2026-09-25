@@ -1,4 +1,5 @@
 using Aquarium.Fish;
+using Unity.Mathematics;
 using UnityEngine;
 
 namespace Aquarium.Tank
@@ -33,7 +34,7 @@ namespace Aquarium.Tank
                 Shape = (int)shape,
                 Center = transform.TransformPoint(center),
                 Rotation = transform.rotation,
-                HalfSize = Vector3.Scale(Vector3.Max(size, Vector3.one * .001f), scale) * .5f,
+                HalfSize = (float3)Vector3.Scale(Vector3.Max(size, Vector3.one * .001f), scale) * .5f,
                 Radius = Mathf.Max(.001f, radius) * Mathf.Max(scale.x, Mathf.Max(scale.y, scale.z)),
             };
         }
@@ -59,40 +60,39 @@ namespace Aquarium.Tank
         }
     }
 
-    /// <summary>可直接放進 NativeArray 的球／旋轉盒資料。</summary>
+    /// <summary>可直接放進 NativeArray、在 Burst Job 中使用的球／旋轉盒資料。</summary>
     internal struct FishObstacleData
     {
         public int Shape;
-        public Vector3 Center;
-        public Quaternion Rotation;
-        public Vector3 HalfSize;
+        public float3 Center;
+        public quaternion Rotation;
+        public float3 HalfSize;
         public float Radius;
 
         // 球／OBB 的有號距離及外法線，內部為負值。
-        internal float Distance(Vector3 point, out Vector3 normal)
+        internal float Distance(float3 point, out float3 normal)
         {
             if (Shape == 0)
             {
                 var offset = point - Center;
-                var distance = offset.magnitude;
-                normal = distance > 1e-6f ? offset / distance : Vector3.right;
+                var distance = math.length(offset);
+                normal = distance > 1e-6f ? offset / distance : new float3(1f, 0f, 0f);
                 return distance - Radius;
             }
-            var local = Quaternion.Inverse(Rotation) * (point - Center);
-            var closest = new Vector3(Mathf.Clamp(local.x, -HalfSize.x, HalfSize.x),
-                Mathf.Clamp(local.y, -HalfSize.y, HalfSize.y), Mathf.Clamp(local.z, -HalfSize.z, HalfSize.z));
+            var local = math.mul(math.inverse(Rotation), point - Center);
+            var closest = math.clamp(local, -HalfSize, HalfSize);
             var delta = local - closest;
-            if (delta.sqrMagnitude > 1e-12f)
+            if (math.lengthsq(delta) > 1e-12f)
             {
-                normal = Rotation * delta.normalized;
-                return delta.magnitude;
+                normal = math.mul(Rotation, math.normalize(delta));
+                return math.length(delta);
             }
-            var gap = HalfSize - new Vector3(Mathf.Abs(local.x), Mathf.Abs(local.y), Mathf.Abs(local.z));
+            var gap = HalfSize - math.abs(local);
             var axis = gap.x < gap.y ? 0 : 1;
             if (gap.z < gap[axis]) axis = 2;
-            var outward = Vector3.zero;
+            var outward = float3.zero;
             outward[axis] = local[axis] >= 0f ? 1f : -1f;
-            normal = Rotation * outward;
+            normal = math.mul(Rotation, outward);
             return -gap[axis];
         }
     }

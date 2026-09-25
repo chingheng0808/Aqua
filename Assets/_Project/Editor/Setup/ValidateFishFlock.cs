@@ -25,8 +25,9 @@ namespace Aquarium.Editor.Setup
             try
             {
                 ValidateFishSchooling.Run();
+                ValidateNeighborGrid.ValidateEquivalence();
                 LastReport = "";
-                foreach (var count in new[] { 10, 30, 50, 100 })
+                foreach (var count in new[] { 10, 30, 50, 100, 200 })
                     LastReport += Validate(count, SwimObstacleShape.Sphere) + "\n";
                 LastReport += Validate(30, SwimObstacleShape.Box);
                 Debug.Log("[AQ-23] 固定步長結果（每組 60 秒，含局部受驚）\n" + LastReport);
@@ -185,7 +186,13 @@ namespace Aquarium.Editor.Setup
                     Motors[i] = motor;
                 }
             }
-            public void Dispose() { Object.DestroyImmediate(Root); Object.DestroyImmediate(Profile); }
+            public void Dispose()
+            {
+                // 編輯模式不會執行 OnDisable／OnDestroy，NativeArray 要明確釋放。
+                School.ReleaseBuffers();
+                Object.DestroyImmediate(Root);
+                Object.DestroyImmediate(Profile);
+            }
         }
     }
 }

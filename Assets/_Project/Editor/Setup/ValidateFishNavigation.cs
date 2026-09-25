@@ -146,6 +146,9 @@ namespace Aquarium.Editor.Setup
             }
             finally
             {
+                // 編輯模式不會執行 OnDisable／OnDestroy，NativeArray 要明確釋放。
+                var temporarySchool = root.GetComponent<FishSchool>();
+                if (temporarySchool != null) temporarySchool.ReleaseBuffers();
                 Object.DestroyImmediate(root);
                 foreach (var profile in profiles) if (profile != null) Object.DestroyImmediate(profile);
             }

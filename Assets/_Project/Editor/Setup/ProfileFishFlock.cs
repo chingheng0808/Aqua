@@ -10,12 +10,13 @@ namespace Aquarium.Editor.Setup
     public static class ProfileFishFlock
     {
         private static ProfilerRecorder updateRecorder;
+        private static ProfilerRecorder lateRecorder;
         private static ProfilerRecorder mainRecorder;
         private static ProfilerRecorder gcRecorder;
         private static FishSchool school;
         private static int frames;
         private static int lastFrame;
-        private static double updateTotal, updateMax, mainTotal, frameTotal;
+        private static double updateTotal, updateMax, mainTotal, frameTotal, steerWaitTotal;
         private static long schoolGc, globalGc;
         public static bool Running { get; private set; }
         public static string LastReport { get; private set; }
@@ -31,11 +32,12 @@ namespace Aquarium.Editor.Setup
             school = Object.FindAnyObjectByType<FishSchool>();
             if (school == null) return;
             updateRecorder = ProfilerRecorder.StartNew(ProfilerCategory.Scripts, "Aquarium.FishSchool.Update", 1);
+            lateRecorder = ProfilerRecorder.StartNew(ProfilerCategory.Scripts, "Aquarium.FishSchool.LateUpdate", 1);
             mainRecorder = ProfilerRecorder.StartNew(ProfilerCategory.Internal, "Main Thread", 1);
             gcRecorder = ProfilerRecorder.StartNew(ProfilerCategory.Memory, "GC Allocated In Frame", 1);
             frames = -120;
             lastFrame = -1;
-            updateTotal = updateMax = mainTotal = frameTotal = 0;
+            updateTotal = updateMax = mainTotal = frameTotal = steerWaitTotal = 0;
             schoolGc = globalGc = 0;
             Running = true;
             EditorApplication.update += Sample;
@@ -46,14 +48,17 @@ namespace Aquarium.Editor.Setup
             if (lastFrame == Time.frameCount) return;
             lastFrame = Time.frameCount;
             if (frames++ < 0) return;
-            updateTotal += updateRecorder.LastValue * 1e-6;
-            updateMax = System.Math.Max(updateMax, updateRecorder.LastValue * 1e-6);
+            // 主執行緒時間 = Update（gather、排程）+ LateUpdate（等 Job、scatter）。
+            var schoolMain = (updateRecorder.LastValue + lateRecorder.LastValue) * 1e-6;
+            updateTotal += schoolMain;
+            updateMax = System.Math.Max(updateMax, schoolMain);
+            steerWaitTotal += school.LastSteerMilliseconds;
             mainTotal += mainRecorder.LastValue * 1e-6;
             frameTotal += Time.unscaledDeltaTime * 1000.0;
             schoolGc += school.LastUpdateAllocatedBytes;
             globalGc += gcRecorder.LastValue;
             if (frames < 600) return;
-            LastReport = $"{SystemInfo.processorType}；{school.Count} 魚；600 幀；Unity Profiler Update 有效={updateRecorder.Valid}：平均 {updateTotal / frames:F4} ms／最差 {updateMax:F4} ms；Main Thread 有效={mainRecorder.Valid}：平均 {mainTotal / frames:F3} ms；實際幀間隔 {frameTotal / frames:F3} ms；School GC {schoolGc} B（平均 {schoolGc / (double)frames:F1} B/幀）；Editor 全幀 GC {globalGc / (double)frames:F1} B/幀";
+            LastReport = $"{SystemInfo.processorType}；{school.Count} 魚；600 幀；FishSchool 主執行緒（Update＋LateUpdate，marker 有效={updateRecorder.Valid && lateRecorder.Valid}）：平均 {updateTotal / frames:F4} ms／最差 {updateMax:F4} ms，其中排程＋等待 Job {steerWaitTotal / frames:F4} ms；Main Thread 有效={mainRecorder.Valid}：平均 {mainTotal / frames:F3} ms；實際幀間隔 {frameTotal / frames:F3} ms；School GC {schoolGc} B（平均 {schoolGc / (double)frames:F1} B/幀）；Editor 全幀 GC {globalGc / (double)frames:F1} B/幀";
             Debug.Log("[AQ-23 Play] " + LastReport);
             Stop();
         }
@@ -61,9 +66,10 @@ namespace Aquarium.Editor.Setup
         {
             EditorApplication.update -= Sample;
             updateRecorder.Dispose();
+            lateRecorder.Dispose();
             mainRecorder.Dispose();
             gcRecorder.Dispose();
-            updateRecorder = mainRecorder = gcRecorder = default;
+            updateRecorder = lateRecorder = mainRecorder = gcRecorder = default;
             Running = false;
         }
     }
