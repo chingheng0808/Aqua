@@ -6,7 +6,7 @@ using UnityEngine;
 namespace Aquarium.Editor
 {
     /// <summary>
-    /// 擷取 Game 視窗畫面，存到專案根目錄的 Screenshots/。
+    /// 以固定 Full HD 解析度擷取攝影機畫面，存到專案根目錄的 Screenshots/。
     ///
     /// 編輯模式與 Play 模式走同一條路徑（把攝影機 render 到 RenderTexture），
     /// 因此兩種模式的結果一致，且包含 URP 的後製效果。
@@ -16,9 +16,9 @@ namespace Aquarium.Editor
         private const string OutputFolderName = "Screenshots";
         private const string LatestFileName = "latest.png";
 
-        /// <summary>取不到 Game 視窗尺寸時的退回解析度。</summary>
-        private const int FallbackWidth = 1920;
-        private const int FallbackHeight = 1080;
+        // 不跟著窄小的 Editor Game View 面板輸出，避免截圖只有 800 多像素寬。
+        private const int CaptureWidth = 1920;
+        private const int CaptureHeight = 1080;
 
         // %&s = Cmd+Alt+S（macOS）／Ctrl+Alt+S（Windows）
         [MenuItem("Aquarium/Capture Screenshot %&s")]
@@ -93,20 +93,11 @@ namespace Aquarium.Editor
             return null;
         }
 
-        /// <summary>取 Game 視窗目前的尺寸；取不到時退回 Full HD。</summary>
+        /// <summary>固定使用 Full HD，讓截圖品質不受 Editor Game View 面板大小影響。</summary>
         private static void GetCaptureSize(out int width, out int height)
         {
-            var size = Handles.GetMainGameViewSize();
-            width = Mathf.RoundToInt(size.x);
-            height = Mathf.RoundToInt(size.y);
-
-            if (width > 0 && height > 0)
-            {
-                return;
-            }
-
-            width = FallbackWidth;
-            height = FallbackHeight;
+            width = CaptureWidth;
+            height = CaptureHeight;
         }
     }
 }
