@@ -184,7 +184,10 @@ namespace Aquarium.Fish
                     simulationTime - stimulus.StartTime > .15f) continue;
                 lastSeen = System.Math.Max(lastSeen, stimulus.Sequence);
                 var offset = position - stimulus.Origin;
-                var level = stimulus.Strength * Mathf.Clamp01(1f - offset.magnitude / stimulus.Radius);
+                // 二次衰減：半徑內大部分範圍都維持明顯的驚嚇，只在邊緣快速落到 0。
+                // 線性衰減會讓缸中段的魚只分到 0.2～0.3，看起來幾乎沒有反應。
+                var normalized = Mathf.Clamp01(offset.magnitude / stimulus.Radius);
+                var level = stimulus.Strength * (1f - normalized * normalized);
                 if (level <= state.StartleLevel) continue;
                 state.StartleLevel = level;
                 state.FleeDirection = offset.sqrMagnitude > 1e-10f ? offset.normalized : transforms[index].forward;

@@ -231,7 +231,8 @@ namespace Aquarium.Fish
 
             // 個體巡游。緊密成群時大幅讓位給鄰居 —— 真實的魚在群裡是跟著同伴走，
             // 不是各自奔向自己的目標點；權重不歸零，否則整群會失去漫遊的動力。
-            var wanderWeight = 1f - 0.7f * p.SchoolingTightness;
+            // 0.7 時 tightness 0.9 仍保留 0.37，各自的目標點會把群體拉散。
+            var wanderWeight = 1f - 0.85f * p.SchoolingTightness;
             var direction = (nav.Target - position).normalized * wanderWeight;
             var noiseTime = nav.Elapsed * p.NoiseFrequency;
             direction += new Vector3(
@@ -240,11 +241,12 @@ namespace Aquarium.Fish
                 ValueNoise(nav.NoiseSeed ^ 0x85EBCA6Bu, noiseTime + 27f) - 0.5f) * p.HeadingNoise;
 
             int neighborCount;
-            direction += Schooling(i, count, positions, forwards, parameters, p, position,
+            direction += Schooling(i, count, positions, forwards, speeds, parameters, p, position, nav.StartleLevel,
                 scratchIndices, scratchSqrDistances, out neighborCount, out var neighborSpeedLimit);
             neighborCounts[i] = neighborCount;
 
-            direction += nav.FleeDirection * (nav.StartleLevel * 3f);
+            if (nav.StartleLevel > 0f)
+                direction += FleeAlongWalls(nav.FleeDirection, position, min, max, p, nav.NoiseSeed) * (nav.StartleLevel * 3f);
             direction += DepthPull(p, position, bandLow, bandHigh);
 
             // 納入接下來短時間內的加速，避免滑行低速時開始衝刺卻來不及轉彎。
@@ -335,8 +337,8 @@ namespace Aquarium.Fish
         /// scratch 陣列由呼叫端提供以避免每幀配置；改成 IJobParallelFor 時要改為每個工作執行緒一份。
         /// </summary>
         private static Vector3 Schooling(
-            int i, int count, Vector3[] positions, Vector3[] forwards,
-            FishSteeringParams[] parameters, in FishSteeringParams p, Vector3 position,
+            int i, int count, Vector3[] positions, Vector3[] forwards, float[] speeds,
+            FishSteeringParams[] parameters, in FishSteeringParams p, Vector3 position, float startleLevel,
             int[] scratchIndices, float[] scratchSqrDistances, out int neighborCount, out float speedLimit)
         {
             speedLimit = float.PositiveInfinity;
@@ -346,6 +348,9 @@ namespace Aquarium.Fish
             var separation = Vector3.zero;
             var alignment = Vector3.zero;
             var center = Vector3.zero;
+            // 分離只作用在略大於分離半徑的範圍。範圍過大（原本 1.8 倍）會把整群撐成
+            // 間距 2.5 體長的鬆散一片，緊密度 0.9 與 0 在空間上看不出差別。
+            var separationReach = p.SeparationRadius * SeparationReachScale;
             for (var n = 0; n < neighborCount; n++)
             {
                 var j = scratchIndices[n];
@@ -353,17 +358,32 @@ namespace Aquarium.Fish
                 var distance = Mathf.Sqrt(scratchSqrDistances[n]);
                 alignment += forwards[j];
                 center += positions[j];
-                if (distance < p.SeparationRadius * 1.8f && p.SeparationRadius > 0f)
+                if (distance < separationReach && p.SeparationRadius > 0f)
                 {
                     // 保留距離權重，不再正規化合力；重疊時使用反對稱方向拆開。
                     var away = distance > 1e-6f ? -offset / distance
                         : (i < j ? Vector3.right : Vector3.left);
                     // 預留轉向距離，抵達分離半徑前就開始讓路；近距離迎面時先減速再轉。
+                    // 以相對速度計算接近速率：鄰居若也朝同方向游開（整群一起逃竄或巡游），
+                    // 可用的接近預算要加上它離開的速度。只看自己的航向會讓後排的魚被前排卡住，
+                    // 受驚時一半的時間被限速，逃竄看起來軟弱無力。
                     var closing = -Vector3.Dot(forwards[i], away);
                     if (closing > .01f)
-                        speedLimit = Mathf.Min(speedLimit, Mathf.Max(0f, distance - p.BodyLength * .8f)
-                            * p.MaxTurnRate * Mathf.Deg2Rad * .6f / closing);
-                    separation += away * Mathf.Min(6f, p.SeparationRadius * 1.8f / Mathf.Max(distance, p.SeparationRadius * 0.1f) - 1f);
+                    {
+                        var receding = -Vector3.Dot(forwards[j], away) * speeds[j];
+                        // 受驚時放寬預算：整群轉向逃竄時魚與魚的相對方向會重新排列，
+                        // 維持平時的限速會讓群體中間的魚被鄰居卡到幾乎停住。
+                        var budget = Mathf.Max(0f, distance - p.BodyLength * .8f) * p.MaxTurnRate * Mathf.Deg2Rad * .6f
+                            * (1f + 4f * startleLevel);
+                        speedLimit = Mathf.Min(speedLimit, Mathf.Max(0f, budget + receding) / closing);
+                    }
+                    // 硬核排斥：間距低於 0.75 倍分離半徑才出現，越近越強。
+                    // 只靠 reach/d − 1 在近距離增長太慢（0.6 倍半徑時只有 1），
+                    // 魚多時群體內部的擠壓會把魚壓到穿模；平常約 1 倍半徑的平衡間距不受影響。
+                    var coreRadius = p.SeparationRadius * .75f;
+                    var core = Mathf.Clamp01((coreRadius - distance) / coreRadius);
+                    separation += away * Mathf.Min(6f,
+                        separationReach / Mathf.Max(distance, p.SeparationRadius * 0.1f) - 1f + core * 4f);
                 }
             }
 
@@ -372,12 +392,23 @@ namespace Aquarium.Fish
             center *= inverseCount;
 
             var tightness = p.SchoolingTightness;
-            // 分離保留強弱；對齊及聚集依緊密度增強。tightness=0 在查詢入口直接關閉三項。
-            return separation * (p.SeparationWeight * tightness * 4f)
+            // 分離是避免碰撞，不是群游傾向：tightness = 0 的獨居魚也不該互相穿過，
+            // 所以只讓強度隨緊密度增加，不歸零。獨居時保留較弱的推力就夠了，
+            // 太強會在狹窄的泳層裡把魚推出去。對齊與聚集才由緊密度完全控制。
+            // 聚集以分離半徑為尺度：質心在兩倍分離半徑外就全力靠攏。
+            // 原本以感知半徑為尺度，質心只差幾公分時拉力近乎為零，魚群聚不起來。
+            return separation * (p.SeparationWeight * (1f + 3.05f * tightness))
                 + SafeNormalize(alignment) * (p.AlignmentWeight * tightness * 1.5f)
-                + Vector3.ClampMagnitude((center - position) / Mathf.Max(p.NeighborRadius, 1e-4f), 1f)
+                + Vector3.ClampMagnitude((center - position) / Mathf.Max(p.SeparationRadius * 2f, 1e-4f), 1f)
                     * (p.CohesionWeight * tightness);
         }
+
+        /// <summary>
+        /// 分離力的作用範圍，以分離半徑的倍數表示。
+        /// 緊密群游時，群體內部的魚被外圍的聚集力擠壓，間距會落在約 0.9～1 倍分離半徑。
+        /// 調大會讓間距變大、群體變鬆（1.8 倍時約 2.5 體長，看不出群游）。
+        /// </summary>
+        private const float SeparationReachScale = 1.2f;
 
         /// <summary>最近鄰查詢切點：AQ-24 可替換成網格，Gizmos 共用完全相同的篩選。</summary>
         internal static int FindNeighbors(int i, int count, Vector3[] positions,
@@ -386,7 +417,7 @@ namespace Aquarium.Fish
             var p = parameters[i];
             var position = positions[i];
             var neighborCount = 0;
-            if (p.NeighborRadius <= 0f || p.SchoolingTightness <= 0f) return 0;
+            if (p.NeighborRadius <= 0f) return 0;
 
             var capacity = Mathf.Min(p.MaxNeighbors, scratchIndices.Length);
             var radiusSqr = p.NeighborRadius * p.NeighborRadius;
@@ -424,6 +455,41 @@ namespace Aquarium.Fish
                 if (sqrDistances[n] > sqrDistances[slot]) slot = n;
             }
             return slot;
+        }
+
+        /// <summary>
+        /// 逃離方向沿著缸壁滑開。
+        ///
+        /// 直接用「遠離敲擊點」的方向，魚群若離對面的玻璃不遠，會正對著牆全速衝過去：
+        /// 避牆力把逃離力消掉、靠牆限速又把速度卡住，逃竄只剩一半的速度。
+        /// 這裡依離牆距離削減朝牆的分量，削掉多少就補回多少側向分量，
+        /// 方向會隨著接近牆面連續地轉向側面，魚貼著牆全速逃開。
+        /// 側向一律朝空間較大（靠缸中央）的一側，同一群的魚會選到同一側，不會被拆成兩半。
+        /// </summary>
+        private static Vector3 FleeAlongWalls(Vector3 flee, Vector3 position, Vector3 min, Vector3 max,
+            in FishSteeringParams p, uint seed)
+        {
+            // 範圍依逃竄速度計算：要在撞牆前轉過去，需要約 1.5 倍探測時間的路程。
+            var range = Mathf.Max(Mathf.Max(p.AvoidanceDistance * 2f, p.BodyLength * 4f),
+                p.BurstSpeed * p.LookAheadSeconds * 1.5f);
+            var slid = flee;
+            for (var axis = 0; axis < 3; axis++)
+            {
+                var component = flee[axis];
+                if (Mathf.Abs(component) < 1e-5f) continue;
+                var distance = component > 0f ? max[axis] - position[axis] : position[axis] - min[axis];
+                slid[axis] = component * Mathf.Clamp01(distance / range);
+            }
+
+            var lost = Mathf.Clamp01(1f - slid.sqrMagnitude);
+            if (lost <= 1e-4f) return flee;
+            var side = Vector3.Cross(Vector3.up, flee);
+            side.y = 0f;
+            if (side.sqrMagnitude < 1e-6f) side = Vector3.right;
+            side.Normalize();
+            var toCenter = Vector3.Dot(side, (min + max) * 0.5f - position);
+            var sign = Mathf.Abs(toCenter) > 1e-4f ? Mathf.Sign(toCenter) : ((seed & 2u) == 0u ? 1f : -1f);
+            return (slid + side * (sign * Mathf.Sqrt(lost))).normalized;
         }
 
         /// <summary>

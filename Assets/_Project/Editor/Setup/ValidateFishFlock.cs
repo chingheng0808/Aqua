@@ -12,6 +12,9 @@ namespace Aquarium.Editor.Setup
     public static class ValidateFishFlock
     {
         private const float Dt = 1f / 60f;
+
+        /// <summary>間距低於「分離半徑 × 此值」視為穿模。</summary>
+        private const float OverlapRatio = 0.6f;
         public static string LastReport { get; private set; }
 
         [MenuItem("Aquarium/Setup/Validate Fish Flock")]
@@ -42,6 +45,8 @@ namespace Aquarium.Editor.Setup
                 var distance = new float[count];
                 var closeFrames = new int[count * count];
                 var longestClose = 0;
+                var overlapFrames = new int[count * count];
+                var longestOverlap = 0;
                 var worstPair = "";
                 var minGap = float.PositiveInfinity;
                 var minObstacle = float.PositiveInfinity;
@@ -89,16 +94,21 @@ namespace Aquarium.Editor.Setup
                             var tightness = Mathf.Clamp01(p.SchoolingTightness + level * p.StartleTightnessBoost);
                             var separation = p.SeparationRadius * Mathf.Lerp(1.2f, .85f, tightness);
                             closeFrames[slot] = gap < separation ? closeFrames[slot] + 1 : 0;
-                            if (frame > 120 && closeFrames[slot] > longestClose)
+                            if (frame > 120) longestClose = Math.Max(longestClose, closeFrames[slot]);
+                            // 穿模：間距低於 0.6 倍分離半徑（燈科魚約 0.85 體長）。
+                            // 緊密群游時群體內部會被壓到約 1 倍分離半徑，這是正常的擠壓而不是穿模，
+                            // 所以「低於分離半徑的時間」只列入摘要供參考，不作為失敗條件。
+                            overlapFrames[slot] = gap < separation * OverlapRatio ? overlapFrames[slot] + 1 : 0;
+                            if (frame > 120 && overlapFrames[slot] > longestOverlap)
                             {
-                                longestClose = closeFrames[slot];
+                                longestOverlap = overlapFrames[slot];
                                 worstPair = $"{i}/{j} at {current:F4} / {motors[j].transform.position:F4}";
                             }
                         }
                     }
                 }
                 var shortestTravel = Mathf.Min(distance);
-                var summary = $"{count} 魚／{shape}: steer 平均 {totalMs / 3480:F4} ms、最差 {worstMs:F4} ms；GC {allocated} B；硬夾 {school.HardClampCount}；最小魚距 {minGap:F4} m、連續近距 {longestClose * Dt:F2} s；障礙表面距 {minObstacle:F4} m；最少路程 {shortestTravel:F2} m；速度 {minSpeed:F3}–{maxSpeed:F3} m/s；受驚峰值 {maxStartle:F2}";
+                var summary = $"{count} 魚／{shape}: steer 平均 {totalMs / 3480:F4} ms、最差 {worstMs:F4} ms；GC {allocated} B；硬夾 {school.HardClampCount}；最小魚距 {minGap:F4} m、低於分離半徑最長 {longestClose * Dt:F2} s、穿模最長 {longestOverlap * Dt:F2} s；障礙表面距 {minObstacle:F4} m；最少路程 {shortestTravel:F2} m；速度 {minSpeed:F3}–{maxSpeed:F3} m/s；受驚峰值 {maxStartle:F2}";
                 Debug.Log("[AQ-23] " + summary);
                 Require(allocated == 0, "模擬每幀產生 GC");
                 Require(school.HardClampCount <= 1, "硬夾次數過高");
@@ -106,7 +116,7 @@ namespace Aquarium.Editor.Setup
                 if (shortestTravel < .6f)
                     for (var i = 0; i < count; i++) Debug.Log($"魚{i} 路程{distance[i]} pos{motors[i].transform.position:F4} fwd{motors[i].transform.forward:F4} desired{motors[i].DesiredForward:F4} speed{motors[i].Speed}");
                 Require(shortestTravel > .6f, "魚長時間停滯 " + worstPair);
-                Require(longestClose * Dt < 2f, "魚持續重疊超過 2 秒 " + worstPair);
+                Require(longestOverlap * Dt < 1f, "魚持續穿模超過 1 秒 " + worstPair);
                 Require(maxStartle > .5f && school.GetStartleLevel(0) < .001f, "受驚未觸發或未衰減");
                 return summary;
             }

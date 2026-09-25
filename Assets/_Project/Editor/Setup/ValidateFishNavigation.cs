@@ -162,7 +162,12 @@ namespace Aquarium.Editor.Setup
             var radius = Mathf.Max(
                 FishNavigationSettings.Default.ClearanceBodyLengths * bodyLength,
                 bodyLength * 0.9f + profile.WaveAmplitude + profile.MaxTurnBend);
-            return bounds.GetInsetBounds(radius);
+            // 容差 0.01 mm：steering 的留白會乘上 lossyScale，而 lossyScale 由旋轉矩陣反算，
+            // 依朝向在 0.99999994～1.0000007 之間浮動。硬夾回剛好落在角落時，
+            // 兩邊只差最後一個位元就會被判定出界，曾讓驗證隨軌跡偶發失敗。
+            var inset = bounds.GetInsetBounds(radius);
+            inset.Expand(1e-5f);
+            return inset;
         }
 
         private static void Set(object target, string name, object value) => target.GetType().GetField(name, Flags).SetValue(target, value);

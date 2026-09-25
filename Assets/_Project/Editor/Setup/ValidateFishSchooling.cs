@@ -28,8 +28,9 @@ namespace Aquarium.Editor.Setup
                 Set(profile, "schoolingTightness", 0f);
                 p[0] = new FishSteeringParams(profile, FishNavigationSettings.Default, 1f, 0);
                 Require(p[0].SeparationRadius > radius, "緊密度未縮小分離半徑");
-                Require(FishSteering.FindNeighbors(0, 5, positions, p, indices, distances) == 0, "緊密度零未關閉群游");
-                Debug.Log("[AQ-20] 最近鄰、數量上限、同種隔離、重疊處理、緊密度零與分離半徑驗證通過。");
+                // 緊密度零只關閉對齊與聚集；鄰居仍要查詢，分離（避免碰撞）才能運作。
+                Require(FishSteering.FindNeighbors(0, 5, positions, p, indices, distances) == 2, "緊密度零時未查詢鄰居，分離會失效");
+                Debug.Log("[AQ-20] 最近鄰、數量上限、同種隔離、重疊處理、緊密度零仍保留分離、分離半徑驗證通過。");
             }
             finally { UnityEngine.Object.DestroyImmediate(profile); }
         }

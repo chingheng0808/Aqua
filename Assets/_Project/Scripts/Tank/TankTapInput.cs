@@ -9,7 +9,8 @@ namespace Aquarium.Tank
     {
         [SerializeField] private Camera viewCamera;
         [SerializeField] private FishSchool school;
-        [Min(.01f)] [SerializeField] private float radius = .32f;
+        [Tooltip("受驚範圍（公尺），從玻璃命中點起算。預設約等於缸深，敲前玻璃時後排的魚也會有輕微反應")]
+        [Min(.01f)] [SerializeField] private float radius = .45f;
         [Range(0f, 1f)] [SerializeField] private float strength = 1f;
         private readonly RaycastHit[] hits = new RaycastHit[32];
 
