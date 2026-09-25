@@ -6,18 +6,20 @@ using UnityEngine;
 namespace Aquarium.Fish
 {
     /// <summary>
-    /// 一條魚的 steering 參數，由 FishProfile 與 FishSchool 的導航設定每幀在主執行緒烘出來。
+    /// 一條魚的 steering 參數。FishProfile 與導航設定只在變更時於主執行緒烘一次（AQ-26）；
+    /// 受驚程度每幀不同，由 Job 以 <see cref="WithStartle"/> 從基準值調變出當幀的參數。
     /// 只放數值型別：blittable，直接放在 NativeArray 裡給 Burst Job 讀。
     /// </summary>
-    internal readonly struct FishSteeringParams
+    internal struct FishSteeringParams
     {
         public readonly float BodyLength;
         /// <summary>魚中心與缸壁之間要保留的距離，已含半身、尾鰭擺幅與物件縮放。</summary>
         public readonly float ClearanceRadius;
-        public readonly float BurstSpeed;
+        /// <summary>當幀的衝刺速度上限，已含受驚加成。</summary>
+        public float BurstSpeed { get; private set; }
         public readonly float BurstAcceleration;
-        /// <summary>最大角速度（度／秒）。</summary>
-        public readonly float MaxTurnRate;
+        /// <summary>當幀的最大角速度（度／秒），已含受驚加成。</summary>
+        public float MaxTurnRate { get; private set; }
         public readonly float ArrivalDistance;
         public readonly float TargetInset;
         public readonly float TargetLifetime;
@@ -36,17 +38,27 @@ namespace Aquarium.Fish
         /// </summary>
         public readonly int SpeciesId;
         public readonly float NeighborRadius;
-        public readonly float SeparationRadius;
+        /// <summary>當幀的分離半徑，隨受驚後的緊密度縮放。</summary>
+        public float SeparationRadius { get; private set; }
         public readonly float SeparationWeight;
         public readonly float AlignmentWeight;
         public readonly float CohesionWeight;
-        public readonly float SchoolingTightness;
+        /// <summary>當幀的群游緊密度，已含受驚加成。</summary>
+        public float SchoolingTightness { get; private set; }
         public readonly int MaxNeighbors;
 
         /// <summary>偏好泳層，0 = 缸底、1 = 水面。實際高度在 steer 時才換算。</summary>
         public readonly float PreferredDepthMin;
         public readonly float PreferredDepthMax;
         public readonly float DepthWeight;
+
+        // 受驚調變的基準值。
+        private readonly float baseBurstSpeed;
+        private readonly float fleeSpeedMultiplier;
+        private readonly float baseMaxTurnRate;
+        private readonly float baseTightness;
+        private readonly float tightnessBoost;
+        private readonly float baseSeparationRadius;
 
         // 建構子讀 FishProfile（managed），只在主執行緒呼叫；Job 只讀烘好的欄位。
         public FishSteeringParams(FishProfile profile, in FishNavigationSettings settings, float scale, int speciesIndex, float startleLevel = 0f)
@@ -57,9 +69,10 @@ namespace Aquarium.Fish
             ClearanceRadius = Mathf.Max(
                 settings.ClearanceBodyLengths * bodyLength,
                 bodyLength * 0.9f + profile.WaveAmplitude + profile.MaxTurnBend) * scale;
-            BurstSpeed = profile.BurstSpeed * Mathf.Lerp(1f, profile.FleeSpeedMultiplier, startleLevel);
+            baseBurstSpeed = profile.BurstSpeed;
+            fleeSpeedMultiplier = profile.FleeSpeedMultiplier;
             BurstAcceleration = profile.BurstAcceleration;
-            MaxTurnRate = profile.MaxTurnRate * (1f + startleLevel);
+            baseMaxTurnRate = profile.MaxTurnRate;
             ArrivalDistance = Mathf.Max(0.01f, settings.ArrivalBodyLengths * bodyLength);
             TargetInset = Mathf.Max(0f, settings.TargetInsetBodyLengths * bodyLength);
             TargetLifetime = Mathf.Max(0.1f, settings.TargetLifetime);
@@ -70,18 +83,42 @@ namespace Aquarium.Fish
             HeadingNoise = Mathf.Max(0f, settings.HeadingNoise);
             NoiseFrequency = Mathf.Max(0f, settings.NoiseFrequency);
 
-            var tightness = Mathf.Clamp01(profile.SchoolingTightness + profile.StartleTightnessBoost * startleLevel);
+            baseTightness = profile.SchoolingTightness;
+            tightnessBoost = profile.StartleTightnessBoost;
             SpeciesId = speciesIndex;
             NeighborRadius = profile.NeighborRadius * scale;
-            SeparationRadius = profile.SeparationRadius * scale * Mathf.Lerp(1.2f, 0.85f, tightness);
+            baseSeparationRadius = profile.SeparationRadius * scale;
             SeparationWeight = profile.SeparationWeight;
             AlignmentWeight = profile.AlignmentWeight;
             CohesionWeight = profile.CohesionWeight;
-            SchoolingTightness = tightness;
             MaxNeighbors = profile.MaxNeighbors;
             PreferredDepthMin = profile.PreferredDepthMin;
             PreferredDepthMax = profile.PreferredDepthMax;
             DepthWeight = profile.DepthWeight;
+
+            BurstSpeed = 0f;
+            MaxTurnRate = 0f;
+            SeparationRadius = 0f;
+            SchoolingTightness = 0f;
+            ApplyStartle(startleLevel);
+        }
+
+        /// <summary>以基準值套上受驚程度，回傳當幀參數。純數值運算，可在 Burst Job 中呼叫。</summary>
+        public readonly FishSteeringParams WithStartle(float startleLevel)
+        {
+            var result = this;
+            result.ApplyStartle(startleLevel);
+            return result;
+        }
+
+        private void ApplyStartle(float startleLevel)
+        {
+            var level = math.saturate(startleLevel);
+            BurstSpeed = baseBurstSpeed * math.lerp(1f, fleeSpeedMultiplier, level);
+            MaxTurnRate = baseMaxTurnRate * (1f + level);
+            var tightness = math.saturate(baseTightness + tightnessBoost * level);
+            SeparationRadius = baseSeparationRadius * math.lerp(1.2f, 0.85f, tightness);
+            SchoolingTightness = tightness;
         }
     }
 

@@ -109,14 +109,14 @@ namespace Aquarium.Editor.Setup
                 Require(block.GetFloat("_TurnBend") < 0f, "左轉未反向彎曲");
 
                 fish.transform.rotation = Quaternion.identity;
-                Set(motor, "turnBend", 0f);
+                motor.State.TurnBend = 0f;
                 motor.DesiredForward = new Vector3(0f, 0.5f, 1f).normalized;
                 Invoke(motor, "Simulate", dt);
                 renderer.GetPropertyBlock(block);
                 Require(Mathf.Abs(block.GetFloat("_TurnBend")) < 0.000001f, "純俯仰產生側彎");
 
-                Set(motor, "bursting", true);
-                Set(motor, "stageElapsed", 0.1f);
+                motor.State.Bursting = true;
+                motor.State.StageElapsed = 0.1f;
                 Set(profile, "burstDuration", 0.01f);
                 Invoke(motor, "Simulate", dt);
                 Require(!motor.IsBursting, "衝刺時間未即時生效");

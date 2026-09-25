@@ -161,8 +161,17 @@ namespace Aquarium.Fish
         public float WanderPitchRange => Mathf.Clamp(wanderPitchRange, 0f, 80f);
         public float WanderFrequency => Mathf.Max(0f, wanderFrequency);
 
+        /// <summary>
+        /// 每次 Inspector 修改（OnValidate）遞增。FishSchool 據此判斷是否要重烘 Job 用的參數，
+        /// 不必每幀讀 managed 的 Profile（AQ-26）。直接改欄位而不經 OnValidate 的程式碼不會被偵測到。
+        /// </summary>
+        internal int Version => version;
+
+        [System.NonSerialized] private int version;
+
         private void OnValidate()
         {
+            version++;
             bodyLength = BodyLength;
             strideLength = StrideLength;
             burstSpeed = BurstSpeed;

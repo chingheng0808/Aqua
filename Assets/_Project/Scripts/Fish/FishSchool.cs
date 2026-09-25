@@ -5,6 +5,7 @@ using Unity.Jobs;
 using Unity.Mathematics;
 using Unity.Profiling;
 using UnityEngine;
+using UnityEngine.Jobs;
 
 namespace Aquarium.Fish
 {
@@ -61,18 +62,19 @@ namespace Aquarium.Fish
     }
 
     /// <summary>
-    /// 場景中唯一的群游管理器。每幀依序做四件事：
+    /// 場景中唯一的群游管理器。Update 在主執行緒只做檢查與排程，整條管線以 Job dependency 串接：
     ///
     /// <list type="number">
-    /// <item>推進每條魚的衝刺滑行節奏（steering 要用本幀的速度）</item>
-    /// <item><b>gather</b>（Update，主執行緒）：把 Transform 讀進 SoA 的 NativeArray、烘參數</item>
-    /// <item><b>steer</b>（Burst Job，工作執行緒）：網格建表 → 每條魚平行計算期望航向與速度上限</item>
-    /// <item><b>scatter</b>（LateUpdate，主執行緒）：等 Job 完成，寫回 FishMotor、移動、硬性夾制</item>
+    /// <item><b>gather</b>（<see cref="FishGatherJob"/>，唯讀 Transform）：受驚衰減、衝刺滑行節奏、當幀參數</item>
+    /// <item><b>steer</b>（<see cref="FishGridBuildJob"/> → <see cref="FishSteerJob"/>）：期望航向與速度上限</item>
+    /// <item><b>motion</b>（<see cref="FishMotionJob"/>，寫 Transform）：轉向、移動、擺尾相位、硬性夾制</item>
+    /// <item>LateUpdate（主執行緒）：等 Job 完成，把擺尾參數推給 shader</item>
     /// </list>
     ///
-    /// steer 在 Update 排程、LateUpdate 才取結果，中間主執行緒可以做其他事；
+    /// 全部在 Update 排程、LateUpdate 才取結果，中間主執行緒可以做其他事；
     /// 魚的移動仍在同一幀、渲染之前完成。Editor 驗證的 <see cref="Simulate"/> 則排程後立即完成。
     ///
+    /// 物種參數只在 FishProfile 或導航設定變更時重烘（AQ-26），受驚造成的調變由 Job 每幀套上。
     /// NativeArray 只在容量不足時成長，執行期不配置記憶體。
     /// 釋放時機：OnDisable／OnDestroy；編輯模式的臨時 School 由驗證腳本呼叫 <see cref="ReleaseBuffers"/>；
     /// 另外在 assembly reload 前統一釋放所有殘留的緩衝區，避免洩漏警告。
@@ -81,12 +83,13 @@ namespace Aquarium.Fish
     public sealed class FishSchool : MonoBehaviour
     {
         private const int InitialCapacity = 16;
+        private const int StartleCapacity = 16;
         private static readonly ProfilerMarker UpdateMarker = new ProfilerMarker("Aquarium.FishSchool.Update");
         private static readonly ProfilerMarker LateUpdateMarker = new ProfilerMarker("Aquarium.FishSchool.LateUpdate");
         private static readonly ProfilerMarker SteerMarker = new ProfilerMarker("Aquarium.FishSchool.Steer");
 
         /// <summary>
-        /// 主執行緒花在 steer 上的時間（排程加上等待 Job 完成）。
+        /// 主執行緒花在 Job 管線上的時間（gather → steer → motion 的排程加上等待完成）。
         /// Editor 驗證排程後立即等待，所以等於 Job 的實際耗時；Play 模式中 Job 通常在
         /// LateUpdate 之前就跑完，這個值會接近 0。
         /// </summary>
@@ -156,13 +159,25 @@ namespace Aquarium.Fish
         [System.NonSerialized] private Transform[] transforms;
         [System.NonSerialized] private FishMotor[] motors;
         [System.NonSerialized] private FishProfile[] profiles;
+        // 各條魚上次烘參數時的 FishProfile.Version，不同就重烘。
+        [System.NonSerialized] private int[] bakedVersions;
+        [System.NonSerialized] private int navigationVersion;
+        [System.NonSerialized] private int bakedNavigationVersion;
+        [System.NonSerialized] private float maxNeighborRadius;
+
+        // 與上面的陣列同順序；Unregister 的「以最後一個槽位填補」正好對應 RemoveAtSwapBack。
+        [System.NonSerialized] private TransformAccessArray transformAccess;
 
         // SoA：每個索引對應一條魚，全部是 Persistent 的 NativeArray，給 Burst Job 讀寫。
         [System.NonSerialized] private int capacity;
         [System.NonSerialized] private NativeArray<float3> positions;
         [System.NonSerialized] private NativeArray<float3> forwards;
         [System.NonSerialized] private NativeArray<float> speeds;
+        [System.NonSerialized] private NativeArray<FishSteeringParams> baseParameters;
         [System.NonSerialized] private NativeArray<FishSteeringParams> parameters;
+        [System.NonSerialized] private NativeArray<FishMotorParams> motorParams;
+        [System.NonSerialized] private NativeArray<FishMotorState> motorStates;
+        [System.NonSerialized] private NativeArray<int> clamped;
         [System.NonSerialized] private NativeArray<FishNavState> navStates;
         [System.NonSerialized] private NativeArray<float3> desiredForwards;
         [System.NonSerialized] private NativeArray<float> speedLimits;
@@ -188,16 +203,15 @@ namespace Aquarium.Fish
         [System.NonSerialized] private int count;
         [System.NonSerialized] private SwimObstacle[] obstacles = new SwimObstacle[8];
         [System.NonSerialized] private int obstacleCount;
-        [System.NonSerialized] private readonly StartleEvent[] startles = new StartleEvent[16];
+        // 受驚事件的環形緩衝，gather Job 直接讀。
+        [System.NonSerialized] private NativeArray<StartleEvent> startles;
         [System.NonSerialized] private int nextStartle;
         [System.NonSerialized] private uint startleSequence;
         [System.NonSerialized] private float simulationTime;
 
-        // 已排程、尚未取回結果的 steer。
-        [System.NonSerialized] private JobHandle steerHandle;
-        [System.NonSerialized] private bool steerPending;
-        [System.NonSerialized] private float pendingDeltaTime;
-        [System.NonSerialized] private FishWaterVolume pendingWater;
+        // 已排程、尚未取回結果的 gather → steer → motion 管線。
+        [System.NonSerialized] private JobHandle pendingHandle;
+        [System.NonSerialized] private bool pending;
         [System.NonSerialized] private long pendingAllocatedBytes;
 
         public float GetStartleLevel(int index)
@@ -206,38 +220,35 @@ namespace Aquarium.Fish
             return BuffersValid() && index >= 0 && index < count ? navStates[index].StartleLevel : 0f;
         }
 
+        /// <summary>第 index 條魚本幀的期望航向，供 FishMotor.DesiredForward 與除錯使用。</summary>
+        internal Vector3 GetDesiredForward(int index)
+        {
+            CompletePending();
+            return BuffersValid() && index >= 0 && index < count ? (Vector3)desiredForwards[index] : Vector3.zero;
+        }
+
+        /// <summary>第 index 條魚的運動狀態，供 FishMotor 的 Speed、IsBursting 等屬性讀取。</summary>
+        internal bool TryGetMotorState(int index, out FishMotorState state)
+        {
+            CompletePending();
+            if (BuffersValid() && index >= 0 && index < count)
+            {
+                state = motorStates[index];
+                return true;
+            }
+            state = default;
+            return false;
+        }
+
         public void EmitStartle(Vector3 origin, float radius, float strength = 1f)
         {
             if (!float.IsFinite(origin.x) || !float.IsFinite(origin.y) || !float.IsFinite(origin.z) ||
                 !float.IsFinite(radius) || !float.IsFinite(strength) || radius <= 0f) return;
+            EnsureBuffers();
+            // gather Job 正在讀事件緩衝時不能寫入。
+            CompletePending();
             startles[nextStartle] = new StartleEvent(origin, radius, Mathf.Clamp01(strength), simulationTime, ++startleSequence);
             nextStartle = (nextStartle + 1) % startles.Length;
-        }
-
-        private void UpdateStartle(int index, float dt)
-        {
-            var state = navStates[index];
-            state.StartleLevel *= Mathf.Exp(-profiles[index].StartleDecayRate * dt);
-            var lastSeen = state.LastStartleSequence;
-            var position = transforms[index].position;
-            for (var e = 0; e < startles.Length; e++)
-            {
-                var stimulus = startles[e];
-                if (stimulus.Sequence == 0 || stimulus.Sequence <= state.LastStartleSequence ||
-                    simulationTime - stimulus.StartTime > .15f) continue;
-                lastSeen = System.Math.Max(lastSeen, stimulus.Sequence);
-                var offset = position - stimulus.Origin;
-                // 二次衰減：半徑內大部分範圍都維持明顯的驚嚇，只在邊緣快速落到 0。
-                // 線性衰減會讓缸中段的魚只分到 0.2～0.3，看起來幾乎沒有反應。
-                var normalized = Mathf.Clamp01(offset.magnitude / stimulus.Radius);
-                var level = stimulus.Strength * (1f - normalized * normalized);
-                if (level <= state.StartleLevel) continue;
-                state.StartleLevel = level;
-                state.FleeDirection = offset.sqrMagnitude > 1e-10f ? offset.normalized : transforms[index].forward;
-            }
-            state.LastStartleSequence = lastSeen;
-            navStates[index] = state;
-            motors[index].StartleLevel = state.StartleLevel;
         }
 
         /// <summary>
@@ -316,18 +327,23 @@ namespace Aquarium.Fish
             var agentTransform = agent.transform;
             agents[index] = agent;
             transforms[index] = agentTransform;
+            transformAccess.Add(agentTransform);
             motors[index] = agent.Motor;
-            profiles[index] = profile;
             positions[index] = agentTransform.position;
             forwards[index] = agentTransform.forward;
-            speeds[index] = 0f;
-            parameters[index] = BakeParameters(profile, agentTransform);
+            // 接手 FishMotor 目前的運動狀態，註冊前後游動連續。
+            motorStates[index] = agent.Motor.ExportState();
+            speeds[index] = motorStates[index].Speed;
+            Bake(index, profile);
+            parameters[index] = baseParameters[index];
             navStates[index] = FishNavState.Create(agent.Seed);
             desiredForwards[index] = agentTransform.forward;
             speedLimits[index] = float.PositiveInfinity;
             neighborCounts[index] = 0;
+            clamped[index] = 0;
             count++;
             agent.Index = index;
+            RefreshMaxNeighborRadius();
             return index;
         }
 
@@ -344,22 +360,31 @@ namespace Aquarium.Fish
             var index = agent.Index;
             if (index < 0 || index >= count || agents[index] != agent) return;
 
+            // 運動狀態交還給 FishMotor，回到單魚模式時不會從頭開始。
+            if (motors[index] != null) motors[index].ImportState(motorStates[index]);
+
             // 以最後一個槽位填補空缺，維持陣列前段連續，不需要搬動其餘元素。
             var last = --count;
+            transformAccess.RemoveAtSwapBack(index);
             if (index != last)
             {
                 agents[index] = agents[last];
                 transforms[index] = transforms[last];
                 motors[index] = motors[last];
                 profiles[index] = profiles[last];
+                bakedVersions[index] = bakedVersions[last];
                 positions[index] = positions[last];
                 forwards[index] = forwards[last];
                 speeds[index] = speeds[last];
+                baseParameters[index] = baseParameters[last];
                 parameters[index] = parameters[last];
+                motorParams[index] = motorParams[last];
+                motorStates[index] = motorStates[last];
                 navStates[index] = navStates[last];
                 desiredForwards[index] = desiredForwards[last];
                 speedLimits[index] = speedLimits[last];
                 neighborCounts[index] = neighborCounts[last];
+                clamped[index] = clamped[last];
                 agents[index].Index = index;
             }
             agents[last] = null;
@@ -367,6 +392,7 @@ namespace Aquarium.Fish
             motors[last] = null;
             profiles[last] = null;
             agent.Index = -1;
+            RefreshMaxNeighborRadius();
         }
 
         private void OnEnable()
@@ -407,130 +433,133 @@ namespace Aquarium.Fish
             EndSimulation();
         }
 
-        /// <summary>推進速度節奏、gather，並排程 steer Job。</summary>
+        /// <summary>檢查參數是否需要重烘，然後排程 gather → steer → motion。</summary>
         private void BeginSimulation(float deltaTime)
         {
             EnsureBuffers();
             CompletePending();
+            // 主執行緒每幀唯一的逐魚工作：確認魚還在，以及 Profile 是否換過或被修改過。
+            var rebaked = false;
+            var navigationChanged = bakedNavigationVersion != navigationVersion;
             for (var i = count - 1; i >= 0; i--)
             {
-                if (motors[i] == null || motors[i].Profile == null) Unregister(agents[i]);
-                else profiles[i] = motors[i].Profile;
+                var motor = motors[i];
+                var profile = motor != null ? motor.Profile : null;
+                if (profile == null)
+                {
+                    Unregister(agents[i]);
+                    continue;
+                }
+                if (navigationChanged || profile != profiles[i] || profile.Version != bakedVersions[i])
+                {
+                    Bake(i, profile);
+                    rebaked = true;
+                }
             }
+            bakedNavigationVersion = navigationVersion;
+            if (rebaked) RefreshMaxNeighborRadius();
             if (count == 0) return;
 
             if (deltaTime <= 0f) return;
 
-            // ① 先推進速度節奏。階段 1 的順序是「先更新速度再導航」，
-            //    steering 的探測距離依賴本幀速度，順序反過來會讓魚晚一幀才開始轉彎。
-            for (var i = 0; i < count; i++)
-            {
-                UpdateStartle(i, deltaTime);
-                motors[i].TickSpeed(deltaTime);
-            }
-            simulationTime += deltaTime;
-
-            // 沒有水域資訊時不做 steering，讓魚沿現有航向自由游，與 AQ-16 的約定一致。
-            if (swimBounds == null)
-            {
-                for (var i = 0; i < count; i++)
-                {
-                    motors[i].SpeedLimit = float.PositiveInfinity;
-                    motors[i].TickMotion(deltaTime);
-                }
-                return;
-            }
-
-            var water = new FishWaterVolume(swimBounds.WorldBounds);
-
-            // ② gather：唯一讀 Transform 的地方。
-            //    參數每幀重烘，Inspector 中調整 FishProfile 才會立即反映在行為上。
-            for (var i = 0; i < count; i++)
-            {
-                var agentTransform = transforms[i];
-                positions[i] = agentTransform.position;
-                forwards[i] = agentTransform.forward;
-                speeds[i] = motors[i].Speed;
-                parameters[i] = BakeParameters(profiles[i], agentTransform, navStates[i].StartleLevel);
-            }
-            BakeObstacles();
-
-            // ③ steer：網格建表 → 每條魚平行計算，以 dependency 串接。
-            var gridActive = useSpatialGrid && count >= FishNeighborGrid.MinFishCount;
-            if (gridActive) PrepareGrid(water);
-
             var steerStart = System.Diagnostics.Stopwatch.GetTimestamp();
-            var dependency = default(JobHandle);
-            if (gridActive)
+
+            // ① gather：唯讀 Transform，推進受驚與速度節奏，套上當幀的受驚調變。
+            var handle = new FishGatherJob
             {
-                dependency = new FishGridBuildJob
-                {
-                    Count = count,
-                    Grid = grid,
-                    Positions = positions,
-                    CellStart = cellStart,
-                    CellFish = cellFish,
-                }.Schedule();
-            }
-            steerHandle = new FishSteerJob
-            {
-                Count = count,
                 DeltaTime = deltaTime,
-                Water = water,
-                ObstacleCount = obstacleCount,
-                UseGrid = gridActive,
-                Grid = grid,
+                SimulationTime = simulationTime,
+                Startles = startles,
+                MotorParams = motorParams,
+                BaseParameters = baseParameters,
+                MotorStates = motorStates,
+                NavStates = navStates,
+                Parameters = parameters,
                 Positions = positions,
                 Forwards = forwards,
                 Speeds = speeds,
+            }.ScheduleReadOnly(transformAccess, 16);
+            simulationTime += deltaTime;
+
+            // 沒有水域資訊時不做 steering，讓魚沿現有航向自由游，與 AQ-16 的約定一致。
+            var hasSteering = swimBounds != null;
+            var water = hasSteering ? new FishWaterVolume(swimBounds.WorldBounds) : default;
+            if (hasSteering)
+            {
+                BakeObstacles();
+
+                // ② steer：網格建表 → 每條魚平行計算。
+                var gridActive = useSpatialGrid && count >= FishNeighborGrid.MinFishCount;
+                if (gridActive)
+                {
+                    PrepareGrid(water);
+                    handle = new FishGridBuildJob
+                    {
+                        Count = count,
+                        Grid = grid,
+                        Positions = positions,
+                        CellStart = cellStart,
+                        CellFish = cellFish,
+                    }.Schedule(handle);
+                }
+                handle = new FishSteerJob
+                {
+                    Count = count,
+                    DeltaTime = deltaTime,
+                    Water = water,
+                    ObstacleCount = obstacleCount,
+                    UseGrid = gridActive,
+                    Grid = grid,
+                    Positions = positions,
+                    Forwards = forwards,
+                    Speeds = speeds,
+                    Parameters = parameters,
+                    Obstacles = obstacleData,
+                    CellStart = cellStart,
+                    CellFish = cellFish,
+                    NavStates = navStates,
+                    DesiredForwards = desiredForwards,
+                    SpeedLimits = speedLimits,
+                    NeighborCounts = neighborCounts,
+                    NeighborIndices = neighborIndices,
+                    NeighborSqrDistances = neighborSqrDistances,
+                }.Schedule(count, 8, handle);
+            }
+
+            // ③ motion：轉向、前進、擺尾相位與硬性夾制，直接寫回 Transform。
+            pendingHandle = new FishMotionJob
+            {
+                DeltaTime = deltaTime,
+                HasSteering = hasSteering,
+                Water = water,
+                MotorParams = motorParams,
                 Parameters = parameters,
-                Obstacles = obstacleData,
-                CellStart = cellStart,
-                CellFish = cellFish,
-                NavStates = navStates,
                 DesiredForwards = desiredForwards,
                 SpeedLimits = speedLimits,
-                NeighborCounts = neighborCounts,
-                NeighborIndices = neighborIndices,
-                NeighborSqrDistances = neighborSqrDistances,
-            }.Schedule(count, 8, dependency);
+                MotorStates = motorStates,
+                NavStates = navStates,
+                Clamped = clamped,
+            }.Schedule(transformAccess, handle);
             JobHandle.ScheduleBatchedJobs();
             LastSteerMilliseconds = ElapsedMilliseconds(steerStart);
-
-            steerPending = true;
-            pendingDeltaTime = deltaTime;
-            pendingWater = water;
+            pending = true;
         }
 
-        /// <summary>等 steer Job 完成，scatter：寫回結果、執行移動，最後夾回缸內作為保險。</summary>
+        /// <summary>等整條 Job 管線完成，累計硬性夾制，並把擺尾參數推給 shader。</summary>
         private void EndSimulation()
         {
-            if (!steerPending) return;
+            if (!pending) return;
             var waitStart = System.Diagnostics.Stopwatch.GetTimestamp();
-            using (SteerMarker.Auto()) steerHandle.Complete();
-            steerPending = false;
+            using (SteerMarker.Auto()) pendingHandle.Complete();
+            pending = false;
             LastSteerMilliseconds += ElapsedMilliseconds(waitStart);
 
-            var water = pendingWater;
-            var deltaTime = pendingDeltaTime;
+            // MaterialPropertyBlock 只能在主執行緒設定，這是 scatter 唯一留在主執行緒的部分。
             for (var i = 0; i < count; i++)
             {
-                var motor = motors[i];
-                motor.DesiredForward = desiredForwards[i];
-                motor.SpeedLimit = speedLimits[i];
-                motor.TickMotion(deltaTime);
-
-                var extents = water.InsetExtents(parameters[i].ClearanceRadius);
-                var position = transforms[i].position;
-                if (FishSteering.ClampToBounds(ref position, water.Center - extents, water.Center + extents))
-                {
-                    transforms[i].position = position;
-                    HardClampCount++;
-                    // 外部移動或改變邊界後重新選點，平常不依賴這個保險轉向。
-                    var nav = navStates[i];
-                    nav.TargetAge = parameters[i].TargetLifetime;
-                    navStates[i] = nav;
-                }
+                HardClampCount += clamped[i];
+                var state = motorStates[i];
+                motors[i].PushToShader(state.Phase, motorParams[i].WaveAmplitude, state.TurnBend);
             }
         }
 
@@ -540,9 +569,9 @@ namespace Aquarium.Fish
         /// <summary>有排程中的 Job 就等它完成。任何主執行緒存取 NativeArray 之前都要先呼叫。</summary>
         private void CompletePending()
         {
-            if (!steerPending) return;
-            steerHandle.Complete();
-            // 結果留給 EndSimulation 套用；這裡只保證陣列可以安全讀寫。
+            if (!pending) return;
+            pendingHandle.Complete();
+            // shader 推送留給 EndSimulation；這裡只保證陣列可以安全讀寫。
         }
 
         /// <summary>把障礙物烘成 Job 可讀的資料。已被刪除的障礙物順便移出清單。</summary>
@@ -565,19 +594,35 @@ namespace Aquarium.Fish
         /// </summary>
         private void PrepareGrid(in FishWaterVolume water)
         {
-            var maxRadius = 0f;
-            for (var i = 0; i < count; i++) maxRadius = Mathf.Max(maxRadius, parameters[i].NeighborRadius);
-            grid = new FishNeighborGrid(water.Center - water.Extents, water.Extents * 2f, maxRadius);
+            grid = new FishNeighborGrid(water.Center - water.Extents, water.Extents * 2f, maxNeighborRadius);
             var needed = grid.CellCount + 1;
             if (cellStart.Length < needed) Resize(ref cellStart, needed, 0);
         }
 
-        private FishSteeringParams BakeParameters(FishProfile profile, Transform agentTransform, float startleLevel = 0f)
+        /// <summary>
+        /// 把第 index 條魚的 FishProfile 烘成 Job 用的參數。只在註冊、換 Profile、
+        /// Profile 或導航設定被修改時呼叫，不是每幀（AQ-26）。
+        /// 物件縮放也在這時讀取，執行期改變魚的縮放不會被偵測到。
+        /// </summary>
+        private void Bake(int index, FishProfile profile)
         {
-            var scale = agentTransform.lossyScale;
+            var scale = transforms[index].lossyScale;
             var maxScale = Mathf.Max(Mathf.Abs(scale.x), Mathf.Max(Mathf.Abs(scale.y), Mathf.Abs(scale.z)));
-            return new FishSteeringParams(profile, navigation, maxScale, GetSpeciesIndex(profile), startleLevel);
+            profiles[index] = profile;
+            bakedVersions[index] = profile.Version;
+            baseParameters[index] = new FishSteeringParams(profile, navigation, maxScale, GetSpeciesIndex(profile));
+            motorParams[index] = new FishMotorParams(profile);
         }
+
+        /// <summary>網格格子邊長取所有魚中最大的感知半徑；感知半徑不受受驚影響，只在重烘時更新。</summary>
+        private void RefreshMaxNeighborRadius()
+        {
+            maxNeighborRadius = 0f;
+            for (var i = 0; i < count; i++) maxNeighborRadius = Mathf.Max(maxNeighborRadius, baseParameters[i].NeighborRadius);
+        }
+
+        /// <summary>Inspector 修改導航設定時，下一步重烘所有魚的參數。</summary>
+        private void OnValidate() => navigationVersion++;
 
         /// <summary>取得物種索引，沒出現過就登錄一筆。</summary>
         private int GetSpeciesIndex(FishProfile profile)
@@ -611,7 +656,6 @@ namespace Aquarium.Fish
             nextStartle = 0;
             startleSequence = 0;
             simulationTime = 0f;
-            System.Array.Clear(startles, 0, startles.Length);
             count = 0;
             speciesCount = 0;
             if (obstacles == null) obstacles = new SwimObstacle[8];
@@ -637,7 +681,10 @@ namespace Aquarium.Fish
                    transforms != null && transforms.Length == capacity &&
                    motors != null && motors.Length == capacity &&
                    profiles != null && profiles.Length == capacity &&
+                   bakedVersions != null && bakedVersions.Length == capacity &&
+                   transformAccess.isCreated && transformAccess.length == count &&
                    positions.IsCreated && positions.Length == capacity &&
+                   startles.IsCreated &&
                    neighborIndices.IsCreated && neighborIndices.Length == capacity * FishSteering.NeighborStride &&
                    cellFish.IsCreated && cellStart.IsCreated && obstacleData.IsCreated &&
                    speciesCatalog != null && speciesCount <= speciesCatalog.Length &&
@@ -650,15 +697,22 @@ namespace Aquarium.Fish
         /// </summary>
         internal void ReleaseBuffers()
         {
-            if (steerPending)
+            if (pending)
             {
-                steerHandle.Complete();
-                steerPending = false;
+                pendingHandle.Complete();
+                pending = false;
             }
+            if (transformAccess.isCreated) transformAccess.Dispose();
+            transformAccess = default;
             Dispose(ref positions);
             Dispose(ref forwards);
             Dispose(ref speeds);
+            Dispose(ref baseParameters);
             Dispose(ref parameters);
+            Dispose(ref motorParams);
+            Dispose(ref motorStates);
+            Dispose(ref clamped);
+            Dispose(ref startles);
             Dispose(ref navStates);
             Dispose(ref desiredForwards);
             Dispose(ref speedLimits);
@@ -682,10 +736,18 @@ namespace Aquarium.Fish
             System.Array.Resize(ref transforms, newCapacity);
             System.Array.Resize(ref motors, newCapacity);
             System.Array.Resize(ref profiles, newCapacity);
+            System.Array.Resize(ref bakedVersions, newCapacity);
+            if (!transformAccess.isCreated) transformAccess = new TransformAccessArray(newCapacity);
+            else transformAccess.capacity = newCapacity;
             Resize(ref positions, newCapacity, keep);
             Resize(ref forwards, newCapacity, keep);
             Resize(ref speeds, newCapacity, keep);
+            Resize(ref baseParameters, newCapacity, keep);
             Resize(ref parameters, newCapacity, keep);
+            Resize(ref motorParams, newCapacity, keep);
+            Resize(ref motorStates, newCapacity, keep);
+            Resize(ref clamped, newCapacity, keep);
+            if (!startles.IsCreated) Resize(ref startles, StartleCapacity, 0);
             Resize(ref navStates, newCapacity, keep);
             Resize(ref desiredForwards, newCapacity, keep);
             Resize(ref speedLimits, newCapacity, keep);
