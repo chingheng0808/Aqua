@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using Aquarium.Rendering;
 using UnityEditor;
 using UnityEngine;
 using UnityEngine.Rendering.Universal;
@@ -53,14 +54,14 @@ namespace Aquarium.Editor.Setup
 
             foreach (var rendererData in LoadProjectAssets<UniversalRendererData>())
             {
-                if (rendererData.renderingMode == RenderingMode.ForwardPlus)
+                if (rendererData.renderingMode != RenderingMode.ForwardPlus)
                 {
-                    continue;
+                    changes.Add($"{rendererData.name}：渲染模式 {rendererData.renderingMode} → ForwardPlus");
+                    rendererData.renderingMode = RenderingMode.ForwardPlus;
+                    EditorUtility.SetDirty(rendererData);
                 }
 
-                changes.Add($"{rendererData.name}：渲染模式 {rendererData.renderingMode} → ForwardPlus");
-                rendererData.renderingMode = RenderingMode.ForwardPlus;
-                EditorUtility.SetDirty(rendererData);
+                EnsureUnderwaterFeature(rendererData, changes);
             }
 
             if (changes.Count == 0)
@@ -71,6 +72,49 @@ namespace Aquarium.Editor.Setup
 
             AssetDatabase.SaveAssets();
             Debug.Log($"[Aquarium] Configure URP：套用 {changes.Count} 項變更\n- {string.Join("\n- ", changes)}");
+        }
+
+        /// <summary>
+        /// 確保 Renderer 上有水中吸收的 Renderer Feature（AQ-27），並指定 shader 參照
+        /// （Hidden shader 沒被材質引用時不會進 build，靠序列化參照保留）。
+        ///
+        /// 加入方式比照 URP 的 ScriptableRendererDataEditor.AddComponent：
+        /// 存成 sub-asset，並同步 m_RendererFeatures 與 m_RendererFeatureMap。
+        /// </summary>
+        private static void EnsureUnderwaterFeature(UniversalRendererData rendererData, List<string> changes)
+        {
+            var shader = Shader.Find(UnderwaterAbsorptionPass.ShaderName);
+            foreach (var existing in rendererData.rendererFeatures)
+            {
+                if (existing is not UnderwaterAbsorptionFeature underwater) continue;
+                if (underwater.Shader != shader)
+                {
+                    underwater.Shader = shader;
+                    EditorUtility.SetDirty(underwater);
+                    rendererData.SetDirty();
+                    changes.Add($"{rendererData.name}：水中吸收 Feature 的 shader 參照已修正");
+                }
+                return;
+            }
+
+            var feature = ScriptableObject.CreateInstance<UnderwaterAbsorptionFeature>();
+            feature.name = nameof(UnderwaterAbsorptionFeature);
+            feature.Shader = shader;
+            AssetDatabase.AddObjectToAsset(feature, rendererData);
+            AssetDatabase.TryGetGUIDAndLocalFileIdentifier(feature, out _, out long localId);
+
+            var serialized = new SerializedObject(rendererData);
+            var features = serialized.FindProperty("m_RendererFeatures");
+            var featureMap = serialized.FindProperty("m_RendererFeatureMap");
+            features.arraySize++;
+            features.GetArrayElementAtIndex(features.arraySize - 1).objectReferenceValue = feature;
+            featureMap.arraySize++;
+            featureMap.GetArrayElementAtIndex(featureMap.arraySize - 1).longValue = localId;
+            serialized.ApplyModifiedPropertiesWithoutUndo();
+
+            rendererData.SetDirty();
+            EditorUtility.SetDirty(rendererData);
+            changes.Add($"{rendererData.name}：加入水中吸收 Renderer Feature");
         }
 
         /// <summary>

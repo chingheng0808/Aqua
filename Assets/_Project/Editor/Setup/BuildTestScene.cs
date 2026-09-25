@@ -1,5 +1,6 @@
 using System.IO;
 using Aquarium.Tank;
+using Aquarium.Water;
 using UnityEditor;
 using UnityEditor.SceneManagement;
 using UnityEngine;
@@ -17,6 +18,7 @@ namespace Aquarium.Editor.Setup
     {
         private const string ScenePath = "Assets/_Project/Scenes/AquariumTest.unity";
         private const string MaterialFolder = "Assets/_Project/Art/Materials";
+        private const string VolumeProfilePath = "Assets/_Project/Data/Rendering/Aquarium_VolumeProfile.asset";
 
         // --- 魚缸尺寸（公尺）---
         private const float TankWidth = 0.9f;
@@ -29,7 +31,7 @@ namespace Aquarium.Editor.Setup
 
         private const float SubstrateThickness = 0.05f;
 
-        /// <summary>水位低於缸緣的距離。</summary>
+        /// <summary>水位低於缸緣的距離。水體範圍由 WaterBody 提供給水中吸收 pass。</summary>
         private const float WaterSurfaceGap = 0.03f;
 
         /// <summary>燈具離缸緣的高度。</summary>
@@ -67,6 +69,7 @@ namespace Aquarium.Editor.Setup
             BuildTestFish.Run(swimBounds, fishCount, species, includeObstacle, shape);
             BuildLighting(materials);
             BuildCamera();
+            BuildVolume();
             ConfigureEnvironment();
             var school = UnityEngine.Object.FindAnyObjectByType<Aquarium.Fish.FishSchool>();
             school.gameObject.AddComponent<TankTapInput>().Configure(Camera.main, school);
@@ -168,10 +171,11 @@ namespace Aquarium.Editor.Setup
             var waterTop = StandHeight + TankHeight - WaterSurfaceGap;
             var waterHeight = waterTop - waterBottom;
 
-            CreateBox("WaterVolume", tank.transform,
-                position: new Vector3(0f, waterBottom + waterHeight * 0.5f, 0f),
-                size: new Vector3(innerWidth, waterHeight, innerDepth),
-                material: materials.Water);
+            // 水體只描述範圍、本身不渲染：水色由全螢幕的水中吸收 pass 依視線在水中的長度計算（AQ-27）。
+            var water = new GameObject("WaterVolume");
+            water.transform.SetParent(tank.transform, false);
+            water.transform.position = new Vector3(0f, waterBottom + waterHeight * 0.5f, 0f);
+            water.AddComponent<WaterBody>().Configure(Vector3.zero, new Vector3(innerWidth, waterHeight, innerDepth));
 
             var bounds = tank.AddComponent<SwimBounds>();
             bounds.Configure(new Vector3(TankWidth, TankHeight, TankDepth), GlassThickness, SubstrateThickness, WaterSurfaceGap);
@@ -218,6 +222,35 @@ namespace Aquarium.Editor.Setup
             camera.farClipPlane = 50f;
             camera.clearFlags = CameraClearFlags.SolidColor;
             camera.backgroundColor = new Color(0.02f, 0.02f, 0.03f);
+        }
+
+        /// <summary>
+        /// 全域 Volume，承載水中光學參數。profile 是獨立資產：只在不存在時建立並寫入預設值，
+        /// 重建場景不會覆蓋在 Inspector 調好的數值。
+        /// </summary>
+        private static void BuildVolume()
+        {
+            var profile = AssetDatabase.LoadAssetAtPath<VolumeProfile>(VolumeProfilePath);
+            if (profile == null)
+            {
+                Directory.CreateDirectory(Path.GetDirectoryName(VolumeProfilePath));
+                profile = ScriptableObject.CreateInstance<VolumeProfile>();
+                AssetDatabase.CreateAsset(profile, VolumeProfilePath);
+            }
+
+            if (!profile.Has<UnderwaterVolume>())
+            {
+                var underwater = profile.Add<UnderwaterVolume>(overrides: true);
+                underwater.enable.value = true;
+                underwater.name = nameof(UnderwaterVolume);
+                AssetDatabase.AddObjectToAsset(underwater, profile);
+                EditorUtility.SetDirty(profile);
+            }
+
+            var go = new GameObject("Global Volume");
+            var volume = go.AddComponent<Volume>();
+            volume.isGlobal = true;
+            volume.sharedProfile = profile;
         }
 
         /// <summary>壓低環境光，讓缸內成為畫面中最亮的地方。</summary>
@@ -280,7 +313,6 @@ namespace Aquarium.Editor.Setup
             public Material Stand;
             public Material Glass;
             public Material Substrate;
-            public Material Water;
             public Material FixtureEmissive;
         }
 
@@ -299,8 +331,6 @@ namespace Aquarium.Editor.Setup
                 Stand = SaveMaterial("TestScene_Stand", new Color(0.12f, 0.1f, 0.09f), smoothness: 0.35f),
                 Substrate = SaveMaterial("TestScene_Substrate", new Color(0.30f, 0.26f, 0.20f), smoothness: 0.2f),
                 Glass = SaveMaterial("TestScene_Glass", new Color(0.8f, 0.9f, 0.95f, 0.08f), smoothness: 0.95f, transparent: true),
-                // 水體的 smoothness 刻意壓低：它是體積而非表面，高光應由水面而非整個水團產生。
-                Water = SaveMaterial("TestScene_Water", new Color(0.35f, 0.62f, 0.68f, 0.18f), smoothness: 0.35f, transparent: true),
                 FixtureEmissive = SaveMaterial("TestScene_Fixture", new Color(0.9f, 0.95f, 1f), smoothness: 0.5f,
                     emission: new Color(0.9f, 0.96f, 1f) * 1.5f),
             };
