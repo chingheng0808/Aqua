@@ -19,7 +19,7 @@
 - 不修改 Assets/_Project/ 以外的檔案；需要新增套件時先告訴我
   - 已知例外：URP 設定資產位於 Assets/SourceFiles/Settings/，由「Aquarium/Setup/Configure URP」維護
 - 無法用程式或 MCP 完成的設定，請列出我要手動操作的步驟
-- 批次刪除大量檔案、操作 .git 等動作會被權限機制擋下，這類一樣列出指令給我自己執行
+- 批次刪除大量檔案會被權限機制擋下，這類一樣列出指令給我自己執行
 
 ## Unity MCP
 - 本專案已連接 Unity MCP
@@ -41,6 +41,8 @@
 - URP 的 Rectangle Area Light 只支援 Baked，照不亮會動的物件；矩形燈具用 emissive mesh + Spot Light 模擬
 - `AssetDatabase.FindAssets` 會連 Packages/ 下套件內建的唯讀資產一起找出來，需以 `path.StartsWith("Assets/")` 過濾
 - 專案為 Linear 色彩空間
+- Editor 沒有焦點時 Play 模式不推進幀。透過 MCP 在 Play 中量測時可設 `Application.runInBackground = true`，但在 Editor 裡這會直接寫回 ProjectSettings.asset 的 `runInBackground`，量完要用 `PlayerSettings.runInBackground = false` 還原
+- 執行期切換 `BurstCompiler.Options.EnableBurstCompilation` 對已經排程過的 Job 無效（仍跑 Burst 版本），不能拿來做 Mono／Burst 的效能對照
 
 ## 專案管理（Linear）
 - 使用 Linear 管理所有工作，團隊為「Aquarium」（代號 AQ），專案為「擬真水族箱模擬器」
@@ -51,9 +53,16 @@
 - 開始處理 issue 時，狀態改為 In Progress
 - 完成後在 issue 留言：修改了哪些檔案、如何驗證、已知限制，然後狀態改為 In Review
 - 不要自行把 issue 標為 Done；畫面效果由我確認後再關閉
-- git commit 訊息開頭加上 issue 編號，例如「AQ-12 新增焦散 shader」
 - 開發中發現與目前 issue 無關的問題或改進點，不要順手修改，另外建立 issue 放進 Backlog
 - 不要刪除任何 issue
+
+## Git
+- remote 為 origin（GitHub），直接在 main 上開發
+- 每個 issue 改為 In Review 時，自行 commit 該 issue 的變更並 push 到 origin/main
+- commit 訊息開頭加上 issue 編號，例如「AQ-12 新增焦散 shader」；多個 issue 改到同一批檔案、無法拆開時一起列出，例如「AQ-24 AQ-25 …」
+- 只 add 與該 issue 相關的檔案；.claude/、AGENTS.md 等個人檔案不要加入
+- commit 前先看 git status；有預期外的變更（例如執行期設定被寫回 ProjectSettings）要先查清楚，不要一起 commit
+- 不改寫已 push 的歷史：不 force push，不對已 push 的 commit 做 rebase 或 amend
 
 ## 工作方式
 - 一次只做一個小步驟，動手前先簡短說明計畫
