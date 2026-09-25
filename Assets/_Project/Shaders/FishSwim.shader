@@ -1,0 +1,293 @@
+// 魚體游動 shader：頂點動畫做身體正弦擺動。
+//
+// 相位由 C# 每幀累加後以 _Phase 傳入，shader 不使用 _Time ——
+// 若寫成「時間 × 頻率」，頻率隨游速改變的瞬間乘積會跳值，尾巴會看得見地彈一下。
+Shader "Aquarium/Fish Swim"
+{
+    Properties
+    {
+        [Header(Surface)]
+        _BaseColor("Base Color", Color) = (0.72, 0.76, 0.80, 1)
+        _Smoothness("Smoothness", Range(0, 1)) = 0.55
+        _Metallic("Metallic", Range(0, 1)) = 0.1
+
+        [Header(Swim)]
+        _Phase("Phase (由 C# 累加傳入)", Float) = 0
+        _Amplitude("Amplitude (公尺)", Float) = 0.006
+        _WaveLength("Wave Length (身體長度的倍數)", Float) = 1.0
+        _TurnBend("Turn Bend (轉彎彎曲量)", Float) = 0
+
+        [Header(Body Mapping)]
+        _HeadZ("Head Z (物件空間)", Float) = 0.0268
+        _TailZ("Tail Z (物件空間)", Float) = -0.043
+        _TailStart("Tail Start (振幅包絡飽和點)", Range(0.1, 1)) = 0.75
+    }
+
+    SubShader
+    {
+        Tags
+        {
+            "RenderType" = "Opaque"
+            "RenderPipeline" = "UniversalPipeline"
+            "Queue" = "Geometry"
+        }
+
+        // ------------------------------------------------------------------
+        HLSLINCLUDE
+        #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
+        #include "FishDeform.hlsl"
+
+        CBUFFER_START(UnityPerMaterial)
+            half4 _BaseColor;
+            half _Smoothness;
+            half _Metallic;
+            float _WaveLength;
+            float _HeadZ;
+            float _TailZ;
+            float _TailStart;
+        CBUFFER_END
+
+        // 逐實例參數：階段 2 大量的魚各自有不同的相位，才不會整群同步擺尾
+        UNITY_INSTANCING_BUFFER_START(PerInstance)
+            UNITY_DEFINE_INSTANCED_PROP(float, _Phase)
+            UNITY_DEFINE_INSTANCED_PROP(float, _Amplitude)
+            UNITY_DEFINE_INSTANCED_PROP(float, _TurnBend)
+        UNITY_INSTANCING_BUFFER_END(PerInstance)
+
+        // 三個 pass 共用的入口，確保位移完全一致
+        void DeformVertex(inout float3 positionOS, inout float3 normalOS, inout float4 tangentOS)
+        {
+            ApplyFishDeform(
+                positionOS, normalOS, tangentOS,
+                UNITY_ACCESS_INSTANCED_PROP(PerInstance, _Phase),
+                UNITY_ACCESS_INSTANCED_PROP(PerInstance, _Amplitude),
+                UNITY_ACCESS_INSTANCED_PROP(PerInstance, _TurnBend),
+                _WaveLength, _HeadZ, _TailZ, _TailStart);
+        }
+        ENDHLSL
+
+        // ------------------------------------------------------------------
+        Pass
+        {
+            Name "ForwardLit"
+            Tags { "LightMode" = "UniversalForward" }
+
+            HLSLPROGRAM
+            #pragma target 2.0
+            #pragma vertex FishForwardVertex
+            #pragma fragment FishForwardFragment
+
+            #pragma multi_compile _ _MAIN_LIGHT_SHADOWS _MAIN_LIGHT_SHADOWS_CASCADE _MAIN_LIGHT_SHADOWS_SCREEN
+            #pragma multi_compile _ _ADDITIONAL_LIGHTS_VERTEX _ADDITIONAL_LIGHTS
+            #pragma multi_compile_fragment _ _ADDITIONAL_LIGHT_SHADOWS
+            #pragma multi_compile_fragment _ _SHADOWS_SOFT _SHADOWS_SOFT_LOW _SHADOWS_SOFT_MEDIUM _SHADOWS_SOFT_HIGH
+            #pragma multi_compile_fragment _ _SCREEN_SPACE_OCCLUSION
+            // URP 6.1 起 _FORWARD_PLUS 已淘汰，改用 _CLUSTER_LIGHT_LOOP
+            #pragma multi_compile _ _CLUSTER_LIGHT_LOOP
+            #pragma multi_compile _ _REFLECTION_PROBE_BLENDING
+            #pragma multi_compile _ _REFLECTION_PROBE_BOX_PROJECTION
+            #pragma multi_compile_fragment _ DEBUG_DISPLAY
+            #pragma multi_compile_instancing
+
+            #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Lighting.hlsl"
+
+            struct Attributes
+            {
+                float4 positionOS : POSITION;
+                float3 normalOS   : NORMAL;
+                float4 tangentOS  : TANGENT;
+                float2 uv         : TEXCOORD0;
+                UNITY_VERTEX_INPUT_INSTANCE_ID
+            };
+
+            struct Varyings
+            {
+                float4 positionCS : SV_POSITION;
+                float3 positionWS : TEXCOORD0;
+                float3 normalWS   : TEXCOORD1;
+                float2 uv         : TEXCOORD2;
+                float  fogFactor  : TEXCOORD3;
+                UNITY_VERTEX_INPUT_INSTANCE_ID
+            };
+
+            Varyings FishForwardVertex(Attributes input)
+            {
+                Varyings output = (Varyings)0;
+                UNITY_SETUP_INSTANCE_ID(input);
+                UNITY_TRANSFER_INSTANCE_ID(input, output);
+
+                float3 positionOS = input.positionOS.xyz;
+                float3 normalOS = input.normalOS;
+                float4 tangentOS = input.tangentOS;
+                DeformVertex(positionOS, normalOS, tangentOS);
+
+                VertexPositionInputs positionInputs = GetVertexPositionInputs(positionOS);
+                VertexNormalInputs normalInputs = GetVertexNormalInputs(normalOS, tangentOS);
+
+                output.positionCS = positionInputs.positionCS;
+                output.positionWS = positionInputs.positionWS;
+                output.normalWS = normalInputs.normalWS;
+                output.uv = input.uv;
+                output.fogFactor = ComputeFogFactor(positionInputs.positionCS.z);
+                return output;
+            }
+
+            half4 FishForwardFragment(Varyings input) : SV_Target
+            {
+                UNITY_SETUP_INSTANCE_ID(input);
+
+                // 階段 7 換上孔雀魚模型時，這裡接上 albedo / normal / AO / gloss 取樣即可，
+                // 不必更動位移邏輯。
+                SurfaceData surfaceData = (SurfaceData)0;
+                surfaceData.albedo = _BaseColor.rgb;
+                surfaceData.metallic = _Metallic;
+                surfaceData.smoothness = _Smoothness;
+                surfaceData.occlusion = 1.0h;
+                surfaceData.alpha = 1.0h;
+
+                InputData inputData = (InputData)0;
+                inputData.positionWS = input.positionWS;
+                inputData.normalWS = normalize(input.normalWS);
+                inputData.viewDirectionWS = GetWorldSpaceNormalizeViewDir(input.positionWS);
+                inputData.shadowCoord = TransformWorldToShadowCoord(input.positionWS);
+                inputData.fogCoord = input.fogFactor;
+                inputData.bakedGI = SampleSH(inputData.normalWS);
+                inputData.normalizedScreenSpaceUV = GetNormalizedScreenSpaceUV(input.positionCS);
+                inputData.shadowMask = half4(1, 1, 1, 1);
+
+                half4 color = UniversalFragmentPBR(inputData, surfaceData);
+                color.rgb = MixFog(color.rgb, inputData.fogCoord);
+                return color;
+            }
+            ENDHLSL
+        }
+
+        // ------------------------------------------------------------------
+        Pass
+        {
+            Name "ShadowCaster"
+            Tags { "LightMode" = "ShadowCaster" }
+
+            ZWrite On
+            ZTest LEqual
+            ColorMask 0
+            Cull Off
+
+            HLSLPROGRAM
+            #pragma target 2.0
+            #pragma vertex FishShadowVertex
+            #pragma fragment FishShadowFragment
+            #pragma multi_compile_instancing
+            // 水族燈是 Spot Light；少了這個關鍵字，魚不會對點/聚光燈投射陰影
+            #pragma multi_compile_vertex _ _CASTING_PUNCTUAL_LIGHT_SHADOW
+
+            #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Shadows.hlsl"
+
+            float3 _LightDirection;
+            float3 _LightPosition;
+
+            struct Attributes
+            {
+                float4 positionOS : POSITION;
+                float3 normalOS   : NORMAL;
+                float4 tangentOS  : TANGENT;
+                UNITY_VERTEX_INPUT_INSTANCE_ID
+            };
+
+            struct Varyings
+            {
+                float4 positionCS : SV_POSITION;
+                UNITY_VERTEX_INPUT_INSTANCE_ID
+            };
+
+            Varyings FishShadowVertex(Attributes input)
+            {
+                Varyings output = (Varyings)0;
+                UNITY_SETUP_INSTANCE_ID(input);
+
+                float3 positionOS = input.positionOS.xyz;
+                float3 normalOS = input.normalOS;
+                float4 tangentOS = input.tangentOS;
+                DeformVertex(positionOS, normalOS, tangentOS);
+
+                float3 positionWS = TransformObjectToWorld(positionOS);
+                float3 normalWS = TransformObjectToWorldNormal(normalOS);
+
+                #if defined(_CASTING_PUNCTUAL_LIGHT_SHADOW)
+                    float3 lightDirectionWS = normalize(_LightPosition - positionWS);
+                #else
+                    float3 lightDirectionWS = _LightDirection;
+                #endif
+
+                float4 positionCS = TransformWorldToHClip(ApplyShadowBias(positionWS, normalWS, lightDirectionWS));
+
+                #if UNITY_REVERSED_Z
+                    positionCS.z = min(positionCS.z, UNITY_NEAR_CLIP_VALUE);
+                #else
+                    positionCS.z = max(positionCS.z, UNITY_NEAR_CLIP_VALUE);
+                #endif
+
+                output.positionCS = positionCS;
+                return output;
+            }
+
+            half4 FishShadowFragment(Varyings input) : SV_Target
+            {
+                return 0;
+            }
+            ENDHLSL
+        }
+
+        // ------------------------------------------------------------------
+        Pass
+        {
+            Name "DepthOnly"
+            Tags { "LightMode" = "DepthOnly" }
+
+            ZWrite On
+            ColorMask R
+
+            HLSLPROGRAM
+            #pragma target 2.0
+            #pragma vertex FishDepthVertex
+            #pragma fragment FishDepthFragment
+            #pragma multi_compile_instancing
+
+            struct Attributes
+            {
+                float4 positionOS : POSITION;
+                float3 normalOS   : NORMAL;
+                float4 tangentOS  : TANGENT;
+                UNITY_VERTEX_INPUT_INSTANCE_ID
+            };
+
+            struct Varyings
+            {
+                float4 positionCS : SV_POSITION;
+                UNITY_VERTEX_INPUT_INSTANCE_ID
+            };
+
+            Varyings FishDepthVertex(Attributes input)
+            {
+                Varyings output = (Varyings)0;
+                UNITY_SETUP_INSTANCE_ID(input);
+
+                float3 positionOS = input.positionOS.xyz;
+                float3 normalOS = input.normalOS;
+                float4 tangentOS = input.tangentOS;
+                DeformVertex(positionOS, normalOS, tangentOS);
+
+                output.positionCS = TransformObjectToHClip(positionOS);
+                return output;
+            }
+
+            half4 FishDepthFragment(Varyings input) : SV_Target
+            {
+                return 0;
+            }
+            ENDHLSL
+        }
+    }
+
+    FallBack "Universal Render Pipeline/Lit"
+}

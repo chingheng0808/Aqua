@@ -1,0 +1,74 @@
+#ifndef AQUARIUM_FISH_DEFORM_INCLUDED
+#define AQUARIUM_FISH_DEFORM_INCLUDED
+
+// 魚體擺動的頂點位移。
+//
+// 這份檔案被 ForwardLit、ShadowCaster、DepthOnly 三個 pass 共用。
+// 三者必須套用完全相同的位移，否則影子會是一條沒有彎曲的直魚。
+
+#ifndef TWO_PI
+#define TWO_PI 6.28318530718
+#endif
+
+/// <summary>
+/// 側向位移量。t = 0 在頭、t = 1 在尾端。
+/// </summary>
+float FishLateralOffset(
+    float t, float phase, float amplitude,
+    float waveLength, float turnBend, float tailStart)
+{
+    // 振幅包絡：頭部幾乎不動，往尾部以平方遞增，到 tailStart 之後維持定值。
+    //
+    // 尾鰭沿長軸只有少數幾個頂點，包絡若在該區間仍在變化，
+    // 尾鰭會被拉扯變形而不是整片自然擺動 —— 所以這裡刻意讓它飽和。
+    float e = saturate(t / max(tailStart, 1e-4));
+    e = e * e;
+
+    float wave = sin(t * TWO_PI / max(waveLength, 1e-4) - phase);
+
+    // 轉彎時整條身體彎成 C 形，以頭部為支點
+    return amplitude * e * wave + turnBend * t * t;
+}
+
+/// <summary>
+/// 對頂點套用擺動位移，並同步旋轉法線與切線。
+///
+/// 法線若不跟著轉，身體彎了但打光不變，魚看起來會像一張貼紙。
+/// 這裡用有限差分取得位移函數對 z 的斜率，再繞 Y 軸旋轉相同角度。
+/// </summary>
+void ApplyFishDeform(
+    inout float3 positionOS, inout float3 normalOS, inout float4 tangentOS,
+    float phase, float amplitude, float turnBend,
+    float waveLength, float headZ, float tailZ, float tailStart)
+{
+    float span = max(headZ - tailZ, 1e-5);
+
+    float t = saturate((headZ - positionOS.z) / span);
+
+    // 有限差分：取身體長度 2% 作為步長
+    float stepZ = span * 0.02;
+    float tNext = saturate((headZ - (positionOS.z + stepZ)) / span);
+
+    float offset = FishLateralOffset(t, phase, amplitude, waveLength, turnBend, tailStart);
+    float offsetNext = FishLateralOffset(tNext, phase, amplitude, waveLength, turnBend, tailStart);
+
+    positionOS.x += offset;
+
+    // 變形後沿 z 的切線為 (slope, 0, 1)，等同繞 Y 軸旋轉 atan(slope)
+    float slope = (offsetNext - offset) / stepZ;
+    float invLen = rsqrt(1.0 + slope * slope);
+    float cosT = invLen;
+    float sinT = slope * invLen;
+
+    normalOS = float3(
+        normalOS.x * cosT + normalOS.z * sinT,
+        normalOS.y,
+        -normalOS.x * sinT + normalOS.z * cosT);
+
+    tangentOS.xyz = float3(
+        tangentOS.x * cosT + tangentOS.z * sinT,
+        tangentOS.y,
+        -tangentOS.x * sinT + tangentOS.z * cosT);
+}
+
+#endif // AQUARIUM_FISH_DEFORM_INCLUDED
