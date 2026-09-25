@@ -49,20 +49,17 @@ namespace Aquarium.Editor.Setup
             // Blender 來源模型的魚身長軸在 +Y；繞 X 軸 90° 將 +Y 對齊專案慣例的 +Z。
             var axisRotation = Quaternion.Euler(90f, 0f, 0f);
             var vertices = mesh.vertices;
-            var normals = mesh.normals;
-            var tangents = mesh.tangents;
             for (var i = 0; i < vertices.Length; i++)
             {
                 vertices[i] = axisRotation * vertices[i];
-                if (normals.Length == vertices.Length) normals[i] = axisRotation * normals[i];
-                if (tangents.Length == vertices.Length)
-                {
-                    var tangent = axisRotation * new Vector3(tangents[i].x, tangents[i].y, tangents[i].z);
-                    tangents[i] = new Vector4(tangent.x, tangent.y, tangent.z, tangents[i].w);
-                }
             }
             mesh.vertices = vertices;
-            // Blender 舊檔案的法線方向不一定能直接沿用；重算後可確保 URP 正面剔除與法線貼圖一致。
+
+            // 法線與切線不在這裡旋轉，直接重算。
+            //
+            // 取捨：重算會丟棄 FBX 的作者法線（平滑群組與硬邊）。孔雀魚是有機造型，
+            // 全平滑的結果可接受；而 Blender 2.79 舊檔的法線方向不保證與 URP 的
+            // 正面定義一致，重算反而更穩。日後換上有硬邊的模型時要重新評估這一段。
             mesh.RecalculateNormals();
             mesh.RecalculateTangents();
             mesh.RecalculateBounds();

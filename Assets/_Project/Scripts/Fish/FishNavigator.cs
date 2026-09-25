@@ -111,7 +111,9 @@ namespace Aquarium.Fish
 
         internal float GetSpeedLimit(FishMotor motor, float deltaTime)
         {
-            if (swimBounds == null) return 0f;
+            // 沒有邊界就不限速，與 Steer 的「沒有邊界就自由游」一致。
+            // 回傳 0 會讓速度被夾成 0，魚直接僵住。
+            if (swimBounds == null) return float.PositiveInfinity;
             var bounds = GetCenterBounds(motor.Profile);
             var position = transform.position;
             var forward = transform.forward;
