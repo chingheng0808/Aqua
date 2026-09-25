@@ -69,7 +69,18 @@ namespace Aquarium.Fish
         private float stageElapsed;
         private float coastIntervalSample;
 
-        private void Awake()
+        private void Awake() => Initialize();
+
+        /// <summary>
+        /// 建立執行期狀態。
+        ///
+        /// 刻意抽出成可重複呼叫的方法，而不是只寫在 Awake 裡：
+        /// Play 模式中重新編譯程式會觸發 domain reload，未加 [SerializeField] 的私有欄位
+        /// （propertyBlock、cachedRenderer、navigator、phase、speed…）全部會被重置為預設值，
+        /// 而 Awake 不會為既有元件再執行一次。
+        /// 不處理的話 PushToShader 會把 null 傳進 Renderer.GetPropertyBlock，每幀丟出例外。
+        /// </summary>
+        private void Initialize()
         {
             cachedRenderer = GetComponent<Renderer>();
             navigator = GetComponent<FishNavigator>();
@@ -104,6 +115,12 @@ namespace Aquarium.Fish
             if (profile == null)
             {
                 return;
+            }
+
+            // domain reload 後非序列化欄位會失效且 Awake 不會再執行，以此為哨兵重建狀態
+            if (propertyBlock == null)
+            {
+                Initialize();
             }
 
             if (deltaTime <= 0f)
