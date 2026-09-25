@@ -1,0 +1,45 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: d74719be693e54cb39e57a038321c6c8, type: 3}
+  m_Name: FishProfile_Corydoras
+  m_EditorClassIdentifier: Aquarium.Runtime::Aquarium.Fish.FishProfile
+  bodyLength: 0.055
+  strideLength: 0.55
+  minSpeed: 0.008
+  cruiseSpeed: 0.03
+  burstSpeed: 0.1
+  burstAcceleration: 0.5
+  burstDuration: 0.3
+  burstIntervalMin: 1.2
+  burstIntervalMax: 3.5
+  dragCoefficient: 1.6
+  maxTurnRate: 80
+  turnBendGain: 0.000044
+  maxTurnBend: 0.0044
+  turnBendDamping: 6
+  waveAmplitude: 0.0055
+  preferredDepthMin: 0
+  preferredDepthMax: 0.18
+  depthWeight: 2
+  neighborRadiusBodyLengths: 4
+  separationRadiusBodyLengths: 2.2
+  separationWeight: 1.8
+  alignmentWeight: 0.3
+  cohesionWeight: 0.2
+  schoolingTightness: 0.15
+  maxNeighbors: 4
+  fleeSpeedMultiplier: 2.6
+  startleDuration: 3
+  startleTightnessBoost: 0.15
+  wanderYawRange: 0
+  wanderPitchRange: 0
+  wanderFrequency: 0.15

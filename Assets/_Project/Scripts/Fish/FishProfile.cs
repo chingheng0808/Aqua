@@ -3,7 +3,11 @@ using UnityEngine;
 namespace Aquarium.Fish
 {
     /// <summary>
-    /// 一種魚的游動參數。以 ScriptableObject 存放，方便在 Inspector 調整並在多條魚之間共用。
+    /// 一種魚的完整物種參數：體型、游動節奏、泳層偏好、群游傾向與受驚反應。
+    /// 以 ScriptableObject 存放，方便在 Inspector 調整並在多條魚之間共用。
+    ///
+    /// 半徑類參數一律以「體長倍數」表示、泳層以「相對水深」表示，
+    /// 換缸尺寸或換魚體大小時物種資產都不必重調。
     /// </summary>
     [CreateAssetMenu(fileName = "FishProfile", menuName = "Aquarium/Fish Profile")]
     public sealed class FishProfile : ScriptableObject
@@ -53,6 +57,49 @@ namespace Aquarium.Fish
         [Tooltip("傳給 shader 的擺動振幅（公尺）")]
         [SerializeField] private float waveAmplitude = 0.005f;
 
+        [Header("泳層偏好")]
+        [Tooltip("偏好泳層的下緣。0 = 缸底、1 = 水面，用相對水深表示，換缸尺寸不必重調")]
+        [Range(0f, 1f)] [SerializeField] private float preferredDepthMin = 0.15f;
+
+        [Tooltip("偏好泳層的上緣")]
+        [Range(0f, 1f)] [SerializeField] private float preferredDepthMax = 0.85f;
+
+        [Tooltip("游出偏好泳層時拉回的權重。0 = 不在意水深，整缸自由游")]
+        [Min(0f)] [SerializeField] private float depthWeight = 1f;
+
+        [Header("群游")]
+        [Tooltip("感知半徑，以體長倍數表示。此範圍內的同種魚才納入對齊與聚集")]
+        [Min(0f)] [SerializeField] private float neighborRadiusBodyLengths = 6f;
+
+        [Tooltip("分離半徑，以體長倍數表示。必須小於感知半徑，否則群體無法靠近")]
+        [Min(0f)] [SerializeField] private float separationRadiusBodyLengths = 1.8f;
+
+        [Tooltip("分離：推開過近的鄰居")]
+        [Min(0f)] [SerializeField] private float separationWeight = 1.5f;
+
+        [Tooltip("對齊：跟隨鄰居的平均航向，群游的整齊感主要來自這裡")]
+        [Min(0f)] [SerializeField] private float alignmentWeight = 1f;
+
+        [Tooltip("聚集：朝鄰居質心。權重高於對齊會讓魚群塌成一球")]
+        [Min(0f)] [SerializeField] private float cohesionWeight = 0.6f;
+
+        [Tooltip("群游緊密度總控。0 = 獨居不成群，1 = 緊密成群")]
+        [Range(0f, 1f)] [SerializeField] private float schoolingTightness = 0.6f;
+
+        [Tooltip("單條魚納入計算的鄰居數上限。同時是效能保險與行為保險：" +
+                 "不設限時密集區的平均值會被遠處的魚稀釋")]
+        [Range(1, 32)] [SerializeField] private int maxNeighbors = 8;
+
+        [Header("受驚")]
+        [Tooltip("受驚時的速度倍率，作用在衝刺速度上")]
+        [Min(1f)] [SerializeField] private float fleeSpeedMultiplier = 2f;
+
+        [Tooltip("受驚程度衰減到約 37% 所需的秒數")]
+        [Min(0.05f)] [SerializeField] private float startleDuration = 2.5f;
+
+        [Tooltip("受驚時額外增加的緊密度。真實的魚受驚會縮成更緊的一團")]
+        [Range(0f, 1f)] [SerializeField] private float startleTightnessBoost = 0.35f;
+
         [Header("無導航時的佔位漂移")]
         [Tooltip("AQ-10 接上導航後應關閉。僅用於讓 FishMotor 可單獨測試")]
         [SerializeField] private float wanderYawRange = 70f;
@@ -79,6 +126,37 @@ namespace Aquarium.Fish
 
         public float WaveAmplitude => Mathf.Max(0f, waveAmplitude);
 
+        // 兩端互相夾制，Inspector 中把下緣拖過上緣也不會得到反向的區間。
+        public float PreferredDepthMin => Mathf.Clamp01(Mathf.Min(preferredDepthMin, preferredDepthMax));
+        public float PreferredDepthMax => Mathf.Clamp01(Mathf.Max(preferredDepthMin, preferredDepthMax));
+        public float DepthWeight => Mathf.Max(0f, depthWeight);
+
+        public float NeighborRadiusBodyLengths => Mathf.Max(0f, neighborRadiusBodyLengths);
+        public float SeparationRadiusBodyLengths =>
+            Mathf.Clamp(separationRadiusBodyLengths, 0f, NeighborRadiusBodyLengths);
+
+        /// <summary>感知半徑（公尺）。</summary>
+        public float NeighborRadius => NeighborRadiusBodyLengths * BodyLength;
+
+        /// <summary>分離半徑（公尺）。</summary>
+        public float SeparationRadius => SeparationRadiusBodyLengths * BodyLength;
+
+        public float SeparationWeight => Mathf.Max(0f, separationWeight);
+        public float AlignmentWeight => Mathf.Max(0f, alignmentWeight);
+        public float CohesionWeight => Mathf.Max(0f, cohesionWeight);
+        public float SchoolingTightness => Mathf.Clamp01(schoolingTightness);
+        public int MaxNeighbors => Mathf.Clamp(maxNeighbors, 1, 32);
+
+        public float FleeSpeedMultiplier => Mathf.Max(1f, fleeSpeedMultiplier);
+        public float StartleDuration => Mathf.Max(0.05f, startleDuration);
+        public float StartleTightnessBoost => Mathf.Clamp01(startleTightnessBoost);
+
+        /// <summary>受驚時的速度上限（公尺／秒）。</summary>
+        public float FleeSpeed => BurstSpeed * FleeSpeedMultiplier;
+
+        /// <summary>受驚程度的指數衰減率（每秒）。</summary>
+        public float StartleDecayRate => 1f / StartleDuration;
+
         public float WanderYawRange => Mathf.Clamp(wanderYawRange, 0f, 180f);
         public float WanderPitchRange => Mathf.Clamp(wanderPitchRange, 0f, 80f);
         public float WanderFrequency => Mathf.Max(0f, wanderFrequency);
@@ -100,6 +178,26 @@ namespace Aquarium.Fish
             maxTurnBend = MaxTurnBend;
             turnBendDamping = TurnBendDamping;
             waveAmplitude = WaveAmplitude;
+
+            // 先取出兩端再一起寫回，否則先寫下緣會影響上緣的取值。
+            var depthMin = PreferredDepthMin;
+            var depthMax = PreferredDepthMax;
+            preferredDepthMin = depthMin;
+            preferredDepthMax = depthMax;
+            depthWeight = DepthWeight;
+
+            neighborRadiusBodyLengths = NeighborRadiusBodyLengths;
+            separationRadiusBodyLengths = SeparationRadiusBodyLengths;
+            separationWeight = SeparationWeight;
+            alignmentWeight = AlignmentWeight;
+            cohesionWeight = CohesionWeight;
+            schoolingTightness = SchoolingTightness;
+            maxNeighbors = MaxNeighbors;
+
+            fleeSpeedMultiplier = FleeSpeedMultiplier;
+            startleDuration = StartleDuration;
+            startleTightnessBoost = StartleTightnessBoost;
+
             wanderYawRange = WanderYawRange;
             wanderPitchRange = WanderPitchRange;
             wanderFrequency = WanderFrequency;

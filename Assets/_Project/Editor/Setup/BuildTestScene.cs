@@ -39,7 +39,11 @@ namespace Aquarium.Editor.Setup
         private const float CameraDistance = 1.25f;
 
         [MenuItem("Aquarium/Setup/Build Test Scene")]
-        public static void Run()
+        public static void Run() => Run(3, null);
+
+        /// <param name="fishCount">魚數。</param>
+        /// <param name="species">指定物種；留空則循環套用 FishProfile_Test_01～03。</param>
+        internal static void Run(int fishCount, Aquarium.Fish.FishProfile species, bool includeObstacle = false, SwimObstacleShape shape = SwimObstacleShape.Sphere)
         {
             if (EditorApplication.isPlayingOrWillChangePlaymode)
             {
@@ -60,10 +64,12 @@ namespace Aquarium.Editor.Setup
 
             BuildRoom(materials);
             var swimBounds = BuildTank(materials);
-            BuildTestFish.Run(swimBounds);
+            BuildTestFish.Run(swimBounds, fishCount, species, includeObstacle, shape);
             BuildLighting(materials);
             BuildCamera();
             ConfigureEnvironment();
+            var school = UnityEngine.Object.FindAnyObjectByType<Aquarium.Fish.FishSchool>();
+            school.gameObject.AddComponent<TankTapInput>().Configure(Camera.main, school);
 
             Directory.CreateDirectory(Path.GetDirectoryName(ScenePath));
             EditorSceneManager.SaveScene(scene, ScenePath);
@@ -73,7 +79,8 @@ namespace Aquarium.Editor.Setup
                 $"[Aquarium] Build Test Scene：完成\n" +
                 $"場景：{ScenePath}\n" +
                 $"魚缸：{TankWidth * 100f:0}×{TankHeight * 100f:0}×{TankDepth * 100f:0} 公分，" +
-                $"缸底離地 {StandHeight * 100f:0} 公分，水位 {WaterSurfaceGap * 100f:0} 公分低於缸緣");
+                $"缸底離地 {StandHeight * 100f:0} 公分，水位 {WaterSurfaceGap * 100f:0} 公分低於缸緣\n" +
+                $"魚：{fishCount} 條，物種 {(species != null ? species.name : "FishProfile_Test_01～03")}");
         }
 
         // ------------------------------------------------------------------
@@ -234,6 +241,11 @@ namespace Aquarium.Editor.Setup
             go.transform.position = position;
             go.transform.localScale = size;
             go.GetComponent<MeshRenderer>().sharedMaterial = material;
+            if (parent != null && parent.name == "Glass")
+            {
+                go.AddComponent<TankGlass>();
+                go.GetComponent<Collider>().isTrigger = true;
+            }
             return go;
         }
 

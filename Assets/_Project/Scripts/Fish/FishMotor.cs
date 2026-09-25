@@ -10,7 +10,7 @@ namespace Aquarium.Fish
     /// 2. 朝 <see cref="DesiredForward"/> 平滑轉向
     /// 3. 依游速累加擺尾相位，並把 _Phase / _Amplitude / _TurnBend 推給 shader
     ///
-    /// 導航（決定 DesiredForward）不在這裡，由 AQ-10 的缸內導航負責。
+    /// 導航（決定 DesiredForward）不在這裡，由 <see cref="FishSchool"/> 集中計算。
     /// </summary>
     [DisallowMultipleComponent]
     [RequireComponent(typeof(MeshRenderer))]
@@ -21,6 +21,9 @@ namespace Aquarium.Fish
         private static readonly int TurnBendId = Shader.PropertyToID("_TurnBend");
 
         private const float TwoPi = Mathf.PI * 2f;
+
+        /// <summary>受驚程度高於此值時強制進入衝刺。</summary>
+        private const float ForcedBurstStartleLevel = 0.3f;
 
         [SerializeField] private FishProfile profile;
 
@@ -42,10 +45,25 @@ namespace Aquarium.Fish
         }
 
         /// <summary>解除外部導航，恢復 Inspector 設定的漂移行為。</summary>
-        public void ClearSteering() => externallySteered = false;
+        public void ClearSteering()
+        {
+            externallySteered = false;
+            speedLimit = float.PositiveInfinity;
+            StartleLevel = 0f;
+        }
 
         /// <summary>目前速度（公尺／秒）。</summary>
         public float Speed => speed;
+
+        /// <summary>
+        /// 本幀的速度上限（公尺／秒），由 <see cref="FishSchool"/> 每幀依缸壁距離設定。
+        /// 沒有 School 驅動時為無限大，等同不限速。
+        /// </summary>
+        internal float SpeedLimit
+        {
+            get => speedLimit;
+            set => speedLimit = value;
+        }
 
         public FishProfile Profile => profile;
 
@@ -53,9 +71,10 @@ namespace Aquarium.Fish
         public float TailBeatFrequency => profile != null ? speed / profile.StrideDistance : 0f;
 
         public bool IsBursting => bursting;
+        internal float StartleLevel { get; set; }
 
         private Renderer cachedRenderer;
-        private FishNavigator navigator;
+        private FishAgent agent;
         private MaterialPropertyBlock propertyBlock;
 
         private Vector3 desiredForward;
@@ -63,7 +82,9 @@ namespace Aquarium.Fish
         private Quaternion initialHeading;
         private float phase;
         private float speed;
+        private float speedLimit;
         private float turnBend;
+        private float avoidanceTurnSide;
 
         private bool bursting;
         private float stageElapsed;
@@ -76,15 +97,16 @@ namespace Aquarium.Fish
         ///
         /// 刻意抽出成可重複呼叫的方法，而不是只寫在 Awake 裡：
         /// Play 模式中重新編譯程式會觸發 domain reload，未加 [SerializeField] 的私有欄位
-        /// （propertyBlock、cachedRenderer、navigator、phase、speed…）全部會被重置為預設值，
+        /// （propertyBlock、cachedRenderer、agent、phase、speed…）全部會被重置為預設值，
         /// 而 Awake 不會為既有元件再執行一次。
         /// 不處理的話 PushToShader 會把 null 傳進 Renderer.GetPropertyBlock，每幀丟出例外。
         /// </summary>
         private void Initialize()
         {
             cachedRenderer = GetComponent<Renderer>();
-            navigator = GetComponent<FishNavigator>();
+            agent = GetComponent<FishAgent>();
             propertyBlock = new MaterialPropertyBlock();
+            speedLimit = float.PositiveInfinity;
 
             if (Mathf.Approximately(seed, 0f))
             {
@@ -107,14 +129,39 @@ namespace Aquarium.Fish
             }
         }
 
-        private void Update() => Simulate(Time.deltaTime);
+        private void Update()
+        {
+            // 已註冊到 FishSchool 的魚改由 School 驅動：
+            // steering、移動與缸壁夾制必須在同一幀內依序發生，交給兩個 Update 會差一幀。
+            if (agent != null && agent.IsRegistered)
+            {
+                return;
+            }
+            Simulate(Time.deltaTime);
+        }
 
         // 保持模擬步驟獨立，Editor 驗證可用固定步長重現加速與轉向。
+        // 單魚模式走這裡；FishSchool 則分別呼叫 TickSpeed 與 TickMotion，
+        // 以便在兩者之間插入集中式的 steering。
         private void Simulate(float deltaTime)
+        {
+            if (!TickSpeed(deltaTime))
+            {
+                return;
+            }
+            TickMotion(deltaTime);
+        }
+
+        /// <summary>
+        /// 推進衝刺滑行的速度節奏。FishSchool 在 gather 之前呼叫，
+        /// 讓 steering 的探測距離用到本幀的速度。
+        /// </summary>
+        /// <returns>是否可以繼續執行 <see cref="TickMotion"/>。</returns>
+        internal bool TickSpeed(float deltaTime)
         {
             if (profile == null)
             {
-                return;
+                return false;
             }
 
             // domain reload 後非序列化欄位會失效且 Awake 不會再執行，以此為哨兵重建狀態
@@ -125,26 +172,24 @@ namespace Aquarium.Fish
 
             if (deltaTime <= 0f)
             {
-                return;
+                return false;
             }
 
             UpdateSpeed(deltaTime);
-            var navigating = navigator != null && navigator.isActiveAndEnabled;
-            if (navigating)
+            return true;
+        }
+
+        /// <summary>依 <see cref="DesiredForward"/> 轉向、前進，並更新擺尾與 shader 參數。</summary>
+        internal void TickMotion(float deltaTime)
+        {
+            if (profile == null || propertyBlock == null || deltaTime <= 0f)
             {
-                DesiredForward = navigator.Steer(this, deltaTime);
-            }
-            UpdateHeading(deltaTime);
-            if (navigating)
-            {
-                speed = Mathf.Min(speed, navigator.GetSpeedLimit(this, deltaTime));
+                return;
             }
 
+            UpdateHeading(deltaTime);
+            speed = Mathf.Min(speed, speedLimit);
             transform.position += transform.forward * (speed * deltaTime);
-            if (navigating)
-            {
-                navigator.ConstrainPosition(profile);
-            }
 
             UpdatePhase(deltaTime);
             PushToShader();
@@ -172,9 +217,18 @@ namespace Aquarium.Fish
                 }
             }
 
+            // 只在驚嚇程度仍高時強制衝刺。門檻若太低（例如 0.01），
+            // 2.5 秒的衰減常數要約 11 秒才放開，魚會一直全速逃竄；
+            // 0.3 約在 1.2 個時間常數後放開，之後交回衝刺滑行節奏、由阻力平滑減速。
+            if (StartleLevel > ForcedBurstStartleLevel)
+            {
+                bursting = true;
+                stageElapsed = 0f;
+            }
+            var burstLimit = profile.BurstSpeed * Mathf.Lerp(1f, profile.FleeSpeedMultiplier, StartleLevel);
             if (bursting)
             {
-                speed = Mathf.MoveTowards(speed, profile.BurstSpeed, profile.BurstAcceleration * deltaTime);
+                speed = Mathf.MoveTowards(speed, burstLimit, profile.BurstAcceleration * (1f + StartleLevel) * deltaTime);
             }
             else
             {
@@ -182,7 +236,7 @@ namespace Aquarium.Fish
                 speed *= Mathf.Exp(-profile.DragCoefficient * deltaTime);
             }
 
-            speed = Mathf.Clamp(speed, 0f, profile.BurstSpeed);
+            speed = Mathf.Clamp(speed, 0f, burstLimit);
         }
 
         private void UpdateHeading(float deltaTime)
@@ -205,9 +259,16 @@ namespace Aquarium.Fish
                 : yaw;
             var desiredPitch = Mathf.Asin(Mathf.Clamp(desired.y, -1f, 1f)) * Mathf.Rad2Deg;
             var yawDelta = Mathf.DeltaAngle(yaw, desiredYaw);
+            // 近乎反向的 steering 會跨越 ±180°；鎖定一段轉彎方向，避免每幀左右換邊而卡牆。
+            if (Mathf.Abs(yawDelta) > 120f)
+            {
+                if (avoidanceTurnSide == 0f) avoidanceTurnSide = Mathf.Sign(yawDelta);
+                yawDelta = Mathf.Abs(yawDelta) * avoidanceTurnSide;
+            }
+            else avoidanceTurnSide = 0f;
             var pitchDelta = desiredPitch - pitch;
             var angle = Mathf.Sqrt(yawDelta * yawDelta + pitchDelta * pitchDelta);
-            var blend = angle > 1e-5f ? Mathf.Min(1f, profile.MaxTurnRate * deltaTime / angle) : 1f;
+            var blend = angle > 1e-5f ? Mathf.Min(1f, profile.MaxTurnRate * (1f + StartleLevel) * deltaTime / angle) : 1f;
             transform.rotation = Quaternion.Euler(-(pitch + pitchDelta * blend), yaw + yawDelta * blend, 0f);
             var newForward = transform.forward;
 

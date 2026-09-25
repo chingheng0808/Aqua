@@ -1,0 +1,45 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: d74719be693e54cb39e57a038321c6c8, type: 3}
+  m_Name: FishProfile_NeonTetra
+  m_EditorClassIdentifier: Aquarium.Runtime::Aquarium.Fish.FishProfile
+  bodyLength: 0.035
+  strideLength: 0.65
+  minSpeed: 0.012
+  cruiseSpeed: 0.035
+  burstSpeed: 0.12
+  burstAcceleration: 0.7
+  burstDuration: 0.25
+  burstIntervalMin: 0.6
+  burstIntervalMax: 1.6
+  dragCoefficient: 1.4
+  maxTurnRate: 140
+  turnBendGain: 0.000027999999
+  maxTurnBend: 0.0028
+  turnBendDamping: 6
+  waveAmplitude: 0.0035
+  preferredDepthMin: 0.25
+  preferredDepthMax: 0.65
+  depthWeight: 1.4
+  neighborRadiusBodyLengths: 7
+  separationRadiusBodyLengths: 1.6
+  separationWeight: 1.6
+  alignmentWeight: 1.4
+  cohesionWeight: 0.8
+  schoolingTightness: 0.9
+  maxNeighbors: 10
+  fleeSpeedMultiplier: 2.4
+  startleDuration: 2.5
+  startleTightnessBoost: 0.4
+  wanderYawRange: 0
+  wanderPitchRange: 0
+  wanderFrequency: 0.15
