@@ -1,0 +1,173 @@
+using System.Collections.Generic;
+using Aquarium.Fish;
+using Aquarium.Plants;
+using Aquarium.Tank;
+using UnityEditor;
+using UnityEngine;
+using UnityEngine.SceneManagement;
+
+namespace Aquarium.Editor.Setup
+{
+    /// <summary>
+    /// 階段 5 的驗收場景（AQ-60）：以 Build Atmosphere Scene 的流程（流場、氣泡、微粒、光柱）為基礎，
+    /// 加入固定種子擺放的示範水草。後景苦草、中景紅蝴蝶群、前景牛毛氈草皮。
+    /// 內容與既有檔案只差 fileID 時保留原檔。石頭與沉木在造景物元件完成後加入。
+    /// </summary>
+    public static class BuildAquascapeScene
+    {
+        internal const string ScenePath = "Assets/_Project/Scenes/AquariumAquascape.unity";
+        private const string RootName = "Aquascape";
+        private const int FishCount = 14;
+
+        /// <summary>水草撒點的空間格：邊長要大於最大的間距。</summary>
+        private const float CellSize = 0.03f;
+
+        [MenuItem("Aquarium/Setup/Build Aquascape Scene")]
+        public static void Run()
+        {
+            var tetra = AssetDatabase.LoadAssetAtPath<FishProfile>("Assets/_Project/Data/FishProfile_NeonTetra.asset");
+            BuildTestScene.Run(FishCount, tetra, scenePath: ScenePath, afterBuild: scene =>
+            {
+                if (SetupStage4Atmosphere.Build(scene) != null) SetupLightShafts.Build(scene);
+                Build(scene);
+            });
+        }
+
+        /// <summary>在場景中建立 Aquascape 根物件與示範水草。</summary>
+        internal static GameObject Build(Scene scene)
+        {
+            if (AssetDatabase.LoadAssetAtPath<PlantProfile>(BuildPlantSpecies.EleocharisPath) == null) BuildPlantSpecies.Run();
+            var rotala = AssetDatabase.LoadAssetAtPath<PlantProfile>(BuildPlantSpecies.RotalaPath);
+            var vallisneria = AssetDatabase.LoadAssetAtPath<PlantProfile>(BuildPlantSpecies.VallisneriaPath);
+            var eleocharis = AssetDatabase.LoadAssetAtPath<PlantProfile>(BuildPlantSpecies.EleocharisPath);
+            var substrate = Object.FindAnyObjectByType<SubstrateHeightfield>();
+            if (substrate == null)
+            {
+                Debug.LogError("[Aquarium] Build Aquascape Scene：場景中沒有 SubstrateHeightfield。");
+                return null;
+            }
+
+            var root = new GameObject(RootName);
+            SceneManager.MoveGameObjectToScene(root, scene);
+            var plantsObject = new GameObject("Plants");
+            plantsObject.transform.SetParent(root.transform, false);
+            var field = plantsObject.AddComponent<PlantField>();
+
+            var half = substrate.Size * 0.5f;
+            var keepOut = CollectKeepOut();
+            var layout = new Layout(field, substrate, keepOut);
+
+            // 後景：苦草沿後玻璃成帶，兩側較密、中央較疏，營造景深。
+            layout.Scatter(vallisneria, 700, 5801, new Rect(-half.x + 0.02f, 0.1f, half.x * 2f - 0.04f, half.y - 0.12f),
+                p => Mathf.Lerp(0.45f, 1f, Mathf.Abs(p.x) / half.x));
+            // 中景：三群紅蝴蝶，中間偏左留一塊空地給之後的石頭。
+            layout.Cluster(rotala, 5701, new Vector2(-0.26f, 0.03f), 0.085f, 45);
+            layout.Cluster(rotala, 5702, new Vector2(0.2f, 0.05f), 0.1f, 60);
+            layout.Cluster(rotala, 5703, new Vector2(0.34f, -0.02f), 0.06f, 25);
+            // 前景：牛毛氈草皮，後緣以低頻起伏收邊，不是一條直線。
+            layout.Scatter(eleocharis, 9000, 5901, new Rect(-half.x + 0.01f, -half.y + 0.01f, half.x * 2f - 0.02f, 0.17f),
+                p => Mathf.Clamp01((-0.05f + 0.035f * Mathf.Sin(p.x * 11f + 1.3f) - p.y) / 0.03f));
+
+            Debug.Log($"[Aquarium] Build Aquascape Scene：示範水草 {field.Count} 株（紅蝴蝶 {Count(field, rotala)}、" +
+                      $"苦草 {Count(field, vallisneria)}、牛毛氈 {Count(field, eleocharis)}）");
+            return root;
+        }
+
+        private static int Count(PlantField field, PlantProfile profile)
+        {
+            for (var i = 0; i < field.Species.Count; i++) if (field.Species[i] == profile) return field.CountOf(i);
+            return 0;
+        }
+
+        /// <summary>打氣石與過濾器出水管附近不種植物（XZ 圓形範圍）。</summary>
+        private static List<Vector3> CollectKeepOut()
+        {
+            var result = new List<Vector3>();
+            foreach (var name in new[] { "Stage4_Atmosphere/AirStone", "Stage4_Atmosphere/FilterOutlet" })
+            {
+                var target = GameObject.Find(name);
+                if (target != null) result.Add(new Vector3(target.transform.position.x, 0.035f, target.transform.position.z));
+            }
+            return result;
+        }
+
+        /// <summary>
+        /// 以 dart throwing 撒點：每株與已種下的水草保持兩者間距的平均值以上。
+        /// 固定種子、固定嘗試次數，重跑結果一致。
+        /// </summary>
+        private sealed class Layout
+        {
+            private readonly PlantField field;
+            private readonly SubstrateHeightfield substrate;
+            private readonly List<Vector3> keepOut; // xz = 中心、y = 半徑
+            private readonly Dictionary<Vector2Int, List<(Vector2 position, float spacing)>> grid =
+                new Dictionary<Vector2Int, List<(Vector2, float)>>();
+
+            public Layout(PlantField field, SubstrateHeightfield substrate, List<Vector3> keepOut)
+            {
+                this.field = field;
+                this.substrate = substrate;
+                this.keepOut = keepOut;
+            }
+
+            /// <summary>在矩形內嘗試 attempts 次；density(p) 為 0～1 的接受機率。</summary>
+            public void Scatter(PlantProfile profile, int attempts, int seed, Rect area, System.Func<Vector2, float> density)
+            {
+                var random = new System.Random(seed);
+                for (var i = 0; i < attempts; i++)
+                {
+                    var p = new Vector2(area.xMin + (float)random.NextDouble() * area.width, area.yMin + (float)random.NextDouble() * area.height);
+                    var accept = (float)random.NextDouble();
+                    if (accept > density(p)) continue;
+                    TryPlace(profile, p, random);
+                }
+            }
+
+            /// <summary>以中心為圓心的一群，越靠近中心越密。</summary>
+            public void Cluster(PlantProfile profile, int seed, Vector2 center, float radius, int attempts)
+            {
+                var random = new System.Random(seed);
+                for (var i = 0; i < attempts * 4; i++)
+                {
+                    var angle = (float)random.NextDouble() * Mathf.PI * 2f;
+                    var distance = radius * Mathf.Sqrt((float)random.NextDouble());
+                    var p = center + new Vector2(Mathf.Cos(angle), Mathf.Sin(angle)) * distance;
+                    TryPlace(profile, p, random);
+                }
+            }
+
+            private void TryPlace(PlantProfile profile, Vector2 p, System.Random random)
+            {
+                // 亂數先全部取出，無論是否種下都消耗相同數量，版面只由種子決定。
+                var variant = random.Next(profile.VariantCount);
+                var yaw = (float)random.NextDouble() * 360f;
+                var scale = Mathf.Lerp(profile.ScaleRange.x, profile.ScaleRange.y, (float)random.NextDouble());
+                var tint = (float)random.NextDouble();
+
+                var half = substrate.Size * 0.5f;
+                var origin = substrate.transform.position;
+                if (Mathf.Abs(p.x - origin.x) > half.x - 0.01f || Mathf.Abs(p.y - origin.z) > half.y - 0.01f) return;
+                foreach (var zone in keepOut)
+                    if ((p - new Vector2(zone.x, zone.z)).sqrMagnitude < zone.y * zone.y) return;
+                var spacing = profile.MinSpacing;
+                var cell = new Vector2Int(Mathf.FloorToInt(p.x / CellSize), Mathf.FloorToInt(p.y / CellSize));
+                for (var dz = -1; dz <= 1; dz++)
+                for (var dx = -1; dx <= 1; dx++)
+                {
+                    if (!grid.TryGetValue(cell + new Vector2Int(dx, dz), out var list)) continue;
+                    foreach (var (other, otherSpacing) in list)
+                    {
+                        var required = (spacing + otherSpacing) * 0.5f;
+                        if ((other - p).sqrMagnitude < required * required) return;
+                    }
+                }
+                if (!grid.TryGetValue(cell, out var bucket)) grid[cell] = bucket = new List<(Vector2, float)>();
+                bucket.Add((p, spacing));
+
+                var position = new Vector3(p.x, 0f, p.y);
+                position.y = substrate.SampleSurfaceY(position);
+                field.Add(profile, variant, position, yaw, scale, tint);
+            }
+        }
+    }
+}
