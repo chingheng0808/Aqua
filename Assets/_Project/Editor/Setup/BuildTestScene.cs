@@ -12,7 +12,7 @@ namespace Aquarium.Editor.Setup
     /// 產生可重複重建的測試場景，作為後續所有視覺工作的基準。
     ///
     /// 尺寸一律以公尺為單位（1 unit = 1 公尺）。魚缸為 90×45×45 公分。
-    /// 材質皆為 placeholder，擬真材質分別在階段 3（水體、玻璃）與階段 5（底砂）處理。
+    /// 房間與缸架材質為 placeholder；水體、玻璃為階段 3，底砂（水草泥）為階段 5（AQ-55）。
     /// </summary>
     public static class BuildTestScene
     {
@@ -20,6 +20,7 @@ namespace Aquarium.Editor.Setup
         private const string MaterialFolder = "Assets/_Project/Art/Materials";
         private const string UrpLitShader = "Universal Render Pipeline/Lit";
         private const string UnderwaterLitShader = "Aquarium/UnderwaterLit";
+        private const string SubstrateShader = "Aquarium/Substrate";
         private const string WaterSurfaceShader = "Aquarium/WaterSurface";
         private const string TankGlassShader = "Aquarium/TankGlass";
         private const string VolumeProfilePath = "Assets/_Project/Data/Rendering/Aquarium_VolumeProfile.asset";
@@ -407,8 +408,10 @@ namespace Aquarium.Editor.Setup
                     emission: new Color(0.11f, 0.13f, 0.14f)),
                 Stand = SaveMaterial("TestScene_Stand", new Color(0.12f, 0.1f, 0.09f), smoothness: 0.35f),
                 // 底砂在水中，用帶焦散的水下 shader（AQ-28）。
-                Substrate = SaveMaterial("TestScene_Substrate", new Color(0.30f, 0.26f, 0.20f), smoothness: 0.2f,
-                    shaderName: UnderwaterLitShader),
+                // 水草泥（AQ-55）：顆粒大小、色差等參數保留在材質上，重建只重設底色與光滑度。
+                // 光滑度要低：鏡頭以低掠射角看底砂，菲涅耳高光會把深色顆粒洗成淺灰。
+                Substrate = SaveMaterial("TestScene_Substrate", new Color(0.1f, 0.075f, 0.055f), smoothness: 0.08f,
+                    shaderName: SubstrateShader),
                 WaterSurface = SaveWaterSurfaceMaterial(),
                 Glass = SaveTankGlassMaterial(),
                 FixtureEmissive = SaveMaterial("TestScene_Fixture", new Color(0.9f, 0.95f, 1f), smoothness: 0.5f,

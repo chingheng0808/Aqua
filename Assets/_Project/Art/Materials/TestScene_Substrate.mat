@@ -21,7 +21,7 @@ Material:
   m_PrefabInstance: {fileID: 0}
   m_PrefabAsset: {fileID: 0}
   m_Name: TestScene_Substrate
-  m_Shader: {fileID: 4800000, guid: 982d84abc78774133b850d5b5b26ff27, type: 3}
+  m_Shader: {fileID: 4800000, guid: 10dbe100c0b434428aab55c2b32774c5, type: 3}
   m_Parent: {fileID: 0}
   m_ModifiedSerializedProperties: 0
   m_ValidKeywords: []
@@ -102,11 +102,13 @@ Material:
     - _AddPrecomputedVelocity: 0
     - _AlphaClip: 0
     - _AlphaToMask: 0
+    - _AmbientBoost: 1.6
     - _Blend: 0
     - _BlendModePreserveSpecular: 1
     - _BumpScale: 1
     - _ClearCoatMask: 0
     - _ClearCoatSmoothness: 0
+    - _ColorVariation: 0.45
     - _Cull: 2
     - _Cutoff: 0.5
     - _DetailAlbedoMapScale: 1
@@ -117,6 +119,10 @@ Material:
     - _GlossMapScale: 0
     - _Glossiness: 0
     - _GlossyReflections: 0
+    - _GrainNormalStrength: 1
+    - _GrainOcclusion: 0.7
+    - _GrainRoundness: 0.5
+    - _GrainSize: 0.0032
     - _Metallic: 0
     - _NormalScale: 1
     - _OcclusionStrength: 1
@@ -125,7 +131,7 @@ Material:
     - _ReceiveShadows: 1
     - _ScreenSpaceReflections: 1
     - _ScreenSpaceReflectionsContributeTransparent: 1
-    - _Smoothness: 0.2
+    - _Smoothness: 0.08
     - _SmoothnessTextureChannel: 0
     - _SpecularHighlights: 1
     - _SrcBlend: 1
@@ -135,9 +141,10 @@ Material:
     - _XRMotionVectorsPass: 1
     - _ZWrite: 1
     m_Colors:
-    - _BaseColor: {r: 0.3, g: 0.26, b: 0.2, a: 1}
+    - _BaseColor: {r: 0.1, g: 0.075, b: 0.055, a: 1}
     - _Color: {r: 0.29999998, g: 0.25999996, b: 0.19999996, a: 1}
     - _EmissionColor: {r: 0, g: 0, b: 0, a: 1}
     - _SpecColor: {r: 0.19999996, g: 0.19999996, b: 0.19999996, a: 1}
+    - _WarmGrains: {r: 0.24, g: 0.16, b: 0.1, a: 1}
   m_BuildTextureStacks: []
   m_AllowLocking: 1
