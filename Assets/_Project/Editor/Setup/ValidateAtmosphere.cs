@@ -1,5 +1,7 @@
 using System;
+using System.Reflection;
 using Aquarium.Fish;
+using Aquarium.Tank;
 using Aquarium.Water;
 using UnityEditor;
 using UnityEngine;
@@ -44,6 +46,7 @@ namespace Aquarium.Editor.Setup
                 Require(Mathf.Abs(field.SampleVelocity(boundary).x) < 1e-6f, "側壁存在穿牆流速");
                 Require((field.SampleVelocity(p + Vector3.right * 0.0001f) - field.SampleVelocity(p)).magnitude < 0.001f, "網格取樣不連續");
                 ValidateFishMotorCurrent(root.transform, p);
+                ValidateSchoolCurrent(root.transform, field, p);
                 ValidateLightShafts(root.transform, water);
                 source.enabled = false; field.RebuildImmediate();
                 Require(field.SampleVelocity(p) == Vector3.zero, "停用來源後仍有流速");
@@ -65,7 +68,7 @@ namespace Aquarium.Editor.Setup
                 for (var i = 0; i < 100; i++) field.RebuildImmediate();
                 Require(GC.GetAllocatedBytesForCurrentThread() == allocated, "流場烘焙產生 GC");
                 foreach (var fps in new[] { 30, 60, 120 }) ValidateDynamics(fps);
-                Debug.Log("[Aquarium] Atmosphere 驗證通過：2880 節點、射流／氣升流、缸外／壁面、來源與流場開關、連續取樣、10000 次取樣與 100 次 Burst 烘焙 0 B GC、FishMotor 逆流姿態與步長無關、光柱（水體內／折射／燈光開關／重建一致／0 B GC）；30/60/120 fps 大小浮速、平流、擺動、水面破裂、池回收、微粒邊界與逆流／順流／側流／停流回正。");
+                Debug.Log("[Aquarium] Atmosphere 驗證通過：2880 節點、射流／氣升流、缸外／壁面、來源與流場開關、連續取樣、10000 次取樣與 100 次 Burst 烘焙 0 B GC、FishMotor 逆流姿態與步長無關、群游 Burst 姿態與單魚公式一致、光柱（水體內／折射／燈光開關／重建一致／0 B GC）；30/60/120 fps 大小浮速、平流、擺動、水面破裂、池回收、微粒邊界與逆流／順流／側流／停流回正。");
             }
             finally { Object.DestroyImmediate(root); }
         }
@@ -96,6 +99,58 @@ namespace Aquarium.Editor.Setup
             coarse.GetComponent<MeshRenderer>().GetPropertyBlock(block);
             Require(block.GetFloat("_Amplitude") > 0.006f * 1.3f, "逆流未增加擺尾振幅");
             Require(block.GetVector("_CurrentPose").x < 0f, "逆流未抬頭");
+        }
+
+        /// <summary>
+        /// AQ-40：群游魚的逆流姿態由 FishCurrentJob（Burst）推進。每一步都以主執行緒的
+        /// SampleVelocity + InverseTransformDirection 重算一次，結果必須與 Job 一致。
+        /// </summary>
+        private static void ValidateSchoolCurrent(Transform parent, WaterFlowField field, Vector3 position)
+        {
+            var source = AssetDatabase.LoadAssetAtPath<FishProfile>("Assets/_Project/Data/FishProfile_Test_01.asset");
+            Require(source != null, "找不到 FishProfile_Test_01，請先執行 Build Test Scene");
+            var profile = Object.Instantiate(source);
+            var schoolObject = new GameObject("School") { hideFlags = HideFlags.HideAndDontSave };
+            schoolObject.transform.SetParent(parent, false);
+            // SwimBounds 的原點在缸底；驗證水體中心在 parent，高 0.45 m。
+            schoolObject.transform.position = parent.position + Vector3.down * 0.225f;
+            var bounds = schoolObject.AddComponent<SwimBounds>();
+            bounds.Configure(new Vector3(0.9f, 0.45f, 0.45f), 0.008f, 0.05f, 0.03f);
+            var school = schoolObject.AddComponent<FishSchool>();
+            school.Configure(bounds);
+            try
+            {
+                var fish = new GameObject("SchoolFish") { hideFlags = HideFlags.HideAndDontSave };
+                fish.transform.SetParent(schoolObject.transform, false);
+                fish.transform.SetPositionAndRotation(position, Quaternion.LookRotation(Vector3.left));
+                fish.AddComponent<MeshRenderer>();
+                var motor = fish.AddComponent<FishMotor>();
+                typeof(FishMotor).GetField("profile", BindingFlags.NonPublic | BindingFlags.Instance).SetValue(motor, profile);
+                var agent = fish.AddComponent<FishAgent>();
+                agent.Configure(school, 7);
+                // 編輯模式不會發出 Awake / OnEnable，手動補上初始化與註冊。
+                typeof(FishMotor).GetMethod("Awake", BindingFlags.NonPublic | BindingFlags.Instance).Invoke(motor, null);
+                Require(school.Register(agent) == 0, "群游註冊失敗");
+
+                var expected = motor.FlowPose;
+                var parameters = motor.FlowParams;
+                const float dt = 1f / 60f;
+                for (var i = 0; i < 30; i++)
+                {
+                    school.Simulate(dt);
+                    var local = fish.transform.InverseTransformDirection(field.SampleVelocity(fish.transform.position));
+                    FishCurrentResponse.Tick(ref expected, local, parameters, dt);
+                    var actual = motor.FlowPose;
+                    Require(Vector3.Distance(actual.Pose, expected.Pose) < 1e-4f && Mathf.Abs(actual.Phase - expected.Phase) < 1e-3f,
+                        "群游 Job 的逆流姿態與單魚公式不一致");
+                }
+                Require(motor.CurrentEffort > 0.05f, "群游魚在射流中未出力");
+            }
+            finally
+            {
+                school.ReleaseBuffers();
+                Object.DestroyImmediate(profile);
+            }
         }
 
         /// <summary>AQ-39 光柱：數量、水體內、折射方向、跟隨燈光開關、重建一致、穩定狀態 0 GC、停用即不畫。</summary>

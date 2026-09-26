@@ -44,9 +44,26 @@ namespace Aquarium.Fish
         [Range(0f, 2f)] [SerializeField] private float currentAmplitudeGain = 0.45f;
         [Tooltip("側流造成的身體彎曲，相對於擺尾振幅的比例")]
         [Range(0f, 2f)] [SerializeField] private float currentBendGain = 0.6f;
-        private Vector3 currentPose;
-        private float currentPhase;
-        public float CurrentEffort => currentPose.x;
+        private FishCurrentState current;
+        public float CurrentEffort => current.Pose.x;
+
+        /// <summary>Inspector 的水流姿態參數；群游每步讀一次交給 Burst Job（AQ-40）。</summary>
+        internal FishCurrentParams FlowParams => new FishCurrentParams
+        {
+            Response = currentResponse,
+            ReferenceSpeed = currentReferenceSpeed,
+            Damping = currentDamping,
+            MaxPitch = currentMaxPitch * Mathf.Deg2Rad,
+            MaxRoll = currentMaxRoll * Mathf.Deg2Rad,
+            ExtraTailBeat = currentExtraTailBeat,
+        };
+
+        /// <summary>水流姿態狀態。群游由 School 的 Job 推進後寫回，註冊／註銷時交接，姿態連續。</summary>
+        internal FishCurrentState FlowPose
+        {
+            get => current;
+            set => current = value;
+        }
 
         [Tooltip("沒有外部導航時，自行以雜訊緩慢漂移航向。AQ-10 接上導航後關閉")]
         [SerializeField] private bool wanderWhenUnsteered = true;
@@ -80,7 +97,7 @@ namespace Aquarium.Fish
         public float TailBeatFrequency => profile != null ? Speed / profile.StrideDistance : 0f;
 
         /// <summary>含逆流出力的渲染頻率（Hz）；不改導航的速度狀態。</summary>
-        public float VisualTailBeatFrequency => TailBeatFrequency + currentPose.x * currentExtraTailBeat;
+        public float VisualTailBeatFrequency => TailBeatFrequency + current.Pose.x * currentExtraTailBeat;
 
         public bool IsBursting => CurrentState.Bursting;
 
@@ -213,19 +230,13 @@ namespace Aquarium.Fish
         }
 
         /// <summary>
-        /// 以本步的 dt 推進水流姿態與額外擺尾相位。
-        /// 單魚由 Simulate 呼叫；群游由 FishSchool.EndSimulation 帶入同一步的 dt，
-        /// 因此子步進或固定步長驗證也與運動狀態同步。只讀 Transform，不影響導航。
+        /// 單魚模式：以本步的 dt 推進水流姿態與額外擺尾相位（主執行緒取樣）。
+        /// 群游改由 FishSchool 的 FishCurrentJob 以同一公式推進（AQ-40）。只讀 Transform，不影響導航。
         /// </summary>
         internal void TickCurrent(float deltaTime)
         {
-            if (deltaTime <= 0f) return;
             var velocity = Water.WaterFlowField.GetVelocity(transform.position);
-            var target = FishCurrentResponse.Target(transform.InverseTransformDirection(velocity) *
-                Mathf.Clamp(currentResponse, 0f, 2f), currentReferenceSpeed,
-                currentMaxPitch * Mathf.Deg2Rad, currentMaxRoll * Mathf.Deg2Rad);
-            currentPose = FishCurrentResponse.Smooth(currentPose, target, currentDamping, deltaTime);
-            currentPhase = Mathf.Repeat(currentPhase + deltaTime * TwoPi * currentPose.x * currentExtraTailBeat, TwoPi);
+            FishCurrentResponse.Tick(ref current, transform.InverseTransformDirection(velocity), FlowParams, deltaTime);
         }
 
         /// <summary>
@@ -238,10 +249,11 @@ namespace Aquarium.Fish
         {
             EnsureInitialized();
             cachedRenderer.GetPropertyBlock(propertyBlock);
-            propertyBlock.SetFloat(PhaseId, Mathf.Repeat(phase + currentPhase, TwoPi));
-            propertyBlock.SetFloat(AmplitudeId, amplitude * (1f + currentPose.x * currentAmplitudeGain));
-            propertyBlock.SetFloat(TurnBendId, turnBend + currentPose.z * amplitude * currentBendGain);
-            propertyBlock.SetVector(CurrentPoseId, new Vector4(currentPose.y, currentPose.z, 0f, 0f));
+            var pose = current.Pose;
+            propertyBlock.SetFloat(PhaseId, Mathf.Repeat(phase + current.Phase, TwoPi));
+            propertyBlock.SetFloat(AmplitudeId, amplitude * (1f + pose.x * currentAmplitudeGain));
+            propertyBlock.SetFloat(TurnBendId, turnBend + pose.z * amplitude * currentBendGain);
+            propertyBlock.SetVector(CurrentPoseId, new Vector4(pose.y, pose.z, 0f, 0f));
             cachedRenderer.SetPropertyBlock(propertyBlock);
         }
 

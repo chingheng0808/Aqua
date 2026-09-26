@@ -182,6 +182,11 @@ namespace Aquarium.Fish
         [System.NonSerialized] private NativeArray<float3> desiredForwards;
         [System.NonSerialized] private NativeArray<float> speedLimits;
         [System.NonSerialized] private NativeArray<int> neighborCounts;
+        // 逆流姿態（AQ-40）：參數每步由 FishMotor 讀出，狀態由 FishCurrentJob 推進後寫回 FishMotor。
+        [System.NonSerialized] private NativeArray<FishCurrentParams> currentParams;
+        [System.NonSerialized] private NativeArray<FishCurrentState> currentStates;
+        // 沒有流場時交給 Job 的佔位網格：Job 的 NativeArray 欄位都必須是已配置的。
+        [System.NonSerialized] private NativeArray<float3> flowPlaceholder;
 
         // 鄰居暫存區：每條魚一段、段長 FishSteering.NeighborStride。
         // Job 結束後保留內容，除錯繪製用它畫出「實際納入計算的鄰居」。
@@ -212,8 +217,6 @@ namespace Aquarium.Fish
         // 已排程、尚未取回結果的 gather → steer → motion 管線。
         [System.NonSerialized] private JobHandle pendingHandle;
         [System.NonSerialized] private bool pending;
-        // 排程中那一步的 dt，EndSimulation 推進水流姿態時使用，與 Job 的時間基準一致。
-        [System.NonSerialized] private float pendingDeltaTime;
         [System.NonSerialized] private long pendingAllocatedBytes;
 
         public float GetStartleLevel(int index)
@@ -336,6 +339,8 @@ namespace Aquarium.Fish
             // 接手 FishMotor 目前的運動狀態，註冊前後游動連續。
             motorStates[index] = agent.Motor.ExportState();
             speeds[index] = motorStates[index].Speed;
+            currentParams[index] = agent.Motor.FlowParams;
+            currentStates[index] = agent.Motor.FlowPose;
             Bake(index, profile);
             parameters[index] = baseParameters[index];
             navStates[index] = FishNavState.Create(agent.Seed);
@@ -363,7 +368,11 @@ namespace Aquarium.Fish
             if (index < 0 || index >= count || agents[index] != agent) return;
 
             // 運動狀態交還給 FishMotor，回到單魚模式時不會從頭開始。
-            if (motors[index] != null) motors[index].ImportState(motorStates[index]);
+            if (motors[index] != null)
+            {
+                motors[index].ImportState(motorStates[index]);
+                motors[index].FlowPose = currentStates[index];
+            }
 
             // 以最後一個槽位填補空缺，維持陣列前段連續，不需要搬動其餘元素。
             var last = --count;
@@ -382,6 +391,8 @@ namespace Aquarium.Fish
                 parameters[index] = parameters[last];
                 motorParams[index] = motorParams[last];
                 motorStates[index] = motorStates[last];
+                currentParams[index] = currentParams[last];
+                currentStates[index] = currentStates[last];
                 navStates[index] = navStates[last];
                 desiredForwards[index] = desiredForwards[last];
                 speedLimits[index] = speedLimits[last];
@@ -457,6 +468,8 @@ namespace Aquarium.Fish
                     Bake(i, profile);
                     rebaked = true;
                 }
+                // 水流姿態參數在 FishMotor 的 Inspector，每步讀一次即時生效（只是欄位讀取）。
+                currentParams[i] = motor.FlowParams;
             }
             bakedNavigationVersion = navigationVersion;
             if (rebaked) RefreshMaxNeighborRadius();
@@ -542,9 +555,21 @@ namespace Aquarium.Fish
                 NavStates = navStates,
                 Clamped = clamped,
             }.Schedule(transformAccess, handle);
+
+            // ④ 逆流姿態（AQ-40）：motion 後唯讀 Transform，在 Job 內取樣流場。
+            var flowField = Water.WaterFlowField.Find(hasSteering ? swimBounds.WorldBounds.center : transforms[0].position);
+            var flow = flowField != null ? flowField.CreateSampler() : default;
+            if (!flow.Valid) flow = new Water.FlowGridSampler { Previous = flowPlaceholder, Current = flowPlaceholder };
+            pendingHandle = new FishCurrentJob
+            {
+                DeltaTime = deltaTime,
+                Flow = flow,
+                Params = currentParams,
+                States = currentStates,
+            }.ScheduleReadOnly(transformAccess, 16, pendingHandle);
+            if (flow.Valid) flowField.AddReader(pendingHandle);
             JobHandle.ScheduleBatchedJobs();
             LastSteerMilliseconds = ElapsedMilliseconds(steerStart);
-            pendingDeltaTime = deltaTime;
             pending = true;
         }
 
@@ -562,7 +587,7 @@ namespace Aquarium.Fish
             {
                 HardClampCount += clamped[i];
                 var state = motorStates[i];
-                motors[i].TickCurrent(pendingDeltaTime);
+                motors[i].FlowPose = currentStates[i];
                 motors[i].PushToShader(state.Phase, motorParams[i].WaveAmplitude, state.TurnBend);
             }
         }
@@ -688,6 +713,8 @@ namespace Aquarium.Fish
                    bakedVersions != null && bakedVersions.Length == capacity &&
                    transformAccess.isCreated && transformAccess.length == count &&
                    positions.IsCreated && positions.Length == capacity &&
+                   currentParams.IsCreated && currentParams.Length == capacity &&
+                   currentStates.IsCreated && currentStates.Length == capacity && flowPlaceholder.IsCreated &&
                    startles.IsCreated &&
                    neighborIndices.IsCreated && neighborIndices.Length == capacity * FishSteering.NeighborStride &&
                    cellFish.IsCreated && cellStart.IsCreated && obstacleData.IsCreated &&
@@ -715,6 +742,9 @@ namespace Aquarium.Fish
             Dispose(ref parameters);
             Dispose(ref motorParams);
             Dispose(ref motorStates);
+            Dispose(ref currentParams);
+            Dispose(ref currentStates);
+            Dispose(ref flowPlaceholder);
             Dispose(ref clamped);
             Dispose(ref startles);
             Dispose(ref navStates);
@@ -750,6 +780,9 @@ namespace Aquarium.Fish
             Resize(ref parameters, newCapacity, keep);
             Resize(ref motorParams, newCapacity, keep);
             Resize(ref motorStates, newCapacity, keep);
+            Resize(ref currentParams, newCapacity, keep);
+            Resize(ref currentStates, newCapacity, keep);
+            if (!flowPlaceholder.IsCreated) Resize(ref flowPlaceholder, 8, 0);
             Resize(ref clamped, newCapacity, keep);
             if (!startles.IsCreated) Resize(ref startles, StartleCapacity, 0);
             Resize(ref navStates, newCapacity, keep);

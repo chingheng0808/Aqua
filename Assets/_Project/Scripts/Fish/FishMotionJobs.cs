@@ -1,5 +1,6 @@
 using Unity.Burst;
 using Unity.Collections;
+using Aquarium.Water;
 using Unity.Mathematics;
 using UnityEngine.Jobs;
 
@@ -129,6 +130,30 @@ namespace Aquarium.Fish
             transform.SetPositionAndRotation(position, rotation);
             MotorStates[index] = state;
             Clamped[index] = clamped;
+        }
+    }
+
+    /// <summary>
+    /// 逆流姿態（AQ-40）：motion 之後唯讀 Transform，在 Job 內取樣流場網格並推進姿態，
+    /// 取代主執行緒逐魚 WaterFlowField.GetVelocity。公式與單魚模式共用 FishCurrentResponse.Tick。
+    /// 流場以 WaterFlowField.AddReader 登記這個 Job，下一次烘焙前會先等它完成。
+    /// </summary>
+    [BurstCompile(CompileSynchronously = true)]
+    internal struct FishCurrentJob : IJobParallelForTransform
+    {
+        public float DeltaTime;
+        public FlowGridSampler Flow;
+        [ReadOnly] public NativeArray<FishCurrentParams> Params;
+        public NativeArray<FishCurrentState> States;
+
+        public void Execute(int index, TransformAccess transform)
+        {
+            quaternion rotation = transform.rotation;
+            // 世界流速轉到魚的本地座標；與 Transform.InverseTransformDirection 相同，不含縮放。
+            var localFlow = math.mul(math.conjugate(rotation), Flow.Sample(transform.position));
+            var state = States[index];
+            FishCurrentResponse.Tick(ref state, localFlow, Params[index], DeltaTime);
+            States[index] = state;
         }
     }
 }
