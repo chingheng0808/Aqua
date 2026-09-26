@@ -53,11 +53,14 @@ namespace Aquarium.Water
             var bounds = flow.WorldBounds;
             var dt = Mathf.Min(Time.deltaTime, 0.1f);
             var fade = Mathf.Max(0.001f, edgeFade);
+            batch.Begin();
+            // 每幀建立一次取樣器，逐顆取樣只剩純數學，不再重複檢查元件狀態。
+            var sampler = flow.CreateSampler();
             for (var i = 0; i < positions.Length; i++)
             {
                 // 中點取樣比前向 Euler 在彎曲流線上更穩定，不新增暫存集合。
-                var midpoint = positions[i] + flow.SampleVelocity(positions[i]) * (dt * 0.5f);
-                positions[i] = Wrap(positions[i] + (flow.SampleVelocity(midpoint) - Vector3.up * Mathf.Max(0f, settlingSpeed)) * dt, bounds);
+                var midpoint = positions[i] + (Vector3)sampler.Sample(positions[i]) * (dt * 0.5f);
+                positions[i] = Wrap(positions[i] + ((Vector3)sampler.Sample(midpoint) - Vector3.up * Mathf.Max(0f, settlingSpeed)) * dt, bounds);
                 var p = positions[i];
                 var near = Vector3.Min(p - bounds.min, bounds.max - p);
                 var alpha = Mathf.Clamp01(Mathf.Min(near.x, Mathf.Min(near.y, near.z)) / fade) * opacity;

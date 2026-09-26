@@ -127,6 +127,9 @@ namespace Aquarium.Water
                           flow.isActiveAndEnabled && flow.Water.isActiveAndEnabled && bounds.Contains(source.transform.position);
             emission = canEmit ? Mathf.Min(emission + Mathf.Max(0f, bubblesPerSecond) * dt, bubbles.Length) : 0f;
             ActiveCount = 0;
+            batch.Begin();
+            // 每幀建立一次取樣器，逐顆取樣只剩純數學，不再重複檢查元件狀態。
+            var sampler = flow.CreateSampler();
             for (var i = 0; i < bubbles.Length; i++)
             {
                 ref var b = ref bubbles[i];
@@ -141,7 +144,7 @@ namespace Aquarium.Water
                         Position = bounds.ClosestPoint(source.transform.position + new Vector3(Mathf.Cos(angle), 0f, Mathf.Sin(angle)) * radius),
                         Diameter = Mathf.Lerp(minDiameter, maxDiameter, Mathf.Pow((float)random.NextDouble(), 1.7f)), Phase = angle };
                 }
-                if (Advance(ref b, flow.SampleVelocity(b.Position), bounds, dt, tuning)) TotalPopped++;
+                if (Advance(ref b, (Vector3)sampler.Sample(b.Position), bounds, dt, tuning)) TotalPopped++;
                 // 空槽與破裂完的氣泡以零尺寸退化成點，GPU 不必光柵化透明四邊形。
                 var popProgress = b.PopAge / tuning.PopDuration;
                 var alpha = b.Popping ? 1f - popProgress : opacity;
