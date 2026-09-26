@@ -24,13 +24,23 @@ namespace Aquarium.Editor.Setup
                 return;
             }
             var scene = UnityEngine.SceneManagement.SceneManager.GetActiveScene();
+            var root = Build(scene);
+            if (root == null) return;
+            EditorSceneManager.MarkSceneDirty(scene);
+            Selection.activeGameObject = root;
+            Debug.Log($"[Aquarium] 已重建光柱，材質 {MaterialPath}。請儲存場景。");
+        }
+
+        /// <summary>在場景中重建光柱；找不到水體、燈或 shader 時回傳 null。Build Atmosphere Scene 也呼叫這裡。</summary>
+        internal static GameObject Build(UnityEngine.SceneManagement.Scene scene)
+        {
             WaterBody water = null;
             foreach (var candidate in Object.FindObjectsByType<WaterBody>())
                 if (candidate.gameObject.scene == scene) { water = candidate; break; }
             if (water == null)
             {
                 Debug.LogError("[Aquarium] 目前場景沒有 WaterBody，請先建立魚缸。");
-                return;
+                return null;
             }
 
             // 水面上方、往下照的 Spot Light 才會產生光柱。
@@ -44,23 +54,21 @@ namespace Aquarium.Editor.Setup
             if (lights.Count == 0)
             {
                 Debug.LogError("[Aquarium] 找不到水面上方往下照的 Spot Light。");
-                return;
+                return null;
             }
 
             var material = SaveMaterial();
-            if (material == null) return;
+            if (material == null) return null;
 
             foreach (var existing in scene.GetRootGameObjects())
                 if (existing.name == RootName) Undo.DestroyObjectImmediate(existing);
             var root = new GameObject(RootName);
+            UnityEngine.SceneManagement.SceneManager.MoveGameObjectToScene(root, scene);
             Undo.RegisterCreatedObjectUndo(root, "設定光柱");
             root.AddComponent<MeshFilter>();
             root.AddComponent<MeshRenderer>();
             root.AddComponent<LightShafts>().Configure(water, lights.ToArray(), material);
-
-            EditorSceneManager.MarkSceneDirty(scene);
-            Selection.activeGameObject = root;
-            Debug.Log($"[Aquarium] 已重建光柱：{lights.Count} 盞燈，材質 {MaterialPath}。請儲存場景。");
+            return root;
         }
 
         /// <summary>建立或覆寫材質，每次都重套參數。</summary>

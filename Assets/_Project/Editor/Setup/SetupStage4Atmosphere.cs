@@ -2,38 +2,77 @@ using Aquarium.Water;
 using UnityEditor;
 using UnityEditor.SceneManagement;
 using UnityEngine;
+using UnityEngine.SceneManagement;
 
 namespace Aquarium.Editor.Setup
 {
-    /// <summary>在既有水體加上氛圍，不重建魚缸、不改光束。重跑保留使用者調整。</summary>
+    /// <summary>
+    /// 階段 4 氛圍：流場、過濾出水口、打氣石、氣泡、懸浮微粒（AQ-35～37），不改光束。
+    ///
+    /// 每次執行都刪除既有 Stage4_Atmosphere 並重建、材質重套參數，重跑結果一致（AQ-43）；
+    /// 調好的數值請寫回這裡。<see cref="BuildScene"/> 以 Build Test Scene 的流程從零產生
+    /// AquariumAtmosphere.unity，再加入氛圍與 AQ-39 光柱。
+    /// </summary>
     public static class SetupStage4Atmosphere
     {
         private const string RootName = "Stage4_Atmosphere";
         private const string MaterialFolder = "Assets/_Project/Art/Materials/";
+        internal const string AtmosphereScenePath = "Assets/_Project/Scenes/AquariumAtmosphere.unity";
+
+        [MenuItem("Aquarium/Setup/Build Atmosphere Scene")]
+        public static void BuildScene()
+        {
+            BuildTestScene.Run(3, null, scenePath: AtmosphereScenePath, afterBuild: scene =>
+            {
+                if (Build(scene) != null) SetupLightShafts.Build(scene);
+            });
+        }
 
         [MenuItem("Aquarium/Setup/Setup Stage 4 Atmosphere")]
         public static void Run()
         {
             if (EditorApplication.isPlayingOrWillChangePlaymode)
             {
-                Debug.LogWarning("[Aquarium] 請先停止 Play 再設定氛圍。"); return;
+                Debug.LogWarning("[Aquarium] 請先停止 Play 再設定氛圍。");
+                return;
             }
-            var scene = UnityEngine.SceneManagement.SceneManager.GetActiveScene();
+            var scene = SceneManager.GetActiveScene();
+            var root = Build(scene);
+            if (root == null) return;
+            EditorSceneManager.MarkSceneDirty(scene);
+            Selection.activeGameObject = root;
+            Debug.Log("[Aquarium] 已重建 20×12×12 水流網格、過濾出水口、打氣石、氣泡及 160 顆受光微粒。請儲存場景後 Play；未更動光束設定。");
+        }
+
+        /// <summary>在場景中重建氛圍；找不到 WaterBody 或 shader 時回傳 null。</summary>
+        internal static GameObject Build(Scene scene)
+        {
             WaterBody water = null;
             foreach (var candidate in Object.FindObjectsByType<WaterBody>())
                 if (candidate.gameObject.scene == scene) { water = candidate; break; }
-            if (water == null) { Debug.LogError("[Aquarium] 目前場景沒有 WaterBody，請先建立魚缸。"); return; }
-            foreach (var existing in scene.GetRootGameObjects())
-                if (existing.name == RootName)
-                {
-                    Selection.activeGameObject = existing;
-                    Debug.Log("[Aquarium] 第四階段氛圍已存在；保留設定，不新增重複物件。"); return;
-                }
+            if (water == null)
+            {
+                Debug.LogError("[Aquarium] 目前場景沒有 WaterBody，請先建立魚缸。");
+                return null;
+            }
             var shader = Shader.Find("Aquarium/Water Particles");
-            if (shader == null) { Debug.LogError("[Aquarium] 找不到 Water Particles shader，請等待匯入完成。"); return; }
-            var bubbles = LoadMaterial("Atmosphere_Bubbles", shader, true);
-            var particles = LoadMaterial("Atmosphere_Particles", shader, false);
+            var equipmentShader = Shader.Find("Aquarium/UnderwaterLit");
+            if (shader == null || equipmentShader == null)
+            {
+                Debug.LogError("[Aquarium] 找不到 Water Particles／UnderwaterLit shader，請等待匯入完成。");
+                return null;
+            }
+            var bubbles = SaveParticleMaterial("Atmosphere_Bubbles", shader, true);
+            var particles = SaveParticleMaterial("Atmosphere_Particles", shader, false);
+            var hardware = SaveMaterial("Atmosphere_Equipment", equipmentShader);
+            hardware.SetColor("_BaseColor", new Color(0.07f, 0.09f, 0.085f));
+            EditorUtility.SetDirty(hardware);
+            AssetDatabase.SaveAssets();
+
+            foreach (var existing in scene.GetRootGameObjects())
+                if (existing.name == RootName) Undo.DestroyObjectImmediate(existing);
             var root = new GameObject(RootName);
+            SceneManager.MoveGameObjectToScene(root, scene);
             Undo.RegisterCreatedObjectUndo(root, "設定第四階段氛圍");
             var field = root.AddComponent<WaterFlowField>();
             var bounds = water.WorldBounds;
@@ -55,19 +94,9 @@ namespace Aquarium.Editor.Setup
             particleObject.SetActive(false);
             particleObject.AddComponent<SuspendedParticles>().Configure(field, particles);
             particleObject.SetActive(true);
-            var hardware = AssetDatabase.LoadAssetAtPath<Material>(MaterialFolder + "Atmosphere_Equipment.mat");
-            if (hardware == null)
-            {
-                hardware = new Material(Shader.Find("Aquarium/UnderwaterLit"));
-                hardware.SetColor("_BaseColor", new Color(0.07f, 0.09f, 0.085f));
-                AssetDatabase.CreateAsset(hardware, MaterialFolder + "Atmosphere_Equipment.mat");
-            }
             AddHardware(stoneObject, new Vector3(0.025f, 0.008f, 0.018f), hardware);
             AddHardware(outletObject, new Vector3(0.025f, 0.025f, 0.035f), hardware);
-            EditorSceneManager.MarkSceneDirty(scene);
-            AssetDatabase.SaveAssets();
-            Selection.activeGameObject = root;
-            Debug.Log("[Aquarium] 已加入 20×12×12 水流網格、過濾出水口、打氣石、氣泡及 160 顆受光微粒。請儲存場景後 Play；未更動光束設定。");
+            return root;
         }
 
         private static GameObject Child(GameObject parent, string name)
@@ -75,15 +104,28 @@ namespace Aquarium.Editor.Setup
             var child = new GameObject(name); child.transform.SetParent(parent.transform, false); return child;
         }
 
-        private static Material LoadMaterial(string name, Shader shader, bool bubble)
+        /// <summary>建立或覆寫材質並重設 shader；參數由呼叫端每次重套。</summary>
+        private static Material SaveMaterial(string name, Shader shader)
         {
             var path = MaterialFolder + name + ".mat";
             var material = AssetDatabase.LoadAssetAtPath<Material>(path);
-            if (material != null) return material;
-            material = new Material(shader) { name = name };
+            if (material == null)
+            {
+                material = new Material(shader) { name = name };
+                AssetDatabase.CreateAsset(material, path);
+            }
+            material.shader = shader;
+            return material;
+        }
+
+        private static Material SaveParticleMaterial(string name, Shader shader, bool bubble)
+        {
+            var material = SaveMaterial(name, shader);
             material.SetFloat("_Bubble", bubble ? 1f : 0f);
-            if (bubble) material.EnableKeyword("_BUBBLE");
-            AssetDatabase.CreateAsset(material, path);
+            if (bubble) material.EnableKeyword("_BUBBLE"); else material.DisableKeyword("_BUBBLE");
+            material.SetFloat("_LightGain", 1f);
+            material.SetFloat("_SoftDistance", 0.003f);
+            EditorUtility.SetDirty(material);
             return material;
         }
 

@@ -68,8 +68,13 @@ namespace Aquarium.Editor.Setup
 
         /// <param name="fishCount">魚數。</param>
         /// <param name="species">指定物種；留空則循環套用 FishProfile_Test_01～03。</param>
-        internal static void Run(int fishCount, Aquarium.Fish.FishProfile species, bool includeObstacle = false, SwimObstacleShape shape = SwimObstacleShape.Sphere)
+        /// <param name="scenePath">輸出路徑；留空為 AquariumTest.unity。</param>
+        /// <param name="afterBuild">存檔前再加入的內容（例如階段 4 氛圍）。</param>
+        internal static void Run(int fishCount, Aquarium.Fish.FishProfile species, bool includeObstacle = false,
+            SwimObstacleShape shape = SwimObstacleShape.Sphere, string scenePath = null,
+            System.Action<UnityEngine.SceneManagement.Scene> afterBuild = null)
         {
+            scenePath ??= ScenePath;
             if (EditorApplication.isPlayingOrWillChangePlaymode)
             {
                 Debug.LogWarning("[Aquarium] 請先停止 Play 再重建測試場景。");
@@ -97,13 +102,15 @@ namespace Aquarium.Editor.Setup
             var school = UnityEngine.Object.FindAnyObjectByType<Aquarium.Fish.FishSchool>();
             school.gameObject.AddComponent<TankTapInput>().Configure(Camera.main, school);
 
-            Directory.CreateDirectory(Path.GetDirectoryName(ScenePath));
-            EditorSceneManager.SaveScene(scene, ScenePath);
+            afterBuild?.Invoke(scene);
+
+            // 新物件的 fileID 每次都不同；內容相同時保留舊檔，避免無意義的 git diff（AQ-43）。
             AssetDatabase.SaveAssets();
+            SceneFileStability.SaveKeepingEquivalent(scene, scenePath);
 
             Debug.Log(
                 $"[Aquarium] Build Test Scene：完成\n" +
-                $"場景：{ScenePath}\n" +
+                $"場景：{scenePath}\n" +
                 $"魚缸：{TankWidth * 100f:0}×{TankHeight * 100f:0}×{TankDepth * 100f:0} 公分，" +
                 $"缸底離地 {StandHeight * 100f:0} 公分，水位 {WaterSurfaceGap * 100f:0} 公分低於缸緣\n" +
                 $"魚：{fishCount} 條，物種 {(species != null ? species.name : "FishProfile_Test_01～03")}");

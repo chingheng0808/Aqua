@@ -4,8 +4,9 @@
 
 ## 使用方式
 
-- 直接開啟 `Assets/_Project/Scenes/AquariumAtmosphere.unity`，按 Play。這是既有 AquariumTest 的獨立副本，原場景的手動調整保持原樣。
-- 其他已有 WaterBody 的場景：`Aquarium/Setup/Setup Stage 4 Atmosphere`，儲存後 Play。這個選單只加氛圍，重跑會選取既有 Stage4_Atmosphere 並保留設定；不會重建魚缸／魚群。
+- 直接開啟 `Assets/_Project/Scenes/AquariumAtmosphere.unity`，按 Play。
+- `Aquarium/Setup/Build Atmosphere Scene`：以 Build Test Scene 的流程從零產生 AquariumAtmosphere.unity，再加入氛圍與 AQ-39 光柱。可重複執行；內容與既有檔案只差 fileID 時保留原檔，不產生 git diff（AQ-43，Build Test Scene 同樣適用）。
+- 其他已有 WaterBody 的場景：`Aquarium/Setup/Setup Stage 4 Atmosphere`、`Aquarium/Setup/Setup Light Shafts`，儲存後 Play。兩者每次都刪除並重建各自的根物件、重套材質參數；在 Inspector 調好的數值請寫回 SetupStage4Atmosphere.cs／SetupLightShafts.cs。
 - `Aquarium/Validation/Validate Atmosphere`：停止 Play 後執行固定步長驗證。
 - `Aquarium/Validation/Validate Fish Motor`：既有單魚運動回歸。
 - `Aquarium/Capture Screenshot`：擷取當前 Game 畫面。
