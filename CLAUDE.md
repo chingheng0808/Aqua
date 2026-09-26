@@ -35,9 +35,17 @@
 - `Aquarium/Setup/Build Atmosphere Scene` — 以 Build Test Scene 的流程重建 Assets/_Project/Scenes/AquariumAtmosphere.unity，再加入階段 4 氛圍與光柱；同樣只差 fileID 時保留原檔
 - `Aquarium/Setup/Setup Stage 4 Atmosphere` — 在目前場景刪除並重建 Stage4_Atmosphere（流場、過濾器出水管、打氣石、氣泡、懸浮微粒），重套 Atmosphere_* 材質參數
 - `Aquarium/Setup/Setup Light Shafts` — 在目前場景刪除並重建 LightShafts（水面上方往下照的 Spot Light 產生噪點光柱），重套 Atmosphere_LightShafts 材質參數
+- `Aquarium/Setup/Build Flock Test Scene` — 開啟視窗指定魚數、物種、障礙物後重建場景（固定亂數種子，同設定結果一致）；**輸出路徑與 Build Test Scene 相同，會覆寫 AquariumTest.unity**
 - `Aquarium/Setup/Set Underwater Reflection View` — 把 Main Camera 移到水下反射的驗收視角
-- `Aquarium/Validation/`（Validate Atmosphere、Fish Motor、Fish Navigation、Fish Responses、Fish Schooling、Neighbor Grid）— 停止 Play 後執行的固定步長驗證，結果輸出到 Console
+- `Aquarium/Setup/Setup Fish Motor Test` — 在開啟中的 AquariumTest 加入（或重設）單條測試魚 __FishMotorTest，不存檔
+- `Aquarium/Setup/Generate Fish Mesh` — 產生程序化魚體網格 Art/Meshes/Fish_Basic.asset
+- `Aquarium/Setup/Build Fish Species` — 產生／覆寫 Data/ 下三個示範物種 FishProfile（燈科魚、孔雀魚、鼠魚）的所有欄位；自己調的數值請另存資產
+- `Aquarium/Setup/Import Guppy Fish` — 由 Art/Models/Guppy.fbx 產生 Guppy_Mesh 與 Guppy 材質、設定貼圖匯入，並把開啟中場景的 Fish_* 改用孔雀魚（不存檔）
+- `Aquarium/Validation/`（Validate Atmosphere、Fish Motor、Fish Navigation、Fish Responses、Fish Schooling、Neighbor Grid）與 `Aquarium/Setup/Validate Fish Flock`（10～200 魚各 60 秒的群游指標）— 停止 Play 後執行的固定步長驗證，結果輸出到 Console，不更動場景與資產
 - `Aquarium/Capture Screenshot`（Cmd+Alt+S）— 擷取 Game 視窗，存到 Screenshots/ 並覆寫 latest.png
+
+量測工具（結果隨機器與負載而異）
+- `Aquarium/Validation/Profile Fish Flock (Play Mode)` — Play 中執行，Editor 須在前景；暖機 120 幀後量測 600 幀的 FishSchool 主執行緒時間、Job 等待與 GC，結果輸出到 Console
 
 ## 已知技術細節
 以下為實作時踩過的坑，對照 Unity 6000.6.3f1 / URP 17.6.0 驗證；升版後請重新確認
