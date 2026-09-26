@@ -13,8 +13,14 @@ namespace Aquarium.Editor.Setup
     {
         internal const string MeshFolder = "Assets/_Project/Art/Meshes/Plants";
         internal const int StemVariantCount = 4;
+        internal const int RibbonVariantCount = 3;
+        internal const int CarpetVariantCount = 4;
+        /// <summary>草皮每叢的三角形預算：要以 instancing 鋪上數千叢。</summary>
+        private const int CarpetTriangleBudget = 200;
 
         internal static string StemMeshPath(int variant) => $"{MeshFolder}/Plant_Rotala_{variant}.asset";
+        internal static string RibbonMeshPath(int variant) => $"{MeshFolder}/Plant_Vallisneria_{variant}.asset";
+        internal static string CarpetMeshPath(int variant) => $"{MeshFolder}/Plant_Eleocharis_{variant}.asset";
 
         [MenuItem("Aquarium/Setup/Generate Plant Meshes")]
         public static void Run()
@@ -27,6 +33,20 @@ namespace Aquarium.Editor.Setup
                 var mesh = BuildRotalaClump(v);
                 report.Add($"　{Path.GetFileName(StemMeshPath(v))}：{mesh.vertexCount} 頂點、{mesh.triangles.Length / 3} 三角形、高 {mesh.bounds.max.y * 100f:F1} cm");
                 SaveMesh(mesh, StemMeshPath(v));
+            }
+            for (var v = 0; v < RibbonVariantCount; v++)
+            {
+                var mesh = BuildVallisneria(v);
+                report.Add($"　{Path.GetFileName(RibbonMeshPath(v))}：{mesh.vertexCount} 頂點、{mesh.triangles.Length / 3} 三角形、高 {mesh.bounds.max.y * 100f:F1} cm");
+                SaveMesh(mesh, RibbonMeshPath(v));
+            }
+            for (var v = 0; v < CarpetVariantCount; v++)
+            {
+                var mesh = BuildEleocharisTuft(v);
+                var triangles = mesh.triangles.Length / 3;
+                report.Add($"　{Path.GetFileName(CarpetMeshPath(v))}：{mesh.vertexCount} 頂點、{triangles} 三角形（預算 {CarpetTriangleBudget}）、高 {mesh.bounds.max.y * 100f:F1} cm");
+                if (triangles > CarpetTriangleBudget) Debug.LogError($"[Aquarium] 草皮網格 {CarpetMeshPath(v)} 超出三角形預算：{triangles} > {CarpetTriangleBudget}");
+                SaveMesh(mesh, CarpetMeshPath(v));
             }
             AssetDatabase.SaveAssets();
             Debug.Log("[Aquarium] 水草網格已產生：\n" + string.Join("\n", report));
@@ -103,6 +123,75 @@ namespace Aquarium.Editor.Setup
                 h += Mathf.Lerp(0.009f, 0.0025f, Mathf.Pow(t, 1.2f)) * Range(random, 0.9f, 1.1f);
             }
         }
+
+        // ------------------------------------------------------------------
+        // 帶狀葉：苦草（Vallisneria）
+        // ------------------------------------------------------------------
+
+        /// <summary>
+        /// 一株 5～9 片長帶狀葉，從根部略往外放射，高 20～28 cm（缸後段底砂較高，太長會伸出水面）。
+        /// 沿葉長切 18 段，vertex 擺動才彎得出平滑的弧線；葉片很薄，逆光時透光明顯。
+        /// </summary>
+        private static Mesh BuildVallisneria(int variant)
+        {
+            var random = new System.Random(5800 + variant * 37);
+            var builder = new PlantMeshBuilder();
+            var leaves = 5 + variant * 2;
+            var tallest = Mathf.Lerp(0.22f, 0.28f, variant / (float)(RibbonVariantCount - 1));
+            for (var i = 0; i < leaves; i++)
+            {
+                var azimuth = (i / (float)leaves + Range(random, -0.1f, 0.1f)) * Mathf.PI * 2f;
+                var outward = new Vector3(Mathf.Cos(azimuth), 0f, Mathf.Sin(azimuth));
+                var tilt = Range(random, 4f, 16f) * Mathf.Deg2Rad;
+                var direction = Vector3.up * Mathf.Cos(tilt) + outward * Mathf.Sin(tilt);
+                // 葉面大致朝外，帶一點隨機扭轉。
+                var side = Quaternion.AngleAxis(Range(random, -35f, 35f), direction) * Vector3.Cross(Vector3.up, outward);
+                var length = tallest * Range(random, 0.7f, 1f);
+                var width = Range(random, 0.0025f, 0.004f);
+                var green = new Color(0.22f, 0.48f, 0.14f) * Range(random, 0.9f, 1.08f);
+                var tip = Color.Lerp(green, new Color(0.45f, 0.6f, 0.2f), 0.35f);
+                builder.AddLeaf(outward * 0.0015f, direction, side, length, width, RibbonLeaf,
+                    cup: 0.15f, droop: Range(random, 0.02f, 0.07f), green, tip, (float)random.NextDouble(),
+                    lengthSegments: 18, widthSegments: 1, thickness: 0.4f);
+            }
+            return builder.Build($"Plant_Vallisneria_{variant}");
+        }
+
+        /// <summary>苦草葉：基部略窄，幾乎等寬，最後 12% 收成圓鈍的葉尖。</summary>
+        private static float RibbonLeaf(float t) =>
+            Mathf.Lerp(0.6f, 1f, Mathf.SmoothStep(0f, 0.06f, t)) * (t < 0.88f ? 1f : Mathf.Lerp(1f, 0.2f, (t - 0.88f) / 0.12f));
+
+        // ------------------------------------------------------------------
+        // 前景草皮：牛毛氈（Eleocharis）
+        // ------------------------------------------------------------------
+
+        /// <summary>一叢約 12 根針狀葉，高 3～6 cm，從直徑約 6 mm 的基部往外微彎。面數壓在預算內。</summary>
+        private static Mesh BuildEleocharisTuft(int variant)
+        {
+            var random = new System.Random(5900 + variant * 41);
+            var builder = new PlantMeshBuilder();
+            var needles = 11 + variant % 3;
+            var tallest = Mathf.Lerp(0.035f, 0.06f, variant / (float)(CarpetVariantCount - 1));
+            for (var i = 0; i < needles; i++)
+            {
+                var azimuth = Range(random, 0f, Mathf.PI * 2f);
+                var outward = new Vector3(Mathf.Cos(azimuth), 0f, Mathf.Sin(azimuth));
+                var root = outward * Range(random, 0f, 0.003f);
+                var tilt = Range(random, 3f, 22f) * Mathf.Deg2Rad;
+                var direction = Vector3.up * Mathf.Cos(tilt) + outward * Mathf.Sin(tilt);
+                var side = Vector3.Cross(Vector3.up, outward);
+                var length = tallest * Range(random, 0.55f, 1f);
+                var baseColor = new Color(0.36f, 0.58f, 0.2f) * Range(random, 0.9f, 1.1f);
+                var tipColor = new Color(0.3f, 0.62f, 0.16f);
+                builder.AddLeaf(root, direction, side, length, 0.00035f, Needle,
+                    cup: 0f, droop: Range(random, 0.03f, 0.12f), baseColor, tipColor, (float)random.NextDouble(),
+                    lengthSegments: 4, widthSegments: 1, thickness: 0.7f);
+            }
+            return builder.Build($"Plant_Eleocharis_{variant}");
+        }
+
+        /// <summary>針狀葉：由基部往葉尖逐漸收尖。</summary>
+        private static float Needle(float t) => Mathf.Pow(1f - t * 0.92f, 0.7f);
 
         /// <summary>紅蝴蝶的圓葉：基部略窄、中段最寬、葉尖圓鈍。</summary>
         private static float RoundLeaf(float t) => Mathf.Pow(Mathf.Sin(Mathf.PI * Mathf.Lerp(0.04f, 0.96f, t)), 0.7f) * Mathf.Lerp(0.85f, 1f, t);

@@ -1,0 +1,31 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: f5bcf13a8de7e47feb95b721e9beed34, type: 3}
+  m_Name: PlantProfile_Eleocharis
+  m_EditorClassIdentifier: Aquarium.Runtime::Aquarium.Plants.PlantProfile
+  displayName: "\u725B\u6BDB\u6C08"
+  kind: 2
+  variants:
+  - {fileID: 4300000, guid: 2dadcd5f650ba486c83f844f01ea6522, type: 2}
+  - {fileID: 4300000, guid: d67d4b49c37494a89a23aa418c6eed2b, type: 2}
+  - {fileID: 4300000, guid: 37ee6f059933f4f1c973b6226b3fb1fe, type: 2}
+  - {fileID: 4300000, guid: ce79fbe7b7993415f92931ecbe4247c0, type: 2}
+  material: {fileID: 0}
+  scaleRange: {x: 0.75, y: 1.2}
+  tintA: {r: 1, g: 1, b: 1, a: 1}
+  tintB: {r: 0.85, g: 0.95, b: 0.75, a: 1}
+  minSpacing: 0.008
+  stiffness: 0.6
+  maxBendDegrees: 20
+  flutter: 0.2
+  castShadows: 0
+  matureHeight: 0.05

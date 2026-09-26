@@ -6,7 +6,7 @@ using UnityEngine;
 namespace Aquarium.Editor.Setup
 {
     /// <summary>
-    /// 產生／覆寫示範水草的 PlantProfile（AQ-57）。與 Build Fish Species 相同：每次重設所有欄位，
+    /// 產生／覆寫示範水草的 PlantProfile（AQ-57、AQ-58）：紅蝴蝶、苦草、牛毛氈。與 Build Fish Species 相同：每次重設所有欄位，
     /// 自己調的數值請另存資產。網格不存在時先執行 Generate Plant Meshes。
     /// 材質欄位在建立繪製系統時才指定，這裡保留既有值。
     /// </summary>
@@ -14,11 +14,16 @@ namespace Aquarium.Editor.Setup
     {
         internal const string DataFolder = "Assets/_Project/Data/Plants";
         internal const string RotalaPath = DataFolder + "/PlantProfile_Rotala.asset";
+        internal const string VallisneriaPath = DataFolder + "/PlantProfile_Vallisneria.asset";
+        internal const string EleocharisPath = DataFolder + "/PlantProfile_Eleocharis.asset";
 
         [MenuItem("Aquarium/Setup/Build Plant Species")]
         public static void Run()
         {
-            if (AssetDatabase.LoadAssetAtPath<Mesh>(GeneratePlantMeshes.StemMeshPath(0)) == null) GeneratePlantMeshes.Run();
+            if (AssetDatabase.LoadAssetAtPath<Mesh>(GeneratePlantMeshes.StemMeshPath(0)) == null ||
+                AssetDatabase.LoadAssetAtPath<Mesh>(GeneratePlantMeshes.RibbonMeshPath(0)) == null ||
+                AssetDatabase.LoadAssetAtPath<Mesh>(GeneratePlantMeshes.CarpetMeshPath(0)) == null)
+                GeneratePlantMeshes.Run();
             Directory.CreateDirectory(DataFolder);
             AssetDatabase.Refresh();
 
@@ -40,8 +45,46 @@ namespace Aquarium.Editor.Setup
             serialized.ApplyModifiedPropertiesWithoutUndo();
             EditorUtility.SetDirty(rotala);
 
+            var vallisneria = LoadOrCreate(VallisneriaPath);
+            serialized = new SerializedObject(vallisneria);
+            serialized.FindProperty("displayName").stringValue = "苦草";
+            serialized.FindProperty("kind").enumValueIndex = (int)PlantKind.Ribbon;
+            SetVariants(serialized, GeneratePlantMeshes.RibbonVariantCount, GeneratePlantMeshes.RibbonMeshPath);
+            serialized.FindProperty("scaleRange").vector2Value = new Vector2(0.8f, 1.1f);
+            serialized.FindProperty("tintA").colorValue = Color.white;
+            serialized.FindProperty("tintB").colorValue = new Color(0.88f, 0.95f, 0.8f);
+            serialized.FindProperty("minSpacing").floatValue = 0.025f;
+            // 帶狀葉很軟，隨水流大幅飄動。
+            serialized.FindProperty("stiffness").floatValue = 0.15f;
+            serialized.FindProperty("maxBendDegrees").floatValue = 70f;
+            serialized.FindProperty("flutter").floatValue = 0.35f;
+            serialized.FindProperty("castShadows").boolValue = true;
+            serialized.FindProperty("matureHeight").floatValue = 0.28f;
+            serialized.ApplyModifiedPropertiesWithoutUndo();
+            EditorUtility.SetDirty(vallisneria);
+
+            var eleocharis = LoadOrCreate(EleocharisPath);
+            serialized = new SerializedObject(eleocharis);
+            serialized.FindProperty("displayName").stringValue = "牛毛氈";
+            serialized.FindProperty("kind").enumValueIndex = (int)PlantKind.Carpet;
+            SetVariants(serialized, GeneratePlantMeshes.CarpetVariantCount, GeneratePlantMeshes.CarpetMeshPath);
+            serialized.FindProperty("scaleRange").vector2Value = new Vector2(0.75f, 1.2f);
+            serialized.FindProperty("tintA").colorValue = Color.white;
+            serialized.FindProperty("tintB").colorValue = new Color(0.85f, 0.95f, 0.75f);
+            // 草皮要鋪滿，叢與叢幾乎相連。
+            serialized.FindProperty("minSpacing").floatValue = 0.008f;
+            serialized.FindProperty("stiffness").floatValue = 0.6f;
+            serialized.FindProperty("maxBendDegrees").floatValue = 20f;
+            serialized.FindProperty("flutter").floatValue = 0.2f;
+            // 數千叢都投影太貴；根部變暗由 shader 的高度 AO 補償。
+            serialized.FindProperty("castShadows").boolValue = false;
+            serialized.FindProperty("matureHeight").floatValue = 0.05f;
+            serialized.ApplyModifiedPropertiesWithoutUndo();
+            EditorUtility.SetDirty(eleocharis);
+
             AssetDatabase.SaveAssets();
-            Debug.Log($"[Aquarium] 示範水草已就緒：{RotalaPath}（紅蝴蝶，{GeneratePlantMeshes.StemVariantCount} 個變體）");
+            Debug.Log($"[Aquarium] 示範水草已就緒：紅蝴蝶 {GeneratePlantMeshes.StemVariantCount}、苦草 {GeneratePlantMeshes.RibbonVariantCount}、" +
+                      $"牛毛氈 {GeneratePlantMeshes.CarpetVariantCount} 個變體，位於 {DataFolder}/");
         }
 
         private static PlantProfile LoadOrCreate(string path)
