@@ -1,3 +1,4 @@
+using Aquarium.Tank;
 using Aquarium.Water;
 using UnityEditor;
 using UnityEditor.SceneManagement;
@@ -18,6 +19,9 @@ namespace Aquarium.Editor.Setup
         private const string RootName = "Stage4_Atmosphere";
         private const string MaterialFolder = "Assets/_Project/Art/Materials/";
         internal const string AtmosphereScenePath = "Assets/_Project/Scenes/AquariumAtmosphere.unity";
+
+        /// <summary>打氣石外觀（扁橢球）的半高。</summary>
+        private const float StoneHalfHeight = 0.004f;
 
         [MenuItem("Aquarium/Setup/Build Atmosphere Scene")]
         public static void BuildScene()
@@ -83,6 +87,14 @@ namespace Aquarium.Editor.Setup
             outlet.Configure(WaterFlowSourceKind.FilterOutlet, 0.16f, 0.055f, bounds.size.x * 0.95f);
             var stoneObject = Child(root, "AirStone");
             stoneObject.transform.position = bounds.center + Vector3.Scale(bounds.extents, new Vector3(0.64f, -0.92f, 0.32f));
+            // 底砂是坡地時，打氣石放在該處的底砂表面上，避免被埋住（AQ-53）。
+            var substrate = SubstrateHeightfield.Find(stoneObject.transform.position);
+            if (substrate != null)
+            {
+                var p = stoneObject.transform.position;
+                p.y = substrate.SampleSurfaceY(p) + StoneHalfHeight;
+                stoneObject.transform.position = p;
+            }
             var stone = stoneObject.AddComponent<WaterFlowSource>();
             stone.Configure(WaterFlowSourceKind.AirStone, 0.075f, 0.04f, bounds.size.y * 1.1f);
             field.Configure(water, new[] { outlet, stone });
@@ -94,7 +106,7 @@ namespace Aquarium.Editor.Setup
             particleObject.SetActive(false);
             particleObject.AddComponent<SuspendedParticles>().Configure(field, particles);
             particleObject.SetActive(true);
-            AddHardware(stoneObject, new Vector3(0.025f, 0.008f, 0.018f), hardware);
+            AddHardware(stoneObject, new Vector3(0.025f, StoneHalfHeight * 2f, 0.018f), hardware);
             BuildOutletHardware(scene, outletObject.transform, bounds, hardware);
             return root;
         }

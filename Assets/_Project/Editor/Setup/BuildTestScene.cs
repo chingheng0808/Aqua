@@ -33,8 +33,6 @@ namespace Aquarium.Editor.Setup
         /// <summary>缸架高度，讓攝影機能以自然視線平視缸體。</summary>
         private const float StandHeight = 0.7f;
 
-        private const float SubstrateThickness = 0.05f;
-
         /// <summary>水位低於缸緣的距離。水體範圍由 WaterBody 提供給水中吸收 pass。</summary>
         private const float WaterSurfaceGap = 0.03f;
 
@@ -210,13 +208,17 @@ namespace Aquarium.Editor.Setup
             var innerDepth = TankDepth - GlassThickness * 2f;
             var innerFloor = StandHeight + GlassThickness;
 
-            CreateBox("Substrate", tank.transform,
-                position: new Vector3(0f, innerFloor + SubstrateThickness * 0.5f, 0f),
-                size: new Vector3(innerWidth, SubstrateThickness, innerDepth),
-                material: materials.Substrate);
+            // 底砂：前低後高的高度場（AQ-53）。坡度與起伏參數在 SubstrateHeightfield 的 Inspector 調整。
+            var substrate = new GameObject("Substrate", typeof(MeshFilter), typeof(MeshRenderer), typeof(MeshCollider));
+            substrate.transform.SetParent(tank.transform, false);
+            substrate.transform.position = new Vector3(0f, innerFloor, 0f);
+            substrate.GetComponent<MeshRenderer>().sharedMaterial = materials.Substrate;
+            var heightfield = substrate.AddComponent<SubstrateHeightfield>();
+            heightfield.Configure(new Vector2(innerWidth, innerDepth));
+            var substrateHeight = heightfield.MinHeight;
 
-            // 水體：從底砂上緣到水位線
-            var waterBottom = innerFloor + SubstrateThickness;
+            // 水體：從底砂最低點到水位線；坡地較高處的底砂位於水體內，由深度遮擋。
+            var waterBottom = innerFloor + substrateHeight;
             var waterTop = StandHeight + TankHeight - WaterSurfaceGap;
             var waterHeight = waterTop - waterBottom;
 
@@ -237,7 +239,8 @@ namespace Aquarium.Editor.Setup
             UnityEngine.Object.DestroyImmediate(surface.GetComponent<Collider>());
 
             var bounds = tank.AddComponent<SwimBounds>();
-            bounds.Configure(new Vector3(TankWidth, TankHeight, TankDepth), GlassThickness, SubstrateThickness, WaterSurfaceGap);
+            // 魚的底部邊界暫時放在底砂最低點；跟隨高度場在 AQ-54 處理。
+            bounds.Configure(new Vector3(TankWidth, TankHeight, TankDepth), GlassThickness, substrateHeight, WaterSurfaceGap);
             return bounds;
         }
 
