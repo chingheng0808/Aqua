@@ -14,6 +14,10 @@ namespace Aquarium.Water
     /// 網格存在 NativeArray，由 Burst 的 IJobParallelFor 烘焙（AQ-41）：每次烘焙先把所有來源讀成
     /// <see cref="FlowSourceData"/> 快照，Job 內只做純數學。同一份資料也以 <see cref="FlowGridSampler"/>
     /// 提供給其他 Job 取樣；讀取端以 <see cref="AddReader"/> 登記 JobHandle，烘焙與釋放前會先等它完成。
+    ///
+    /// 每次烘焙後也上傳成兩張 3D 貼圖（前一次／這一次）並設為全域 shader 屬性（AQ-56），
+    /// shader 以 WaterFlow.hlsl 的 SampleWaterFlow 取樣，公式與 <see cref="FlowGridSampler"/> 相同。
+    /// 多個流場同時啟用時，最後啟用的那個負責全域屬性。
     /// </summary>
     [DefaultExecutionOrder(-200)]
     [ExecuteAlways]
@@ -29,10 +33,21 @@ namespace Aquarium.Water
         [SerializeField] private bool drawVectors = true;
 
         private static readonly List<WaterFlowField> active = new List<WaterFlowField>();
+        private static readonly int FlowPreviousId = Shader.PropertyToID("_AquaFlowPrevious");
+        private static readonly int FlowCurrentId = Shader.PropertyToID("_AquaFlowCurrent");
+        private static readonly int FlowMinId = Shader.PropertyToID("_AquaFlowMin");
+        private static readonly int FlowMaxId = Shader.PropertyToID("_AquaFlowMax");
+        private static readonly int FlowGridId = Shader.PropertyToID("_AquaFlowGrid");
+        /// <summary>沒有流場時的全域預設貼圖（零流速）。</summary>
+        private static Texture3D zeroTexture;
         private static readonly ProfilerMarker RebuildMarker = new ProfilerMarker("Aquarium.WaterFlow.Rebuild");
         private NativeArray<float3> previous;
         private NativeArray<float3> current;
         private NativeArray<FlowSourceData> sourceData;
+        // GPU 端的網格：previous／current 與 NativeArray 同步交換，每次烘焙只上傳新的一張。
+        private Texture3D previousTexture;
+        private Texture3D currentTexture;
+        private NativeArray<half4> uploadStaging;
         private JobHandle readers;
         private Bounds bounds;
         private Vector3Int grid;
@@ -51,12 +66,14 @@ namespace Aquarium.Water
 
         private void OnEnable()
         {
-            if (!active.Contains(this)) active.Add(this);
+            active.Remove(this);
+            active.Add(this);
             RebuildImmediate();
         }
 
         private void OnDisable()
         {
+            var wasOwner = IsGlobalOwner;
             active.Remove(this);
             // domain reload 前也會呼叫；先等讀取中的 Job，再釋放原生記憶體。
             readers.Complete();
@@ -64,6 +81,16 @@ namespace Aquarium.Water
             if (previous.IsCreated) previous.Dispose();
             if (current.IsCreated) current.Dispose();
             if (sourceData.IsCreated) sourceData.Dispose();
+            if (uploadStaging.IsCreated) uploadStaging.Dispose();
+            DestroyTexture(ref previousTexture);
+            DestroyTexture(ref currentTexture);
+            // 交還全域屬性：換下一個啟用中的流場，沒有就設成零流速。
+            if (wasOwner)
+            {
+                var next = active.Count > 0 ? active[active.Count - 1] : null;
+                if (next != null && next.currentTexture != null) next.PublishGlobals();
+                else PublishZero();
+            }
         }
 
         private void Update()
@@ -82,9 +109,12 @@ namespace Aquarium.Water
                 elapsed %= interval;
                 readers.Complete();
                 (previous, current) = (current, previous);
+                (previousTexture, currentTexture) = (currentTexture, previousTexture);
                 Bake();
+                Upload(currentTexture, current);
             }
             blend = Mathf.Clamp01(elapsed / interval);
+            PublishGlobals();
         }
 
         /// <summary>設定改變或驗證時立即重建。一般播放以固定低頻更新並在時間上內插。</summary>
@@ -106,6 +136,80 @@ namespace Aquarium.Water
             previous.CopyFrom(current);
             elapsed = 0f;
             blend = 1f;
+            EnsureTextures();
+            Upload(previousTexture, previous);
+            Upload(currentTexture, current);
+            PublishGlobals();
+        }
+
+        private bool IsGlobalOwner => active.Count > 0 && active[active.Count - 1] == this;
+
+        private void EnsureTextures()
+        {
+            var count = grid.x * grid.y * grid.z;
+            if (!uploadStaging.IsCreated || uploadStaging.Length != count)
+            {
+                if (uploadStaging.IsCreated) uploadStaging.Dispose();
+                uploadStaging = new NativeArray<half4>(count, Allocator.Persistent);
+            }
+            if (currentTexture != null && currentTexture.width == grid.x && currentTexture.height == grid.y &&
+                currentTexture.depth == grid.z) return;
+            DestroyTexture(ref previousTexture);
+            DestroyTexture(ref currentTexture);
+            previousTexture = CreateFlowTexture(grid.x, grid.y, grid.z, "WaterFlow_Previous");
+            currentTexture = CreateFlowTexture(grid.x, grid.y, grid.z, "WaterFlow_Current");
+        }
+
+        /// <summary>RGBA16F 可在所有平台做硬體三線性過濾；流速最大約 0.25 m/s，半精度足夠。</summary>
+        private static Texture3D CreateFlowTexture(int x, int y, int z, string name) =>
+            new Texture3D(x, y, z, TextureFormat.RGBAHalf, false)
+            {
+                name = name,
+                wrapMode = TextureWrapMode.Clamp,
+                filterMode = FilterMode.Bilinear,
+                hideFlags = HideFlags.HideAndDontSave,
+            };
+
+        private static void DestroyTexture(ref Texture3D texture)
+        {
+            if (texture == null) return;
+            if (Application.isPlaying) Destroy(texture); else DestroyImmediate(texture);
+            texture = null;
+        }
+
+        /// <summary>網格排列（x 最快、再 y、再 z）與 Texture3D 的像素順序相同，直接逐格轉半精度。</summary>
+        private void Upload(Texture3D texture, NativeArray<float3> data)
+        {
+            if (texture == null || !data.IsCreated) return;
+            for (var i = 0; i < data.Length; i++) uploadStaging[i] = new half4(new float4(data[i], 0f));
+            texture.SetPixelData(uploadStaging, 0);
+            texture.Apply(false, false);
+        }
+
+        private void PublishGlobals()
+        {
+            if (!IsGlobalOwner || currentTexture == null) return;
+            Shader.SetGlobalTexture(FlowPreviousId, previousTexture);
+            Shader.SetGlobalTexture(FlowCurrentId, currentTexture);
+            // w 分量：Min.w = 是否有效，Max.w = 時間內插比例。
+            Shader.SetGlobalVector(FlowMinId, new Vector4(bounds.min.x, bounds.min.y, bounds.min.z, 1f));
+            Shader.SetGlobalVector(FlowMaxId, new Vector4(bounds.max.x, bounds.max.y, bounds.max.z, blend));
+            Shader.SetGlobalVector(FlowGridId, new Vector4(grid.x, grid.y, grid.z, 0f));
+        }
+
+        private static void PublishZero()
+        {
+            if (zeroTexture == null)
+            {
+                zeroTexture = CreateFlowTexture(1, 1, 1, "WaterFlow_Zero");
+                zeroTexture.SetPixel(0, 0, 0, Color.clear);
+                zeroTexture.Apply(false, false);
+            }
+            Shader.SetGlobalTexture(FlowPreviousId, zeroTexture);
+            Shader.SetGlobalTexture(FlowCurrentId, zeroTexture);
+            Shader.SetGlobalVector(FlowMinId, Vector4.zero);
+            Shader.SetGlobalVector(FlowMaxId, Vector4.zero);
+            Shader.SetGlobalVector(FlowGridId, Vector4.one);
         }
 
         private Vector3Int ClampedResolution() => new Vector3Int(

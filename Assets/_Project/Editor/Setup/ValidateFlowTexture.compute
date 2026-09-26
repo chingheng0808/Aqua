@@ -1,0 +1,15 @@
+// Validate Atmosphere 用（AQ-56）：在 GPU 上以 SampleWaterFlow 取樣指定點，讀回後與 CPU 的取樣比對。
+#pragma kernel SampleFlow
+
+#include "../../Shaders/WaterFlow.hlsl"
+
+StructuredBuffer<float4> _Points;
+RWStructuredBuffer<float4> _Result;
+uint _Count;
+
+[numthreads(64, 1, 1)]
+void SampleFlow(uint3 id : SV_DispatchThreadID)
+{
+    if (id.x >= _Count) return;
+    _Result[id.x] = float4(SampleWaterFlow(_Points[id.x].xyz), 0);
+}

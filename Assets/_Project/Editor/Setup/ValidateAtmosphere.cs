@@ -45,6 +45,7 @@ namespace Aquarium.Editor.Setup
                 var boundary = p; boundary.x = water.WorldBounds.min.x;
                 Require(Mathf.Abs(field.SampleVelocity(boundary).x) < 1e-6f, "側壁存在穿牆流速");
                 Require((field.SampleVelocity(p + Vector3.right * 0.0001f) - field.SampleVelocity(p)).magnitude < 0.001f, "網格取樣不連續");
+                ValidateFlowTexture(water);
                 ValidateFishMotorCurrent(root.transform, p);
                 ValidateSchoolCurrent(root.transform, field, p);
                 ValidateLightShafts(root.transform, water);
@@ -69,9 +70,71 @@ namespace Aquarium.Editor.Setup
                 for (var i = 0; i < 100; i++) field.RebuildImmediate();
                 Require(GC.GetAllocatedBytesForCurrentThread() == allocated, "流場烘焙產生 GC");
                 foreach (var fps in new[] { 30, 60, 120 }) ValidateDynamics(fps);
-                Debug.Log("[Aquarium] Atmosphere 驗證通過：2880 節點、射流／氣升流、缸外／壁面、來源與流場開關、連續取樣、10000 次取樣與 100 次 Burst 烘焙 0 B GC、FishMotor 逆流姿態與步長無關、群游 Burst 姿態與單魚公式一致、光柱（水體內／折射／燈光開關／重建一致／0 B GC）、domain reload 不累積 mesh；30/60/120 fps 大小浮速、平流、擺動、水面破裂、池回收、微粒邊界與逆流／順流／側流／停流回正。");
+                Debug.Log("[Aquarium] Atmosphere 驗證通過：2880 節點、GPU 3D 貼圖取樣與 CPU 一致、射流／氣升流、缸外／壁面、來源與流場開關、連續取樣、10000 次取樣與 100 次 Burst 烘焙 0 B GC、FishMotor 逆流姿態與步長無關、群游 Burst 姿態與單魚公式一致、光柱（水體內／折射／燈光開關／重建一致／0 B GC）、domain reload 不累積 mesh；30/60/120 fps 大小浮速、平流、擺動、水面破裂、池回收、微粒邊界與逆流／順流／側流／停流回正。");
             }
             finally { Object.DestroyImmediate(root); }
+        }
+
+        /// <summary>
+        /// AQ-56：流場上傳的全域 3D 貼圖，在 GPU 上以 WaterFlow.hlsl 取樣，與 CPU 的 SampleVelocity 比對。
+        /// 範圍內隨機 248 點＋範圍外 8 點；半精度與硬體過濾的誤差應在 3 mm/s 內，範圍外必須是零。
+        /// </summary>
+        private static void ValidateFlowTexture(WaterBody water)
+        {
+            var shader = AssetDatabase.LoadAssetAtPath<ComputeShader>("Assets/_Project/Editor/Setup/ValidateFlowTexture.compute");
+            Require(shader != null, "找不到 ValidateFlowTexture.compute");
+            Require(SystemInfo.supportsComputeShaders, "此平台不支援 compute shader，無法驗證 GPU 取樣");
+            const int Count = 256;
+            const int Outside = 8;
+            var bounds = water.WorldBounds;
+            var points = new Vector4[Count];
+            var random = new System.Random(56);
+            for (var i = 0; i < Count; i++)
+            {
+                var t = new Vector3((float)random.NextDouble(), (float)random.NextDouble(), (float)random.NextDouble());
+                Vector3 point = i < Count - Outside
+                    ? bounds.min + Vector3.Scale(bounds.size, t * 0.98f + Vector3.one * 0.01f)
+                    : bounds.max + t * 0.1f + Vector3.one * 0.01f;
+                points[i] = point;
+            }
+            var result = new Vector4[Count];
+            var pointBuffer = new ComputeBuffer(Count, 16);
+            var resultBuffer = new ComputeBuffer(Count, 16);
+            try
+            {
+                pointBuffer.SetData(points);
+                var kernel = shader.FindKernel("SampleFlow");
+                // 從全域屬性讀回再綁定：compute shader 不保證繼承全域值，這樣也同時驗證流場設定的全域屬性。
+                shader.SetTexture(kernel, "_AquaFlowPrevious", Shader.GetGlobalTexture("_AquaFlowPrevious"));
+                shader.SetTexture(kernel, "_AquaFlowCurrent", Shader.GetGlobalTexture("_AquaFlowCurrent"));
+                shader.SetVector("_AquaFlowMin", Shader.GetGlobalVector("_AquaFlowMin"));
+                shader.SetVector("_AquaFlowMax", Shader.GetGlobalVector("_AquaFlowMax"));
+                shader.SetVector("_AquaFlowGrid", Shader.GetGlobalVector("_AquaFlowGrid"));
+                shader.SetInt("_Count", Count);
+                shader.SetBuffer(kernel, "_Points", pointBuffer);
+                shader.SetBuffer(kernel, "_Result", resultBuffer);
+                shader.Dispatch(kernel, (Count + 63) / 64, 1, 1);
+                resultBuffer.GetData(result);
+            }
+            finally
+            {
+                pointBuffer.Release();
+                resultBuffer.Release();
+            }
+
+            var maxError = 0f;
+            var maxSpeed = 0f;
+            for (var i = 0; i < Count - Outside; i++)
+            {
+                var cpu = WaterFlowField.GetVelocity(points[i]);
+                maxError = Mathf.Max(maxError, (cpu - (Vector3)result[i]).magnitude);
+                maxSpeed = Mathf.Max(maxSpeed, cpu.magnitude);
+            }
+            for (var i = Count - Outside; i < Count; i++)
+                Require((Vector3)result[i] == Vector3.zero, "GPU 取樣在流場範圍外不是零");
+            Require(maxSpeed > 0.03f, "驗證點沒有涵蓋有流速的區域");
+            Require(maxError < 0.003f, $"GPU 3D 貼圖取樣與 CPU 不一致（最大誤差 {maxError * 1000f:F2} mm/s）");
+            Debug.Log($"[AQ-56] 流場 3D 貼圖：GPU 取樣 {Count - Outside} 點與 CPU 最大誤差 {maxError * 1000f:F2} mm/s（最大流速 {maxSpeed * 1000f:F0} mm/s），範圍外 {Outside} 點皆為零。");
         }
 
         /// <summary>
