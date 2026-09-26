@@ -28,7 +28,7 @@ MonoBehaviour:
   turnBendDamping: 6
   waveAmplitude: 0.0055
   preferredDepthMin: 0
-  preferredDepthMax: 0.18
+  preferredDepthMax: 0.25
   depthWeight: 2
   neighborRadiusBodyLengths: 4
   separationRadiusBodyLengths: 2.2
