@@ -81,6 +81,15 @@ namespace Aquarium.Editor.Setup
                 return;
             }
 
+            // NewScene(Single) 會卸載沒被引用的資產，只被區域變數持有的物種會變成 fake null（AQ-51）；
+            // 先記下資產路徑，開新場景後再重新載入。
+            var speciesPath = species != null ? AssetDatabase.GetAssetPath(species) : null;
+            if (species != null && string.IsNullOrEmpty(speciesPath))
+            {
+                Debug.LogError($"[Aquarium] Build Test Scene：物種 {species.name} 不是專案內的資產，無法重建場景。");
+                return;
+            }
+
             // 重建會覆蓋現有場景，先讓使用者決定要不要保存目前的修改。
             if (!EditorSceneManager.SaveCurrentModifiedScenesIfUserWantsTo())
             {
@@ -89,6 +98,16 @@ namespace Aquarium.Editor.Setup
             }
 
             var scene = EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single);
+
+            if (speciesPath != null)
+            {
+                species = AssetDatabase.LoadAssetAtPath<Aquarium.Fish.FishProfile>(speciesPath);
+                if (species == null)
+                {
+                    Debug.LogError($"[Aquarium] Build Test Scene：無法重新載入物種 {speciesPath}，未重建。");
+                    return;
+                }
+            }
 
             var materials = CreateMaterials();
 
