@@ -1,7 +1,7 @@
 // 水草（AQ-59）：由 PlantField 以 Graphics.RenderMeshPrimitives 分批繪製，instance 資料見 PlantInstancing.hlsl。
 // 底色取自網格頂點色，乘上每株在 TintA～TintB 之間的色調；雙面繪製，背面翻轉法線。
 // 光照沿用 AquaFragmentPBR（焦散），再加上穿過葉片的透射光與程序化葉脈（AQ-61，見 PlantLighting.hlsl）；
-// 草皮不投影，改以高度 AO 讓根部變暗。隨水流擺動在 AQ-62 加入。
+// 草皮不投影，改以高度 AO 讓根部變暗。所有 pass 都依 3D 流場擺動（AQ-62，見 PlantSway.hlsl），陰影與深度跟著動。
 Shader "Aquarium/Plant"
 {
     Properties
@@ -37,6 +37,8 @@ Shader "Aquarium/Plant"
         HLSLINCLUDE
         #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
         #include "PlantInstancing.hlsl"
+        #include "WaterFlow.hlsl"
+        #include "PlantSway.hlsl"
 
         CBUFFER_START(UnityPerMaterial)
             half4 _BaseColor;
@@ -63,6 +65,13 @@ Shader "Aquarium/Plant"
             float distanceToCamera = distance(PlantRootWS(instance), _WorldSpaceCameraPos);
             float fade = saturate((_FadeRange.y - distanceToCamera) / max(_FadeRange.y - _FadeRange.x, 1e-3));
             return positionOS * fade;
+        }
+
+        // 以頂點的靜止位置取樣水流，再以根部為中心彎曲；葉尖與根部的流速可以不同。
+        void PlantSwayWS(PlantInstance instance, float height01, inout float3 positionWS, inout float3 normalWS)
+        {
+            float3 flow = SampleWaterFlow(positionWS);
+            PlantApplySway(PlantRootWS(instance), height01, instance.data.y, _Time.y, flow, _SwayParams, positionWS, normalWS);
         }
         ENDHLSL
 
@@ -120,6 +129,7 @@ Shader "Aquarium/Plant"
                 float3 positionOS = PlantFadePosition(instance, input.positionOS.xyz);
                 output.positionWS = PlantObjectToWorld(instance, positionOS);
                 output.normalWS = PlantObjectToWorldDirection(instance, input.normalOS);
+                PlantSwayWS(instance, input.uv1.x, output.positionWS, output.normalWS);
                 output.positionCS = TransformWorldToHClip(output.positionWS);
                 half3 tint = lerp(_TintA.rgb, _TintB.rgb, instance.data.x);
                 output.color = half4(input.color.rgb * tint * _BaseColor.rgb, input.color.a);
@@ -199,6 +209,7 @@ Shader "Aquarium/Plant"
             {
                 float4 positionOS : POSITION;
                 float3 normalOS   : NORMAL;
+                float4 uv1        : TEXCOORD1;
                 uint instanceID   : SV_InstanceID;
             };
 
@@ -207,6 +218,7 @@ Shader "Aquarium/Plant"
                 PlantInstance instance = LoadPlantInstance(input.instanceID);
                 float3 positionWS = PlantObjectToWorld(instance, PlantFadePosition(instance, input.positionOS.xyz));
                 float3 normalWS = PlantObjectToWorldDirection(instance, input.normalOS);
+                PlantSwayWS(instance, input.uv1.x, positionWS, normalWS);
                 #if defined(_CASTING_PUNCTUAL_LIGHT_SHADOW)
                     float3 lightDirectionWS = normalize(_LightPosition - positionWS);
                 #else
@@ -242,13 +254,17 @@ Shader "Aquarium/Plant"
             struct Attributes
             {
                 float4 positionOS : POSITION;
+                float4 uv1        : TEXCOORD1;
                 uint instanceID   : SV_InstanceID;
             };
 
             float4 DepthVertex(Attributes input) : SV_POSITION
             {
                 PlantInstance instance = LoadPlantInstance(input.instanceID);
-                return TransformWorldToHClip(PlantObjectToWorld(instance, PlantFadePosition(instance, input.positionOS.xyz)));
+                float3 positionWS = PlantObjectToWorld(instance, PlantFadePosition(instance, input.positionOS.xyz));
+                float3 normalWS = float3(0, 1, 0);
+                PlantSwayWS(instance, input.uv1.x, positionWS, normalWS);
+                return TransformWorldToHClip(positionWS);
             }
 
             half4 DepthFragment() : SV_Target { return 0; }
@@ -272,6 +288,7 @@ Shader "Aquarium/Plant"
             {
                 float4 positionOS : POSITION;
                 float3 normalOS   : NORMAL;
+                float4 uv1        : TEXCOORD1;
                 uint instanceID   : SV_InstanceID;
             };
 
@@ -285,8 +302,11 @@ Shader "Aquarium/Plant"
             {
                 Varyings output;
                 PlantInstance instance = LoadPlantInstance(input.instanceID);
-                output.positionCS = TransformWorldToHClip(PlantObjectToWorld(instance, PlantFadePosition(instance, input.positionOS.xyz)));
-                output.normalWS = PlantObjectToWorldDirection(instance, input.normalOS);
+                float3 positionWS = PlantObjectToWorld(instance, PlantFadePosition(instance, input.positionOS.xyz));
+                float3 normalWS = PlantObjectToWorldDirection(instance, input.normalOS);
+                PlantSwayWS(instance, input.uv1.x, positionWS, normalWS);
+                output.positionCS = TransformWorldToHClip(positionWS);
+                output.normalWS = normalWS;
                 return output;
             }
 

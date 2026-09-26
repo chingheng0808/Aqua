@@ -1,0 +1,30 @@
+// Validate Plant Sway 用（AQ-62）：在 GPU 上執行 PlantSway.hlsl 的 PlantApplySway，讀回後與 C# 的 PlantSway.Apply 比對。
+#pragma kernel SwayParity
+
+#include "../../Shaders/PlantSway.hlsl"
+
+struct SwaySample
+{
+    float3 root;
+    float height01;
+    float3 position;
+    float phase;
+    float3 flow;
+    float time;
+    float4 swayParams;
+};
+
+StructuredBuffer<SwaySample> _Samples;
+RWStructuredBuffer<float4> _Result;
+uint _Count;
+
+[numthreads(64, 1, 1)]
+void SwayParity(uint3 id : SV_DispatchThreadID)
+{
+    if (id.x >= _Count) return;
+    SwaySample s = _Samples[id.x];
+    float3 position = s.position;
+    float3 normal = float3(0, 1, 0);
+    PlantApplySway(s.root, s.height01, s.phase, s.time, s.flow, s.swayParams, position, normal);
+    _Result[id.x] = float4(position, 0);
+}

@@ -44,6 +44,10 @@ namespace Aquarium.Plants
         [Tooltip("超過這個距離完全不畫，整批剔除")]
         [Min(0f)] [SerializeField] private float carpetFadeEnd = 3.5f;
 
+        [Header("擺動")]
+        [Tooltip("水流達到這個速度時，水草彎到該物種的最大角度（m/s）")]
+        [Min(0.005f)] [SerializeField] private float swayReferenceSpeed = PlantSway.DefaultReferenceSpeed;
+
         [Header("除錯")]
         [Tooltip("選取時在每株根部畫標記")]
         [SerializeField] private bool drawRoots = true;
@@ -73,6 +77,7 @@ namespace Aquarium.Plants
         private static readonly int TintBId = Shader.PropertyToID("_TintB");
         private static readonly int FadeRangeId = Shader.PropertyToID("_FadeRange");
         private static readonly int PlantStyleId = Shader.PropertyToID("_PlantStyle");
+        private static readonly int SwayParamsId = Shader.PropertyToID("_SwayParams");
 
         private readonly List<Batch> batches = new List<Batch>();
         private GraphicsBuffer buffer;
@@ -264,6 +269,7 @@ namespace Aquarium.Plants
                     current.Properties.SetColor(TintAId, profile.TintA);
                     current.Properties.SetColor(TintBId, profile.TintB);
                     current.Properties.SetVector(PlantStyleId, StyleOf(profile.Kind));
+                    current.Properties.SetVector(SwayParamsId, (Vector4)PlantSway.Parameters(profile, swayReferenceSpeed));
                     current.Properties.SetVector(FadeRangeId, current.IsCarpet
                         ? new Vector4(carpetFadeStart, Mathf.Max(carpetFadeEnd, carpetFadeStart + 0.01f), 0f, 0f)
                         : Vector4.zero);
