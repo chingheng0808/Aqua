@@ -72,6 +72,7 @@ namespace Aquarium.Plants
         private static readonly int TintAId = Shader.PropertyToID("_TintA");
         private static readonly int TintBId = Shader.PropertyToID("_TintB");
         private static readonly int FadeRangeId = Shader.PropertyToID("_FadeRange");
+        private static readonly int PlantStyleId = Shader.PropertyToID("_PlantStyle");
 
         private readonly List<Batch> batches = new List<Batch>();
         private GraphicsBuffer buffer;
@@ -262,6 +263,7 @@ namespace Aquarium.Plants
                     current.Properties.SetInteger(OffsetId, k);
                     current.Properties.SetColor(TintAId, profile.TintA);
                     current.Properties.SetColor(TintBId, profile.TintB);
+                    current.Properties.SetVector(PlantStyleId, StyleOf(profile.Kind));
                     current.Properties.SetVector(FadeRangeId, current.IsCarpet
                         ? new Vector4(carpetFadeStart, Mathf.Max(carpetFadeEnd, carpetFadeStart + 0.01f), 0f, 0f)
                         : Vector4.zero);
@@ -287,6 +289,20 @@ namespace Aquarium.Plants
             buffer.SetData(data);
             data.Dispose();
             foreach (var batch in batches) batch.Properties.SetBuffer(InstancesId, buffer);
+        }
+
+        /// <summary>
+        /// shader 的每批樣式：x = 葉脈樣式（有莖草羽狀、帶狀葉平行、草皮無），
+        /// y = 高度 AO 倍率（草皮不投影，根部要暗得多）。
+        /// </summary>
+        private static Vector4 StyleOf(PlantKind kind)
+        {
+            switch (kind)
+            {
+                case PlantKind.Stem: return new Vector4(0f, 1f, 0f, 0f);
+                case PlantKind.Ribbon: return new Vector4(1f, 1f, 0f, 0f);
+                default: return new Vector4(2f, 2.2f, 0f, 0f);
+            }
         }
 
         /// <summary>每株的擺動相位：由位置雜湊，重建不會改變。</summary>

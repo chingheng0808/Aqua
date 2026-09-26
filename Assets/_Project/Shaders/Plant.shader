@@ -1,12 +1,26 @@
 // 水草（AQ-59）：由 PlantField 以 Graphics.RenderMeshPrimitives 分批繪製，instance 資料見 PlantInstancing.hlsl。
 // 底色取自網格頂點色，乘上每株在 TintA～TintB 之間的色調；雙面繪製，背面翻轉法線。
-// 光照沿用 AquaFragmentPBR（焦散）；透光（AQ-61）與隨水流擺動（AQ-62）在後續 issue 加入。
+// 光照沿用 AquaFragmentPBR（焦散），再加上穿過葉片的透射光與程序化葉脈（AQ-61，見 PlantLighting.hlsl）；
+// 草皮不投影，改以高度 AO 讓根部變暗。隨水流擺動在 AQ-62 加入。
 Shader "Aquarium/Plant"
 {
     Properties
     {
         [MainColor] _BaseColor("Base Color", Color) = (1, 1, 1, 1)
-        _Smoothness("Smoothness", Range(0, 1)) = 0.35
+        _Smoothness("Smoothness", Range(0, 1)) = 0.2
+
+        [Header(Transmission)]
+        _TransmissionColor("Transmission Color", Color) = (0.9, 1, 0.75, 1)
+        _TransmissionStrength("Transmission Strength", Range(0, 4)) = 1.0
+        _TransmissionPower("Back-light Focus", Range(1, 16)) = 4
+        _ThicknessInfluence("Thickness Influence", Range(0, 1)) = 0.7
+
+        [Header(Veins)]
+        _VeinStrength("Vein Strength", Range(0, 1)) = 0.6
+        _VeinTint("Vein Tint (reflected)", Color) = (1.15, 1.2, 1.05, 1)
+
+        [Header(Occlusion)]
+        _HeightAO("Height AO (root darkening)", Range(0, 1)) = 0.35
     }
 
     SubShader
@@ -27,12 +41,20 @@ Shader "Aquarium/Plant"
         CBUFFER_START(UnityPerMaterial)
             half4 _BaseColor;
             half _Smoothness;
+            half4 _TransmissionColor;
+            half _TransmissionStrength;
+            half _TransmissionPower;
+            half _ThicknessInfluence;
+            half _VeinStrength;
+            half4 _VeinTint;
+            half _HeightAO;
         CBUFFER_END
 
         // 每批由 MaterialPropertyBlock 設定（物種的色調範圍、草皮的淡出距離）。
         half4 _TintA;
         half4 _TintB;
         float4 _FadeRange; // x = 開始淡出的距離、y = 完全消失的距離；y <= 0 表示不淡出
+        float4 _PlantStyle; // x = 葉脈樣式（0 羽狀、1 平行、2 無），y = 高度 AO 倍率（草皮較強）
 
         // 距離淡出：往根部收合，遠處的草皮縮成一點，不需要透明排序。
         float3 PlantFadePosition(PlantInstance instance, float3 positionOS)
@@ -68,6 +90,7 @@ Shader "Aquarium/Plant"
 
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Lighting.hlsl"
             #include "UnderwaterLighting.hlsl"
+            #include "PlantLighting.hlsl"
 
             struct Attributes
             {
@@ -111,11 +134,18 @@ Shader "Aquarium/Plant"
                 float3 normalWS = normalize(input.normalWS);
                 normalWS = isFrontFace ? normalWS : -normalWS;
 
+                // 葉脈只在葉片上（uv1.z = 1）；反射時略亮、透射時較暗。
+                half isLeaf = step(0.5, input.uv1.z);
+                half vein = PlantVeinMask(input.uv0, _PlantStyle.x) * _VeinStrength * isLeaf;
+                // 高度 AO：越靠根部越暗，草皮倍率較高（補償不投影）。
+                half heightAO = lerp(1.0 - saturate(_HeightAO * _PlantStyle.y), 1.0, smoothstep(0.0, 0.8, input.uv1.x));
+                half3 albedo = input.color.rgb * lerp(1.0, _VeinTint.rgb, vein);
+
                 SurfaceData surfaceData = (SurfaceData)0;
-                surfaceData.albedo = input.color.rgb;
+                surfaceData.albedo = albedo * heightAO;
                 surfaceData.metallic = 0;
                 surfaceData.smoothness = _Smoothness;
-                surfaceData.occlusion = 1;
+                surfaceData.occlusion = heightAO;
                 surfaceData.alpha = 1;
 
                 InputData inputData = (InputData)0;
@@ -129,6 +159,15 @@ Shader "Aquarium/Plant"
                 inputData.shadowMask = half4(1, 1, 1, 1);
 
                 half4 color = AquaFragmentPBR(inputData, surfaceData);
+
+                // 透射：葉片越薄（color.a 越小）透得越多，葉脈處較不透光。
+                half thickness = input.color.a;
+                half transmittance = (1.0 - thickness * _ThicknessInfluence) * (1.0 - vein * 0.7) * heightAO;
+                half3 transmitted = PlantTransmission(inputData, _TransmissionPower);
+                // 透過來的光保留葉片本身的色相（開根號提高亮度而不改色相），再帶一點葉綠素的黃綠。
+                half3 transmissionTint = sqrt(max(input.color.rgb, 0.0)) * _TransmissionColor.rgb;
+                color.rgb += transmitted * transmissionTint * (transmittance * _TransmissionStrength * 0.5);
+
                 color.rgb = MixFog(color.rgb, inputData.fogCoord);
                 return color;
             }
