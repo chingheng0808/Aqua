@@ -48,6 +48,7 @@ namespace Aquarium.Editor.Setup
                 ValidateFishMotorCurrent(root.transform, p);
                 ValidateSchoolCurrent(root.transform, field, p);
                 ValidateLightShafts(root.transform, water);
+                ValidateReloadLeak(root.transform, field, source, water);
                 source.enabled = false; field.RebuildImmediate();
                 Require(field.SampleVelocity(p) == Vector3.zero, "停用來源後仍有流速");
                 source.enabled = true;
@@ -68,7 +69,7 @@ namespace Aquarium.Editor.Setup
                 for (var i = 0; i < 100; i++) field.RebuildImmediate();
                 Require(GC.GetAllocatedBytesForCurrentThread() == allocated, "流場烘焙產生 GC");
                 foreach (var fps in new[] { 30, 60, 120 }) ValidateDynamics(fps);
-                Debug.Log("[Aquarium] Atmosphere 驗證通過：2880 節點、射流／氣升流、缸外／壁面、來源與流場開關、連續取樣、10000 次取樣與 100 次 Burst 烘焙 0 B GC、FishMotor 逆流姿態與步長無關、群游 Burst 姿態與單魚公式一致、光柱（水體內／折射／燈光開關／重建一致／0 B GC）；30/60/120 fps 大小浮速、平流、擺動、水面破裂、池回收、微粒邊界與逆流／順流／側流／停流回正。");
+                Debug.Log("[Aquarium] Atmosphere 驗證通過：2880 節點、射流／氣升流、缸外／壁面、來源與流場開關、連續取樣、10000 次取樣與 100 次 Burst 烘焙 0 B GC、FishMotor 逆流姿態與步長無關、群游 Burst 姿態與單魚公式一致、光柱（水體內／折射／燈光開關／重建一致／0 B GC）、domain reload 不累積 mesh；30/60/120 fps 大小浮速、平流、擺動、水面破裂、池回收、微粒邊界與逆流／順流／側流／停流回正。");
             }
             finally { Object.DestroyImmediate(root); }
         }
@@ -151,6 +152,82 @@ namespace Aquarium.Editor.Setup
                 school.ReleaseBuffers();
                 Object.DestroyImmediate(profile);
             }
+        }
+
+        /// <summary>
+        /// AQ-44：模擬 Play 中 domain reload——非序列化欄位歸零、且未經 OnDisable 釋放——再重新初始化，
+        /// 氣泡、微粒、光柱的 mesh 都不得累積；最後 OnDisable 會全部釋放。
+        /// </summary>
+        private static void ValidateReloadLeak(Transform parent, WaterFlowField field, WaterFlowSource source, WaterBody water)
+        {
+            const BindingFlags flags = BindingFlags.NonPublic | BindingFlags.Instance;
+            var particleShader = Shader.Find("Aquarium/Water Particles");
+            var shaftShader = Shader.Find("Aquarium/Light Shafts");
+            Require(particleShader != null && shaftShader != null, "找不到 Water Particles／Light Shafts shader");
+            var particleMaterial = new Material(particleShader) { hideFlags = HideFlags.HideAndDontSave };
+            var shaftMaterial = new Material(shaftShader) { hideFlags = HideFlags.HideAndDontSave };
+            GameObject Create(string name)
+            {
+                var go = new GameObject(name) { hideFlags = HideFlags.HideAndDontSave };
+                go.transform.SetParent(parent, false);
+                go.AddComponent<MeshFilter>();
+                go.AddComponent<MeshRenderer>();
+                return go;
+            }
+            int Count(string meshName)
+            {
+                var total = 0;
+                foreach (var mesh in Resources.FindObjectsOfTypeAll<Mesh>()) if (mesh.name == meshName) total++;
+                return total;
+            }
+            var particles = Create("ReloadParticles").AddComponent<SuspendedParticles>();
+            var bubbles = Create("ReloadBubbles").AddComponent<BubbleEmitter>();
+            particles.Configure(field, particleMaterial);
+            bubbles.Configure(field, source, particleMaterial);
+            var particleUpdate = typeof(SuspendedParticles).GetMethod("Update", flags);
+            var bubbleUpdate = typeof(BubbleEmitter).GetMethod("Update", flags);
+            var batchesBefore = Count("Atmosphere Particle Batch");
+            var shaftsBefore = Count(LightShafts.MeshName);
+            var light = new GameObject("ReloadLight") { hideFlags = HideFlags.HideAndDontSave }.AddComponent<Light>();
+            light.transform.SetParent(parent, false);
+            light.transform.localPosition = new Vector3(0f, 0.45f, 0f);
+            light.transform.rotation = Quaternion.Euler(90f, 0f, 0f);
+            light.type = LightType.Spot;
+            var shafts = Create("ReloadShafts").AddComponent<LightShafts>();
+            try
+            {
+                particleUpdate.Invoke(particles, null);
+                bubbleUpdate.Invoke(bubbles, null);
+                shafts.Configure(water, new[] { light }, shaftMaterial);
+                Require(Count("Atmosphere Particle Batch") == batchesBefore + 2 && Count(LightShafts.MeshName) == shaftsBefore + 1,
+                    "初始化後 mesh 數量不符");
+                for (var reload = 0; reload < 3; reload++)
+                {
+                    typeof(SuspendedParticles).GetField("batch", flags).SetValue(particles, null);
+                    typeof(SuspendedParticles).GetField("positions", flags).SetValue(particles, null);
+                    typeof(BubbleEmitter).GetField("batch", flags).SetValue(bubbles, null);
+                    typeof(BubbleEmitter).GetField("bubbles", flags).SetValue(bubbles, null);
+                    typeof(LightShafts).GetField("mesh", flags).SetValue(shafts, null);
+                    typeof(LightShafts).GetField("colors", flags).SetValue(shafts, null);
+                    typeof(LightShafts).GetField("dirty", flags).SetValue(shafts, true);
+                    particleUpdate.Invoke(particles, null);
+                    bubbleUpdate.Invoke(bubbles, null);
+                    shafts.Refresh();
+                    Require(Count("Atmosphere Particle Batch") == batchesBefore + 2, "domain reload 後氣泡／微粒 mesh 累積");
+                    Require(Count(LightShafts.MeshName) == shaftsBefore + 1, "domain reload 後光柱 mesh 累積");
+                    Require(particles.Count > 0 && shafts.ShaftCount > 0, "reload 後未重新初始化");
+                }
+            }
+            finally
+            {
+                typeof(SuspendedParticles).GetMethod("OnDisable", flags).Invoke(particles, null);
+                typeof(BubbleEmitter).GetMethod("OnDisable", flags).Invoke(bubbles, null);
+                shafts.enabled = false;
+                Object.DestroyImmediate(particleMaterial);
+                Object.DestroyImmediate(shaftMaterial);
+            }
+            Require(Count("Atmosphere Particle Batch") == batchesBefore && Count(LightShafts.MeshName) == shaftsBefore,
+                "OnDisable 後 mesh 未釋放");
         }
 
         /// <summary>AQ-39 光柱：數量、水體內、折射方向、跟隨燈光開關、重建一致、穩定狀態 0 GC、停用即不畫。</summary>

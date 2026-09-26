@@ -21,6 +21,8 @@ namespace Aquarium.Water
             public Vector2 Size; // x 直徑（世界公尺）、y 水面圓環旗標
         }
 
+        internal const string MeshName = "Atmosphere Particle Batch";
+
         private const MeshUpdateFlags UploadFlags = MeshUpdateFlags.DontRecalculateBounds |
             MeshUpdateFlags.DontValidateIndices | MeshUpdateFlags.DontNotifyMeshUsers;
 
@@ -39,6 +41,7 @@ namespace Aquarium.Water
             owner = target.transform;
             filter = target.GetComponent<MeshFilter>();
             renderer = target.GetComponent<MeshRenderer>();
+            ReleaseOrphanMesh(filter, MeshName);
             vertices = new DynamicVertex[capacity * 4];
             var uv = new Vector2[capacity * 4];
             var use32 = capacity * 4 > ushort.MaxValue;
@@ -51,7 +54,7 @@ namespace Aquarium.Water
                 indices[t] = v; indices[t + 1] = v + 1; indices[t + 2] = v + 2;
                 indices[t + 3] = v; indices[t + 4] = v + 2; indices[t + 5] = v + 3;
             }
-            mesh = new Mesh { name = "Atmosphere Particle Batch", hideFlags = HideFlags.DontSave };
+            mesh = new Mesh { name = MeshName, hideFlags = HideFlags.DontSave };
             mesh.MarkDynamic();
             // 描述必須依 Unity 的標準順序（Position、Color、TexCoord0、TexCoord1）；
             // 各 stream 內的排列同樣照此順序，因此 stream 0 為 位置、顏色、尺寸。
@@ -114,6 +117,20 @@ namespace Aquarium.Water
                 localBounds.Encapsulate(worldToLocal.MultiplyPoint3x4(worldBounds.center + Vector3.Scale(margin,
                     new Vector3((i & 1) == 0 ? -1 : 1, (i & 2) == 0 ? -1 : 1, (i & 4) == 0 ? -1 : 1))));
             mesh.bounds = localBounds;
+        }
+
+        /// <summary>
+        /// Play 中 domain reload 後，元件的非序列化參照（batch、mesh）會遺失，但 MeshFilter 上的
+        /// 原生 mesh 仍然存在（AQ-44）。建立新 mesh 前先釋放本系統建立過的舊 mesh（以名稱與
+        /// DontSave 辨識），不論 OnDisable 是否在 reload 前執行過，都不會累積。
+        /// </summary>
+        internal static void ReleaseOrphanMesh(MeshFilter meshFilter, string meshName)
+        {
+            if (meshFilter == null) return;
+            var old = meshFilter.sharedMesh;
+            if (old == null || old.name != meshName || (old.hideFlags & HideFlags.DontSave) == 0) return;
+            meshFilter.sharedMesh = null;
+            if (Application.isPlaying) Object.Destroy(old); else Object.DestroyImmediate(old);
         }
 
         public void Dispose()

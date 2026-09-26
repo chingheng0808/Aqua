@@ -18,6 +18,7 @@ namespace Aquarium.Water
     public sealed class LightShafts : MonoBehaviour
     {
         private const float WaterIor = 1.333f;
+        internal const string MeshName = "Light Shafts";
 
         [SerializeField] private WaterBody water;
         [SerializeField] private Light[] lights = new Light[0];
@@ -191,7 +192,9 @@ namespace Aquarium.Water
         {
             if (mesh == null)
             {
-                mesh = new Mesh { name = "Light Shafts", hideFlags = HideFlags.HideAndDontSave };
+                // domain reload 後 mesh 參照遺失時，先釋放 MeshFilter 上的舊 mesh（AQ-44）。
+                WaterParticleBatch.ReleaseOrphanMesh(GetComponent<MeshFilter>(), MeshName);
+                mesh = new Mesh { name = MeshName, hideFlags = HideFlags.HideAndDontSave };
             }
             mesh.Clear();
             var count = shafts.Count;
