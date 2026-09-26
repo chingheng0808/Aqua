@@ -6,15 +6,21 @@ using UnityEngine.Rendering.Universal;
 
 namespace Aquarium.Rendering
 {
-    /// <summary>粒子先合成到缸內背景，水面／玻璃的折射才取得到；專用 LightMode 避免重複畫。</summary>
+    /// <summary>
+    /// 水中透明物件（微粒、氣泡、AQ-39 光柱）先合成到缸內背景，水面／玻璃的折射才取得到；
+    /// 專用 LightMode 避免被 URP 一般透明佇列重複畫。每種 LightMode 一個實例，GPU 耗時可分開量測。
+    /// </summary>
     internal sealed class WaterParticlesPass : ScriptableRenderPass
     {
-        private static readonly ShaderTagId Tag = new ShaderTagId("AquaWaterParticles");
+        private readonly ShaderTagId tag;
+        private readonly string graphPassName;
         private sealed class PassData { public RendererListHandle Renderers; }
 
-        public WaterParticlesPass()
+        public WaterParticlesPass(string lightMode, string name)
         {
-            profilingSampler = new ProfilingSampler("Aquarium Water Particles");
+            tag = new ShaderTagId(lightMode);
+            graphPassName = name;
+            profilingSampler = new ProfilingSampler(name);
             ConfigureInput(ScriptableRenderPassInput.Depth);
             requiresIntermediateTexture = true;
         }
@@ -28,10 +34,10 @@ namespace Aquarium.Rendering
             if (resources.isActiveTargetBackBuffer) return;
             var rendering = frameData.Get<UniversalRenderingData>();
             var lights = frameData.Get<UniversalLightData>();
-            var drawing = RenderingUtils.CreateDrawingSettings(Tag, rendering, camera, lights, SortingCriteria.CommonTransparent);
+            var drawing = RenderingUtils.CreateDrawingSettings(tag, rendering, camera, lights, SortingCriteria.CommonTransparent);
             var filtering = new FilteringSettings(RenderQueueRange.transparent);
             var list = graph.CreateRendererList(new RendererListParams(rendering.cullResults, drawing, filtering));
-            using (var builder = graph.AddRasterRenderPass<PassData>("Aquarium Water Particles", out var data, profilingSampler))
+            using (var builder = graph.AddRasterRenderPass<PassData>(graphPassName, out var data, profilingSampler))
             {
                 data.Renderers = list;
                 builder.UseRendererList(list);

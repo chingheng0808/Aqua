@@ -43,6 +43,7 @@ namespace Aquarium.Rendering
         private WaterGlobalsPass globalsPass;
         private WaterSurfacePass surfacePass;
         private WaterParticlesPass particlesPass;
+        private WaterParticlesPass shaftsPass;
 
         internal Shader Shader
         {
@@ -71,7 +72,8 @@ namespace Aquarium.Rendering
             volumetricPass = new UnderwaterVolumetricPass(volumetricMaterial) { renderPassEvent = injectionPoint };
             globalsPass = new WaterGlobalsPass { renderPassEvent = RenderPassEvent.BeforeRenderingOpaques };
             surfacePass = new WaterSurfacePass { renderPassEvent = injectionPoint };
-            particlesPass = new WaterParticlesPass { renderPassEvent = injectionPoint };
+            particlesPass = new WaterParticlesPass("AquaWaterParticles", "Aquarium Water Particles") { renderPassEvent = injectionPoint };
+            shaftsPass = new WaterParticlesPass("AquaLightShafts", "Aquarium Light Shafts") { renderPassEvent = injectionPoint };
         }
 
         public override void AddRenderPasses(ScriptableRenderer renderer, ref RenderingData renderingData)
@@ -79,7 +81,9 @@ namespace Aquarium.Rendering
             renderer.EnqueuePass(globalsPass);
             if (material != null) renderer.EnqueuePass(pass);
             if (volumetricMaterial != null) renderer.EnqueuePass(volumetricPass);
-            // 微粒自行計算到攝影機的吸收，再加入水面／玻璃將取樣的場景色。
+            // 光柱（AQ-39）與微粒自行計算到攝影機的吸收，再加入水面／玻璃將取樣的場景色。
+            // 光柱是疊加式，先畫；半透明微粒在其上。
+            renderer.EnqueuePass(shaftsPass);
             renderer.EnqueuePass(particlesPass);
             // 同一個插入點依加入順序執行：水面最後畫，取到的場景色已含水色與光束。
             renderer.EnqueuePass(surfacePass);

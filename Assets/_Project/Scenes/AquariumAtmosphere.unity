@@ -233,6 +233,11 @@ MonoBehaviour:
   currentResponse: 1
   currentReferenceSpeed: 0.08
   currentDamping: 5
+  currentMaxPitch: 7
+  currentMaxRoll: 8
+  currentExtraTailBeat: 1.5
+  currentAmplitudeGain: 0.45
+  currentBendGain: 0.6
   wanderWhenUnsteered: 0
   seed: 238
 --- !u!23 &115551727
@@ -646,7 +651,14 @@ MonoBehaviour:
   diameterRange: {x: 0.0015, y: 0.006}
   emissionRadius: 0.016
   popDuration: 0.14
+  popExpansion: 3
   seed: 417
+  opacity: 0.65
+  tint: {r: 0.68, g: 0.86, b: 0.94, a: 1}
+  wobbleStartDiameter: 0.0025
+  wobbleAmplitude: 0.008
+  wallMargin: 0.012
+  maxLifetime: 20
 --- !u!23 &279381556
 MeshRenderer:
   m_ObjectHideFlags: 0
@@ -930,6 +942,11 @@ MonoBehaviour:
   currentResponse: 1
   currentReferenceSpeed: 0.08
   currentDamping: 5
+  currentMaxPitch: 7
+  currentMaxRoll: 8
+  currentExtraTailBeat: 1.5
+  currentAmplitudeGain: 0.45
+  currentBendGain: 0.6
   wanderWhenUnsteered: 0
   seed: 375
 --- !u!23 &405980267
@@ -1054,6 +1071,11 @@ MonoBehaviour:
   currentResponse: 1
   currentReferenceSpeed: 0.08
   currentDamping: 5
+  currentMaxPitch: 7
+  currentMaxRoll: 8
+  currentExtraTailBeat: 1.5
+  currentAmplitudeGain: 0.45
+  currentBendGain: 0.6
   wanderWhenUnsteered: 0
   seed: 101
 --- !u!23 &458239783
@@ -3053,6 +3075,9 @@ MonoBehaviour:
   diameterRange: {x: 0.0004, y: 0.001}
   settlingSpeed: 0.0008
   seed: 418
+  opacity: 0.5
+  edgeFade: 0.015
+  tint: {r: 0.78, g: 0.87, b: 0.82, a: 1}
 --- !u!23 &1701934120
 MeshRenderer:
   m_ObjectHideFlags: 0
@@ -3110,6 +3135,120 @@ MeshFilter:
   m_PrefabAsset: {fileID: 0}
   m_GameObject: {fileID: 1701934117}
   m_Mesh: {fileID: 0}
+--- !u!1 &2002023177
+GameObject:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  serializedVersion: 6
+  m_Component:
+  - component: {fileID: 2002023181}
+  - component: {fileID: 2002023180}
+  - component: {fileID: 2002023179}
+  - component: {fileID: 2002023178}
+  m_Layer: 0
+  m_Name: LightShafts
+  m_TagString: Untagged
+  m_Icon: {fileID: 0}
+  m_NavMeshLayer: 0
+  m_StaticEditorFlags: 0
+  m_IsActive: 1
+--- !u!114 &2002023178
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 2002023177}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: bb0520c0638dd4e86b53cfb028e0dc83, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Aquarium.Runtime::Aquarium.Water.LightShafts
+  water: {fileID: 1299725257}
+  lights:
+  - {fileID: 203578801}
+  - {fileID: 1239182680}
+  material: {fileID: 2100000, guid: f81bf800dbbdf4230bc64d471d7b021b, type: 2}
+  shaftsPerLight: 4
+  widthRange: {x: 0.025, y: 0.07}
+  spreadRadius: 0.14
+  wallMargin: 0.03
+  seed: 39
+  intensity: 1
+--- !u!23 &2002023179
+MeshRenderer:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 2002023177}
+  m_Enabled: 1
+  m_CastShadows: 0
+  m_ReceiveShadows: 0
+  m_DynamicOccludee: 1
+  m_StaticShadowCaster: 0
+  m_MotionVectors: 1
+  m_LightProbeUsage: 0
+  m_ReflectionProbeUsage: 0
+  m_RayTracingMode: 2
+  m_RayTraceProcedural: 0
+  m_RayTracingAccelStructBuildFlagsOverride: 0
+  m_RayTracingAccelStructBuildFlags: 1
+  m_SmallMeshCulling: 1
+  m_ForceMeshLod: -1
+  m_MeshLodSelectionBias: 0
+  m_RenderingLayerMask: 1
+  m_RendererPriority: 0
+  m_Materials:
+  - {fileID: 2100000, guid: f81bf800dbbdf4230bc64d471d7b021b, type: 2}
+  m_StaticBatchInfo:
+    firstSubMesh: 0
+    subMeshCount: 0
+  m_StaticBatchRoot: {fileID: 0}
+  m_ProbeAnchor: {fileID: 0}
+  m_LightProbeVolumeOverride: {fileID: 0}
+  m_ScaleInLightmap: 1
+  m_ReceiveGI: 1
+  m_PreserveUVs: 0
+  m_IgnoreNormalsForChartDetection: 0
+  m_ImportantGI: 0
+  m_StitchLightmapSeams: 1
+  m_SelectedEditorRenderState: 3
+  m_MinimumChartSize: 4
+  m_AutoUVMaxDistance: 0.5
+  m_AutoUVMaxAngle: 89
+  m_LightmapParameters: {fileID: 0}
+  m_GlobalIlluminationMeshLod: 0
+  m_SortingLayerID: 0
+  m_SortingLayer: 0
+  m_SortingOrder: 0
+  m_MaskInteraction: 0
+  m_AdditionalVertexStreams: {fileID: 0}
+--- !u!33 &2002023180
+MeshFilter:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 2002023177}
+  m_Mesh: {fileID: 0}
+--- !u!4 &2002023181
+Transform:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 2002023177}
+  serializedVersion: 2
+  m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
+  m_LocalPosition: {x: 0, y: 0, z: 0}
+  m_LocalScale: {x: 1, y: 1, z: 1}
+  m_ConstrainProportionsScale: 0
+  m_Children: []
+  m_Father: {fileID: 0}
+  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
 --- !u!1 &2071063556
 GameObject:
   m_ObjectHideFlags: 0
@@ -3186,3 +3325,4 @@ SceneRoots:
   - {fileID: 162103874}
   - {fileID: 22444335}
   - {fileID: 561913898}
+  - {fileID: 2002023181}

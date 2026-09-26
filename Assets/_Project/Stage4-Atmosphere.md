@@ -49,7 +49,7 @@ FishMotor 讀取同一流場，轉為魚的本地流向。逆流時最多微抬�
 
 單魚與 FishSchool 都走相同推送入口。導航 Transform、Burst Jobs、泳層、避障與前進速度不變；目前是姿態及擺尾反應，尚未加入水流推動魚的位置或完整趨流導航。ForwardLit／ShadowCaster／DepthOnly 共用姿態變形，位置、法線、切線一起轉。TailBeatFrequency 保持基礎運動頻率，VisualTailBeatFrequency 包含額外出力頻率。
 
-## AQ-39 光束決策（尚未批准實作）
+## AQ-39 光束：噪點半透明光柱
 
 | 項目 | CristianQiu/Unity-URP-Volumetric-Light | 噪點動畫半透明面片 |
 | --- | --- | --- |
@@ -61,7 +61,14 @@ FishMotor 讀取同一流場，轉為魚的本地流向。逆流時最多微抬�
 
 **建議保留已完成 AQ-34 的體積光；兩個新方案中先選噪點面片，作少量藝術性光柱補強。** 現在已具備真正水下體積光和陰影取樣，再引入另一套全畫面霧會增加重複散射與玻璃整合成本。若目標改為完整替換現有光束、追求多燈與自由鏡頭一致性，再獨立驗證外部套件、固定 commit 版本、量測透明交界與 Metal 效能後決定。
 
-本輪沒有安裝套件或新增光束面片。若採面片，下一步範圍為：少量缸內光柱、噪點緩慢動畫、水體裁切、深度交界淡出、與既有光束分開開關／調強度，再做視角與 GPU 對照測量；必須先由使用者同意。
+**決策（2026-09-26）：採噪點面片，保留 AQ-34 體積光。** 已實作：
+
+- `Aquarium/Setup/Setup Light Shafts`：找出水面上方往下照的 Spot Light，重建場景根物件 `LightShafts` 並重套 `Art/Materials/Atmosphere_LightShafts.mat` 參數。每次執行都刪除重建，重跑結果一致；調好的數值請寫回 SetupLightShafts.cs。
+- `LightShafts` 元件：每盞燈 4 根（可調），入水點分佈在燈正下方水面，入射光經 Snell 折射（n = 1.333）後直線延伸到離開水體。顏色 = 燈的線性色 × 強度 × 聚光錐衰減 × 元件 Intensity；關燈、停用元件即消失。只在水體／燈位／參數改變時重建幾何，平常每幀只比對顏色，0 B GC。
+- `Aquarium/Light Shafts` shader：沿軸圓柱 billboard（側視不會看到薄邊，沿軸看時淡出）、疊加混合、沿軸流動的兩層值雜訊與邊緣扭動、入水點水面漣漪（與焦散同參數）整根明滅、水深衰減、水面淡入／末端淡出、深度交界淡出、到攝影機的水中吸收、水體外裁切。強度、噪點頻率／速度／對比、衰減、交界距離都在材質上調整。
+- 渲染順序：水中吸收 → 體積光 → **光柱**（`AquaLightShafts`，獨立 Render Graph pass「Aquarium Light Shafts」）→ 微粒 → 水面 → CopyColor → 玻璃。AQ-34 體積光的 shader、材質、Volume 參數未改，兩者各自開關、各自調強度。
+
+限制：光柱不取樣陰影，魚游過不會在光柱上留下暗影（AQ-34 體積光仍有陰影）；光柱數量與位置固定，不隨水面波動移動；Editor 內的 Metal 不支援 GPU Recorder，且當時 Editor 未取得焦點無法推進幀，**光柱開／關的 GPU 對照尚未量測**。
 
 來源：[套件官方 README／Requirements／Features／Known limitations](https://github.com/CristianQiu/Unity-URP-Volumetric-Light)，查閱日期 2026-09-26。面片成本及本專案整合建議為工程判斷，非實測數據。
 

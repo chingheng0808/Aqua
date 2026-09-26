@@ -44,6 +44,7 @@ namespace Aquarium.Editor.Setup
                 Require(Mathf.Abs(field.SampleVelocity(boundary).x) < 1e-6f, "側壁存在穿牆流速");
                 Require((field.SampleVelocity(p + Vector3.right * 0.0001f) - field.SampleVelocity(p)).magnitude < 0.001f, "網格取樣不連續");
                 ValidateFishMotorCurrent(root.transform, p);
+                ValidateLightShafts(root.transform, water);
                 source.enabled = false; field.RebuildImmediate();
                 Require(field.SampleVelocity(p) == Vector3.zero, "停用來源後仍有流速");
                 source.enabled = true;
@@ -59,7 +60,7 @@ namespace Aquarium.Editor.Setup
                 for (var i = 0; i < 10000; i++) field.SampleVelocity(p);
                 Require(GC.GetAllocatedBytesForCurrentThread() == allocated, "流場取樣產生 GC");
                 foreach (var fps in new[] { 30, 60, 120 }) ValidateDynamics(fps);
-                Debug.Log("[Aquarium] Atmosphere 驗證通過：2880 節點、射流／氣升流、缸外／壁面、來源與流場開關、連續取樣、10000 次取樣 0 B GC、FishMotor 逆流姿態與步長無關；30/60/120 fps 大小浮速、平流、擺動、水面破裂、池回收、微粒邊界與逆流／順流／側流／停流回正。");
+                Debug.Log("[Aquarium] Atmosphere 驗證通過：2880 節點、射流／氣升流、缸外／壁面、來源與流場開關、連續取樣、10000 次取樣 0 B GC、FishMotor 逆流姿態與步長無關、光柱（水體內／折射／燈光開關／重建一致／0 B GC）；30/60/120 fps 大小浮速、平流、擺動、水面破裂、池回收、微粒邊界與逆流／順流／側流／停流回正。");
             }
             finally { Object.DestroyImmediate(root); }
         }
@@ -90,6 +91,85 @@ namespace Aquarium.Editor.Setup
             coarse.GetComponent<MeshRenderer>().GetPropertyBlock(block);
             Require(block.GetFloat("_Amplitude") > 0.006f * 1.3f, "逆流未增加擺尾振幅");
             Require(block.GetVector("_CurrentPose").x < 0f, "逆流未抬頭");
+        }
+
+        /// <summary>AQ-39 光柱：數量、水體內、折射方向、跟隨燈光開關、重建一致、穩定狀態 0 GC、停用即不畫。</summary>
+        private static void ValidateLightShafts(Transform parent, WaterBody water)
+        {
+            var shader = Shader.Find("Aquarium/Light Shafts");
+            Require(shader != null, "找不到 Light Shafts shader");
+            var material = new Material(shader) { hideFlags = HideFlags.HideAndDontSave };
+            try
+            {
+                var lightObject = new GameObject("ShaftLight") { hideFlags = HideFlags.HideAndDontSave };
+                lightObject.transform.SetParent(parent, false);
+                lightObject.transform.localPosition = new Vector3(0.1f, 0.45f, 0f);
+                lightObject.transform.rotation = Quaternion.Euler(90f, 0f, 0f);
+                var light = lightObject.AddComponent<Light>();
+                light.type = LightType.Spot;
+                light.spotAngle = 110f;
+                light.innerSpotAngle = 45f;
+                light.intensity = 3f;
+
+                var shaftObject = new GameObject("Shafts") { hideFlags = HideFlags.HideAndDontSave };
+                shaftObject.transform.SetParent(parent, false);
+                shaftObject.AddComponent<MeshFilter>();
+                var shaftRenderer = shaftObject.AddComponent<MeshRenderer>();
+                var shafts = shaftObject.AddComponent<LightShafts>();
+                shafts.Configure(water, new[] { light }, material);
+                Require(shafts.ShaftCount == 4, "光柱數量錯誤");
+
+                var bounds = water.WorldBounds;
+                var inflated = bounds;
+                inflated.Expand(0.0002f);
+                var ends = new Vector3[shafts.ShaftCount];
+                for (var i = 0; i < shafts.ShaftCount; i++)
+                {
+                    var start = shafts.GetShaftStart(i);
+                    var end = shafts.GetShaftEnd(i);
+                    Require(Mathf.Abs(start.y - bounds.max.y) < 1e-4f, "光柱未從水面開始");
+                    Require(inflated.Contains(start) && inflated.Contains(end), "光柱超出水體");
+                    var incident = (start - light.transform.position).normalized;
+                    var axis = (end - start).normalized;
+                    Require(axis.y < 0f && Vector3.Angle(axis, Vector3.down) <= Vector3.Angle(incident, Vector3.down) + 1e-3f,
+                        "折射後光柱應比入射光更接近垂直");
+                    Require(shafts.GetShaftColor(i).maxColorComponent > 0f, "開燈時光柱沒有亮度");
+                    ends[i] = end;
+                }
+
+                light.enabled = false;
+                shafts.Refresh();
+                for (var i = 0; i < shafts.ShaftCount; i++)
+                    Require(shafts.GetShaftColor(i).maxColorComponent == 0f, "關燈後光柱仍亮");
+                light.enabled = true;
+                shafts.Refresh();
+                Require(shafts.GetShaftColor(0).maxColorComponent > 0f, "重新開燈後光柱未恢復");
+
+                // 燈移動會重建，移回原位後結果與先前完全一致（固定亂數種子）。
+                light.transform.position += Vector3.right * 0.05f;
+                shafts.Refresh();
+                Require(shafts.GetShaftEnd(0) != ends[0], "燈移動後光柱未重建");
+                light.transform.position -= Vector3.right * 0.05f;
+                shafts.Refresh();
+                for (var i = 0; i < shafts.ShaftCount; i++)
+                    Require((shafts.GetShaftEnd(i) - ends[i]).sqrMagnitude < 1e-10f, "重建結果不一致");
+
+                shafts.Refresh();
+                var allocated = GC.GetAllocatedBytesForCurrentThread();
+                for (var i = 0; i < 1000; i++) shafts.Refresh();
+                Require(GC.GetAllocatedBytesForCurrentThread() == allocated, "光柱每幀更新產生 GC");
+
+                var sin30 = Mathf.Sin(30f * Mathf.Deg2Rad);
+                var refracted = LightShafts.Refract(new Vector3(sin30, -Mathf.Cos(30f * Mathf.Deg2Rad), 0f), 1.333f);
+                Require(Mathf.Abs(refracted.x - sin30 / 1.333f) < 1e-4f, "Snell 折射錯誤");
+
+                shafts.enabled = false;
+                Require(!shaftRenderer.enabled, "停用光柱後仍會繪製");
+            }
+            finally
+            {
+                Object.DestroyImmediate(material);
+            }
         }
 
         private static void ValidateDynamics(int fps)
