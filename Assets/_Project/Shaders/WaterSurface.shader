@@ -93,20 +93,33 @@ Shader "Aquarium/WaterSurface"
                 return output;
             }
 
-            // 四組不同方向、頻率的正弦波。對高度場取導數得到連續的法線。
+            // 單一方向波的斜率：高度 sin(dot(q, d)·k + phase)/k 的梯度，振幅以斜率計。
+            float2 RippleWave(float2 q, float2 direction, float frequency, float phase, float amplitude)
+            {
+                return direction * (cos(dot(q, direction) * frequency + phase) * amplitude);
+            }
+
+            // 漣漪斜率（AQ-48）。
+            // 舊版只有四組固定方向的正弦波，波峰是等距平行直線；斜看水面時相鄰像素列的法線
+            // 整齊交替，水下鏡像呈規則的百葉窗條紋。改為：
+            // ① 低頻、緩慢流動的 domain warp 扭曲取樣座標，波峰彎曲，條紋間距沿水平方向變化；
+            // ② 另加兩組頻率與原有各組不成整數比的波，打破週期。
+            // 整體斜率的均方根乘上 0.96，與舊版相同，正視時的漣漪強度不變。
             float2 RippleGradient(float2 xz, float time)
             {
                 float2 p = xz * _RippleScale;
+                float2 warp = float2(
+                    sin(dot(p, float2(0.37, 0.93)) * 1.7 + time * 0.23),
+                    sin(dot(p, float2(-0.81, 0.59)) * 1.3 - time * 0.19)) * 0.35;
+                float2 q = p + warp;
                 float2 g = 0;
-                float2 d0 = normalize(float2(1.0, 0.32));
-                float2 d1 = normalize(float2(-0.38, 1.0));
-                float2 d2 = normalize(float2(0.8, -0.6));
-                float2 d3 = normalize(float2(-0.7, -0.71));
-                g += d0 * cos(dot(p, d0) * 6.2831853 + time * 1.1);
-                g += d1 * cos(dot(p, d1) * 8.7964594 - time * 1.4) * 0.65;
-                g += d2 * cos(dot(p, d2) * 12.566371 + time * 0.8) * 0.35;
-                g += d3 * cos(dot(p, d3) * 17.592919 - time * 1.7) * 0.18;
-                return g * _RippleStrength;
+                g += RippleWave(q, normalize(float2(1.0, 0.32)), 6.2831853, time * 1.1, 1.0);
+                g += RippleWave(q, normalize(float2(-0.38, 1.0)), 8.7964594, -time * 1.4, 0.65);
+                g += RippleWave(q, normalize(float2(0.8, -0.6)), 12.566371, time * 0.8, 0.35);
+                g += RippleWave(q, normalize(float2(-0.7, -0.71)), 17.592919, -time * 1.7, 0.18);
+                g += RippleWave(q, normalize(float2(0.23, -0.97)), 10.93, time * 1.25, 0.28);
+                g += RippleWave(q, normalize(float2(-0.96, -0.28)), 15.07, -time * 0.95, 0.22);
+                return g * (_RippleStrength * 0.96);
             }
 
             float2 ProjectUV(float3 positionWS)
