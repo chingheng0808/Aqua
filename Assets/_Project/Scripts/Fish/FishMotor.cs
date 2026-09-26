@@ -47,15 +47,18 @@ namespace Aquarium.Fish
         private FishCurrentState current;
         public float CurrentEffort => current.Pose.x;
 
-        /// <summary>Inspector 的水流姿態參數；群游每步讀一次交給 Burst Job（AQ-40）。</summary>
+        /// <summary>
+        /// Inspector 的水流姿態參數；群游每步讀一次交給 Burst Job（AQ-40）。
+        /// 範圍限制統一在這裡（Inspector 屬性不約束 YAML／反射寫入），FishCurrentResponse 不再重複檢查。
+        /// </summary>
         internal FishCurrentParams FlowParams => new FishCurrentParams
         {
-            Response = currentResponse,
-            ReferenceSpeed = currentReferenceSpeed,
-            Damping = currentDamping,
-            MaxPitch = currentMaxPitch * Mathf.Deg2Rad,
-            MaxRoll = currentMaxRoll * Mathf.Deg2Rad,
-            ExtraTailBeat = currentExtraTailBeat,
+            Response = Mathf.Clamp(currentResponse, 0f, 2f),
+            ReferenceSpeed = Mathf.Max(0.01f, currentReferenceSpeed),
+            Damping = Mathf.Max(0f, currentDamping),
+            MaxPitch = Mathf.Clamp(currentMaxPitch, 0f, 30f) * Mathf.Deg2Rad,
+            MaxRoll = Mathf.Clamp(currentMaxRoll, 0f, 30f) * Mathf.Deg2Rad,
+            ExtraTailBeat = Mathf.Max(0f, currentExtraTailBeat),
         };
 
         /// <summary>水流姿態狀態。群游由 School 的 Job 推進後寫回，註冊／註銷時交接，姿態連續。</summary>
@@ -95,9 +98,6 @@ namespace Aquarium.Fish
 
         /// <summary>基礎擺尾頻率（Hz），由速度與 stride 換算。</summary>
         public float TailBeatFrequency => profile != null ? Speed / profile.StrideDistance : 0f;
-
-        /// <summary>含逆流出力的渲染頻率（Hz）；不改導航的速度狀態。</summary>
-        public float VisualTailBeatFrequency => TailBeatFrequency + current.Pose.x * currentExtraTailBeat;
 
         public bool IsBursting => CurrentState.Bursting;
 

@@ -47,7 +47,7 @@ FishMotor 讀取同一流場，轉為魚的本地流向。逆流時最多微抬�
 
 姿態以模擬步的 dt 推進，與 Time.frameCount 無關：單魚由 FishMotor.Simulate 在主執行緒取樣；群游由 FishSchool 在 motion 之後排程 `FishCurrentJob`（Burst、唯讀 Transform），在 Job 內以 `FlowGridSampler` 取樣流場（AQ-40），主執行緒只把結果寫回 FishMotor 再推進 MaterialPropertyBlock。兩條路徑共用 `FishCurrentResponse.Tick`，Validate Atmosphere 逐步比對兩者一致。Editor 內量測：原本 400 條魚主執行緒逐魚查流場約 0.40 ms／幀，已移到工作執行緒。Validate Fish Navigation 的測試水域與場景魚缸同位置，會受場景流場影響，因此該驗證的探針魚將 Current Response 設為 0。
 
-單魚與 FishSchool 都走相同推送入口。導航 Transform、Burst Jobs、泳層、避障與前進速度不變；目前是姿態及擺尾反應，尚未加入水流推動魚的位置或完整趨流導航。ForwardLit／ShadowCaster／DepthOnly 共用姿態變形，位置、法線、切線一起轉。TailBeatFrequency 保持基礎運動頻率，VisualTailBeatFrequency 包含額外出力頻率。
+單魚與 FishSchool 都走相同推送入口。導航 Transform、Burst Jobs、泳層、避障與前進速度不變；目前是姿態及擺尾反應，尚未加入水流推動魚的位置或完整趨流導航。ForwardLit／ShadowCaster／DepthOnly 共用姿態變形，位置、法線、切線一起轉。TailBeatFrequency 保持基礎運動頻率；逆流額外出力只加在渲染相位上，不改導航速度狀態。
 
 ## AQ-39 光束：噪點半透明光柱
 

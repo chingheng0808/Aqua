@@ -19,12 +19,13 @@ namespace Aquarium.Water
         public WaterFlowSourceKind Kind => kind;
         public float Speed => Mathf.Max(0f, speed);
 
+        /// <summary>寫入原值；範圍限制統一在讀取端（Speed、Capture）處理，Inspector、YAML、反射寫入都適用。</summary>
         public void Configure(WaterFlowSourceKind sourceKind, float velocity, float width, float distance)
         {
             kind = sourceKind;
-            speed = Mathf.Max(0f, velocity);
-            radius = Mathf.Max(0.005f, width);
-            reach = Mathf.Max(0.01f, distance);
+            speed = velocity;
+            radius = width;
+            reach = distance;
         }
 
         /// <summary>讀取目前的位置、方向與參數成快照；停用時速度為零。WaterFlowField 每次烘焙只讀一次。</summary>
