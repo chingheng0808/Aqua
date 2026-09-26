@@ -160,6 +160,20 @@ namespace Aquarium.Fish
         }
 
         /// <summary>
+        /// 把俯仰限制在 |sin 俯仰| ≤ maxSine 之內，偏航不變。回傳是否真的動到。
+        /// 旋轉慣例與 <see cref="TickHeading"/> 相同（ZXY、無側傾）。
+        /// </summary>
+        public static bool ClampPitch(ref quaternion rotation, float maxSine)
+        {
+            var forward = Forward(rotation);
+            if (math.abs(forward.y) <= maxSine) return false;
+            var yaw = math.atan2(forward.x, forward.z);
+            var pitch = math.asin(math.clamp(forward.y, -maxSine, maxSine));
+            rotation = quaternion.EulerZXY(-pitch, yaw, 0f);
+            return true;
+        }
+
+        /// <summary>
         /// 擺尾相位每幀累加。
         ///
         /// 頻率由 stride length 決定：游得快就擺得快，兩者自動保持一致。

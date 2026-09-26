@@ -115,16 +115,20 @@ namespace Aquarium.Fish
             var clamped = 0;
             if (HasSteering)
             {
-                var extents = Water.InsetExtents(Parameters[index].ClearanceRadius);
+                var steering = Parameters[index];
+                var extents = Water.InsetExtents(steering.Clearance);
                 var limited = math.clamp(position, Water.Center - extents, Water.Center + extents);
                 if (math.lengthsq(limited - position) > 1e-12f)
                 {
                     position = limited;
                     clamped = 1;
                     // 外部移動或改變邊界後重新選點，平常不依賴這個保險轉向。
-                    nav.TargetAge = Parameters[index].TargetLifetime;
+                    nav.TargetAge = steering.TargetLifetime;
                     NavStates[index] = nav;
                 }
+                // 姿態的保險：steering 已依離底距離限制俯仰並提早減速，這裡只修正離散步長的些微超出。
+                // 放平身體而不是把魚往上推，所以不算硬夾回。
+                FishMotion.ClampPitch(ref rotation, Water.MaxPitchSine(position.y, steering));
             }
 
             transform.SetPositionAndRotation(position, rotation);

@@ -16,8 +16,14 @@ namespace Aquarium.Fish
     [System.Serializable]
     public struct FishNavigationSettings
     {
-        [Tooltip("魚中心與缸壁的最小留白，以體長倍數表示")]
+        [Tooltip("魚中心與缸壁（水平方向）及障礙物的最小留白，以體長倍數表示")]
         [Min(0f)] public float ClearanceBodyLengths;
+
+        [Tooltip("魚身水平時的上下半高（含背鰭、尾鰭），以體長倍數表示。決定魚能多貼近底砂與水面")]
+        [Min(0f)] public float BodyHalfHeightBodyLengths;
+
+        [Tooltip("貼著底砂或水面時仍能使用的俯仰角（度）。設 0 會讓貼底的魚抬不起頭、離不開底砂")]
+        [Range(0f, 30f)] public float BoundaryPitch;
 
         [Tooltip("視為抵達目標點的距離，以體長倍數表示")]
         [Min(0f)] public float ArrivalBodyLengths;
@@ -34,6 +40,9 @@ namespace Aquarium.Fish
         [Tooltip("開始閃避缸壁的距離，以體長倍數表示")]
         [Min(0f)] public float AvoidanceBodyLengths;
 
+        [Tooltip("開始閃避底砂與水面的距離，以體長倍數表示。比缸壁小，底棲魚才能貼著底砂游；俯衝時另有前方探測與限速保護")]
+        [Min(0f)] public float VerticalAvoidanceBodyLengths;
+
         [Tooltip("閃避力的權重。必須明顯高於其他 steering，否則魚會被推進玻璃")]
         [Min(1f)] public float AvoidanceWeight;
 
@@ -49,11 +58,15 @@ namespace Aquarium.Fish
         public static FishNavigationSettings Default => new FishNavigationSettings
         {
             ClearanceBodyLengths = 1.1f,
+            // Fish_Basic 含尾鰭下緣約 0.22 BL、背鰭 0.25 BL；孔雀魚網格的尾鰭達 0.31 BL。
+            BodyHalfHeightBodyLengths = 0.32f,
+            BoundaryPitch = 6f,
             ArrivalBodyLengths = 1.8f,
             TargetInsetBodyLengths = 0.7f,
             TargetLifetime = 4f,
             LookAheadSeconds = 0.8f,
             AvoidanceBodyLengths = 1.5f,
+            VerticalAvoidanceBodyLengths = 0.2f,
             AvoidanceWeight = 4f,
             MaxPitch = 25f,
             HeadingNoise = 0.12f,

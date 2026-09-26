@@ -13,8 +13,17 @@ namespace Aquarium.Fish
     internal struct FishSteeringParams
     {
         public readonly float BodyLength;
-        /// <summary>魚中心與缸壁之間要保留的距離，已含半身、尾鰭擺幅與物件縮放。</summary>
+        /// <summary>魚中心與缸壁（水平方向）及障礙物之間要保留的距離，已含半身、尾鰭擺幅與物件縮放。</summary>
         public readonly float ClearanceRadius;
+        /// <summary>魚身水平時，魚中心與底砂、水面之間的實體距離：上下半高（含鰭），已含物件縮放。</summary>
+        public readonly float BodyHalfHeight;
+        /// <summary>俯仰時頭尾上下位移的力臂：|sin 俯仰| × PitchReach 就是頭或尾多沉下去（翹起來）的距離。</summary>
+        public readonly float PitchReach;
+        /// <summary>
+        /// 魚中心與底砂、水面之間的最小留白，也就是導航選點與硬性夾制用的上下邊界。
+        /// 比 <see cref="BodyHalfHeight"/> 多留一段邊界俯仰角的頭尾位移，魚貼著邊界時仍能抬頭離開。
+        /// </summary>
+        public readonly float VerticalClearance;
         /// <summary>當幀的衝刺速度上限，已含受驚加成。</summary>
         public float BurstSpeed { get; private set; }
         public readonly float BurstAcceleration;
@@ -25,6 +34,11 @@ namespace Aquarium.Fish
         public readonly float TargetLifetime;
         public readonly float LookAheadSeconds;
         public readonly float AvoidanceDistance;
+        /// <summary>
+        /// 底砂與水面的閃避距離，比缸壁的 <see cref="AvoidanceDistance"/> 小得多：
+        /// 平行底砂游動時前方探測點不會更靠近底砂，用缸壁的距離會把底棲魚整層往上推。
+        /// </summary>
+        public readonly float VerticalAvoidanceDistance;
         public readonly float AvoidanceWeight;
         /// <summary>俯仰上限的正切值，直接拿來乘水平分量。</summary>
         public readonly float MaxPitchTangent;
@@ -60,6 +74,12 @@ namespace Aquarium.Fish
         private readonly float tightnessBoost;
         private readonly float baseSeparationRadius;
 
+        /// <summary>魚中心到尾鰭末端的距離，以體長倍數表示（中心在身體中段，尾鰭再往後延伸）。</summary>
+        internal const float TailReachBodyLengths = 0.9f;
+
+        /// <summary>水平方向用 ClearanceRadius、上下用 VerticalClearance 的三軸留白。</summary>
+        public readonly float3 Clearance => new float3(ClearanceRadius, VerticalClearance, ClearanceRadius);
+
         // 建構子讀 FishProfile（managed），只在主執行緒呼叫；Job 只讀烘好的欄位。
         public FishSteeringParams(FishProfile profile, in FishNavigationSettings settings, float scale, int speciesIndex, float startleLevel = 0f)
         {
@@ -68,7 +88,14 @@ namespace Aquarium.Fish
             // 預留半身加尾鰭及 shader 的最大側向位移，避免只有魚中心留在缸內。
             ClearanceRadius = Mathf.Max(
                 settings.ClearanceBodyLengths * bodyLength,
-                bodyLength * 0.9f + profile.WaveAmplitude + profile.MaxTurnBend) * scale;
+                bodyLength * TailReachBodyLengths + profile.WaveAmplitude + profile.MaxTurnBend) * scale;
+            // 上下方向不能沿用 ClearanceRadius：擺尾與 C 形彎曲都是側向位移，
+            // 魚身水平時只需要半個身高，頭尾只有在俯仰時才會上下伸出去。
+            // 以體長當留白，底棲魚的中心會浮在底砂上將近一個體長（AQ-50）。
+            BodyHalfHeight = Mathf.Max(0f, settings.BodyHalfHeightBodyLengths) * bodyLength * scale;
+            PitchReach = bodyLength * TailReachBodyLengths * scale;
+            VerticalClearance = BodyHalfHeight +
+                PitchReach * Mathf.Sin(Mathf.Clamp(settings.BoundaryPitch, 0f, 60f) * Mathf.Deg2Rad);
             baseBurstSpeed = profile.BurstSpeed;
             fleeSpeedMultiplier = profile.FleeSpeedMultiplier;
             BurstAcceleration = profile.BurstAcceleration;
@@ -78,6 +105,7 @@ namespace Aquarium.Fish
             TargetLifetime = Mathf.Max(0.1f, settings.TargetLifetime);
             LookAheadSeconds = Mathf.Max(0f, settings.LookAheadSeconds);
             AvoidanceDistance = Mathf.Max(0.001f, settings.AvoidanceBodyLengths * bodyLength);
+            VerticalAvoidanceDistance = Mathf.Max(0.001f, settings.VerticalAvoidanceBodyLengths * bodyLength);
             AvoidanceWeight = Mathf.Max(1f, settings.AvoidanceWeight);
             MaxPitchTangent = Mathf.Tan(Mathf.Clamp(settings.MaxPitch, 0f, 60f) * Mathf.Deg2Rad);
             HeadingNoise = Mathf.Max(0f, settings.HeadingNoise);
@@ -165,8 +193,22 @@ namespace Aquarium.Fish
             Extents = bounds.extents;
         }
 
-        /// <summary>扣掉魚體留白後，魚中心可活動的半尺寸。</summary>
-        public float3 InsetExtents(float clearance) => math.max(float3.zero, Extents - math.max(0f, clearance));
+        public float Bottom => Center.y - Extents.y;
+        public float Top => Center.y + Extents.y;
+
+        /// <summary>扣掉魚體留白（各軸分開）後，魚中心可活動的半尺寸。</summary>
+        public float3 InsetExtents(float3 clearance) => math.max(float3.zero, Extents - math.max(float3.zero, clearance));
+
+        /// <summary>
+        /// 魚在高度 y 時，不讓頭尾穿進底砂或伸出水面所能容許的最大 |sin 俯仰|。
+        /// 頭尾的上下位移是 PitchReach × |sin 俯仰|，要小於魚中心離底砂或水面的距離扣掉半身高。
+        /// </summary>
+        public float MaxPitchSine(float y, in FishSteeringParams p)
+        {
+            if (p.PitchReach <= 0f) return 1f;
+            var room = math.min(y - Bottom, Top - y) - p.BodyHalfHeight;
+            return math.saturate(room / p.PitchReach);
+        }
     }
 
     /// <summary>
@@ -216,9 +258,18 @@ namespace Aquarium.Fish
             var speed = speeds[i];
             var nav = navStates[i];
 
-            var extents = water.InsetExtents(p.ClearanceRadius);
+            var extents = water.InsetExtents(p.Clearance);
             var min = water.Center - extents;
             var max = water.Center + extents;
+
+            // 避牆與限速用的上下邊界再依目前的俯仰加上頭尾的上下位移：
+            // 魚朝底砂俯衝時邊界提早出現，魚會先放平身體再貼近底砂。
+            // 選點與硬性夾制仍用 min/max（魚身水平時的邊界），不隨姿態跳動。
+            var pitchLift = p.BodyHalfHeight + p.PitchReach * math.abs(forward.y);
+            var postureMin = min;
+            var postureMax = max;
+            postureMin.y = math.min(math.max(min.y, water.Bottom + pitchLift), water.Center.y);
+            postureMax.y = math.max(math.min(max.y, water.Top - pitchLift), water.Center.y);
 
             // 偏好泳層換算成世界座標的高度區間。
             // DepthWeight 為 0 代表不在意水深，此時整個水域都是偏好泳層。
@@ -226,10 +277,9 @@ namespace Aquarium.Fish
             var bandHigh = max.y;
             if (p.DepthWeight > 0f)
             {
-                var bottom = water.Center.y - water.Extents.y;
                 var height = water.Extents.y * 2f;
-                bandLow = bottom + p.PreferredDepthMin * height;
-                bandHigh = bottom + p.PreferredDepthMax * height;
+                bandLow = water.Bottom + p.PreferredDepthMin * height;
+                bandHigh = water.Bottom + p.PreferredDepthMax * height;
             }
 
             nav.Elapsed += deltaTime;
@@ -277,7 +327,7 @@ namespace Aquarium.Fish
             var predicted = position + forward * lookAhead;
             var wall = new float3(
                 WallWeight(predicted.x - min.x, p.AvoidanceDistance) - WallWeight(max.x - predicted.x, p.AvoidanceDistance),
-                WallWeight(predicted.y - min.y, p.AvoidanceDistance) - WallWeight(max.y - predicted.y, p.AvoidanceDistance),
+                WallWeight(predicted.y - postureMin.y, p.VerticalAvoidanceDistance) - WallWeight(postureMax.y - predicted.y, p.VerticalAvoidanceDistance),
                 WallWeight(predicted.z - min.z, p.AvoidanceDistance) - WallWeight(max.z - predicted.z, p.AvoidanceDistance));
             var obstacleForce = AvoidObstacles(position, forward, projectedSpeed, p, nav.NoiseSeed,
                 obstacles, obstacleCount, deltaTime, ref direction, out var obstacleLimit);
@@ -302,12 +352,15 @@ namespace Aquarium.Fish
                 direction.x = horizontal.x;
                 direction.z = horizontal.z;
             }
-            var verticalLimit = math.length(horizontal) * p.MaxPitchTangent;
+            // 貼近底砂或水面時，期望的俯仰也不能讓頭尾穿出去；越靠近邊界，魚身越平。
+            var pitchSine = water.MaxPitchSine(position.y, p);
+            var pitchTangent = pitchSine / math.sqrt(math.max(1e-6f, 1f - pitchSine * pitchSine));
+            var verticalLimit = math.length(horizontal) * math.min(p.MaxPitchTangent, pitchTangent);
             direction.y = math.clamp(direction.y, -verticalLimit, verticalLimit);
 
             navStates[i] = nav;
             desiredForwards[i] = math.normalizesafe(direction);
-            speedLimits[i] = math.min(neighborSpeedLimit, math.min(obstacleLimit, SpeedLimit(position, forward, min, max, p, deltaTime)));
+            speedLimits[i] = math.min(neighborSpeedLimit, math.min(obstacleLimit, SpeedLimit(position, forward, postureMin, postureMax, p, deltaTime)));
         }
 
         private static readonly float3 Up = new float3(0f, 1f, 0f);

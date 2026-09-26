@@ -33,6 +33,10 @@ namespace Aquarium.Editor.Setup
                 Validate(60, 10f);
                 Validate(10, 10f);
                 Debug.Log("[AQ-19] 群游管理器驗證通過：三魚各 5 分鐘，30／60／120 fps，以及 10 倍速度的 60／10 fps 壓力測試。正常游動零硬夾回，越界復原、目標更換、轉向上限、魚體留白與獨立材質參數通過。");
+                ValidateBottomDweller(60, 1f);
+                ValidateBottomDweller(30, 1f);
+                ValidateBottomDweller(10, 10f);
+                Debug.Log("[AQ-50] 底棲魚驗證通過：鼠魚 5 條各 2 分鐘，60／30 fps 與 10 倍速度 10 fps。貼近底砂、魚體不穿進底砂、零硬夾回、俯仰與轉向上限通過。");
             }
             catch (Exception exception)
             {
@@ -120,6 +124,7 @@ namespace Aquarium.Editor.Setup
                     {
                         var current = motors[i].transform.position;
                         Require(CenterBounds(bounds, profiles[i]).Contains(current), "魚中心超出留白邊界");
+                        RequireBodyInsideWater(bounds, profiles[i], motors[i].transform);
                         Require(school.HardClampCount == 0, "正常游動觸發硬夾回");
                         Require(Mathf.Abs(motors[i].transform.forward.y) <= Mathf.Sin(25f * Mathf.Deg2Rad) + 0.001f, "導航俯仰超過限制");
                         Require(Vector3.Angle(previousForwards[i], motors[i].transform.forward) <= profiles[i].MaxTurnRate * dt + 0.05f, "轉向瞬間反彈");
@@ -157,6 +162,103 @@ namespace Aquarium.Editor.Setup
         }
 
         /// <summary>
+        /// 底棲魚（鼠魚，泳層 0～0.25）要能貼近底砂游動（AQ-50）。
+        /// 修正前上下也用體長留白，魚中心最低只到底砂上 6.05 公分，整段偏好泳層只剩約 3 公分可用。
+        /// 這裡要求魚體下緣實際游到離底砂 1.5 公分以內，而且全程不穿進底砂、不觸發硬夾回。
+        /// </summary>
+        private static void ValidateBottomDweller(int fps, float speedMultiplier)
+        {
+            const int FishCount = 5;
+            UnityEngine.Random.InitState(4050 + fps);
+            var root = new GameObject("__AQ50Validation") { hideFlags = HideFlags.HideAndDontSave };
+            FishProfile profile = null;
+            try
+            {
+                root.transform.position = new Vector3(0f, 0.7f, 0f);
+                var bounds = root.AddComponent<SwimBounds>();
+                bounds.Configure(new Vector3(0.9f, 0.45f, 0.45f), 0.008f, 0.05f, 0.03f);
+                var source = AssetDatabase.LoadAssetAtPath<FishProfile>("Assets/_Project/Data/FishProfile_Corydoras.asset");
+                Require(source != null, "請先執行 Build Fish Species");
+                profile = Object.Instantiate(source);
+                var material = AssetDatabase.LoadAssetAtPath<Material>(SetupFishMotorTest.MaterialPath);
+                foreach (var field in new[] { "cruiseSpeed", "burstSpeed", "burstAcceleration" })
+                {
+                    var info = typeof(FishProfile).GetField(field, Flags);
+                    info.SetValue(profile, (float)info.GetValue(profile) * speedMultiplier);
+                }
+
+                var school = root.AddComponent<FishSchool>();
+                school.Configure(bounds);
+                var motors = new FishMotor[FishCount];
+                for (var i = 0; i < FishCount; i++)
+                {
+                    // 從缸中央高度出發，驗證魚是自己游下去貼底，而不是一開始就放在底部。
+                    var fish = new GameObject("Probe" + i);
+                    fish.transform.SetParent(root.transform);
+                    fish.transform.position = bounds.WorldBounds.center + new Vector3((i - 2) * 0.12f, 0f, (i % 2 - 0.5f) * 0.1f);
+                    fish.transform.rotation = Quaternion.Euler(0f, 40f + i * 83f, 0f);
+                    fish.AddComponent<MeshRenderer>().sharedMaterial = material;
+                    motors[i] = fish.AddComponent<FishMotor>();
+                    Set(motors[i], "profile", profile);
+                    Set(motors[i], "currentResponse", 0f);
+                    var agent = fish.AddComponent<FishAgent>();
+                    agent.Configure(school, 307 + i * 59);
+                    typeof(FishMotor).GetMethod("Awake", Flags).Invoke(motors[i], null);
+                    Require(school.Register(agent) == i, "註冊槽位與預期不符");
+                }
+
+                var step = typeof(FishSchool).GetMethod("Simulate", Flags);
+                var dt = 1f / fps;
+                var args = new object[] { dt };
+                var previousPositions = new Vector3[FishCount];
+                var previousForwards = new Vector3[FishCount];
+                var travelled = new float[FishCount];
+                var lowestGap = float.PositiveInfinity;
+                var gapSum = 0.0;
+                var gapSamples = 0;
+                var warmup = 30 * fps;
+                for (var frame = 0; frame < 120 * fps; frame++)
+                {
+                    for (var i = 0; i < FishCount; i++)
+                    {
+                        previousPositions[i] = motors[i].transform.position;
+                        previousForwards[i] = motors[i].transform.forward;
+                    }
+                    step.Invoke(school, args);
+                    for (var i = 0; i < FishCount; i++)
+                    {
+                        var fish = motors[i].transform;
+                        Require(CenterBounds(bounds, profile).Contains(fish.position), "魚中心超出留白邊界");
+                        var gap = RequireBodyInsideWater(bounds, profile, fish);
+                        Require(school.HardClampCount == 0, "正常游動觸發硬夾回");
+                        Require(Mathf.Abs(fish.forward.y) <= Mathf.Sin(25f * Mathf.Deg2Rad) + 0.001f, "導航俯仰超過限制");
+                        Require(Vector3.Angle(previousForwards[i], fish.forward) <= profile.MaxTurnRate * dt + 0.05f, "轉向瞬間反彈");
+                        travelled[i] += Vector3.Distance(fish.position, previousPositions[i]);
+                        if (frame < warmup) continue;
+                        lowestGap = Mathf.Min(lowestGap, gap);
+                        gapSum += gap;
+                        gapSamples++;
+                    }
+                }
+
+                var averageGap = (float)(gapSum / gapSamples);
+                var minTravelled = Mathf.Min(travelled);
+                Debug.Log($"[AQ-50] {fps} fps／{speedMultiplier} 倍速度，鼠魚 {FishCount} 條：魚體下緣離底砂平均 {averageGap * 100f:F2} cm、" +
+                    $"最低 {lowestGap * 100f:F2} cm；最短路程 {minTravelled:F2} m；夾回 {school.HardClampCount}");
+                Require(lowestGap < 0.015f, "鼠魚沒有貼近底砂");
+                Require(averageGap < 0.06f, "鼠魚平均離底砂太遠，沒有停留在底層");
+                Require(minTravelled > 1f * Mathf.Min(speedMultiplier, 3f), "鼠魚長時間停滯，總路程不足");
+            }
+            finally
+            {
+                var temporarySchool = root.GetComponent<FishSchool>();
+                if (temporarySchool != null) temporarySchool.ReleaseBuffers();
+                Object.DestroyImmediate(root);
+                if (profile != null) Object.DestroyImmediate(profile);
+            }
+        }
+
+        /// <summary>
         /// 魚中心可活動的範圍。
         /// 刻意在驗證端重算一次留白公式，而不是向 FishSchool 問答案：
         /// 公式若被改動，這裡就會發現不一致。
@@ -167,12 +269,35 @@ namespace Aquarium.Editor.Setup
             var radius = Mathf.Max(
                 FishNavigationSettings.Default.ClearanceBodyLengths * bodyLength,
                 bodyLength * 0.9f + profile.WaveAmplitude + profile.MaxTurnBend);
+            // 上下方向只留半身高加邊界俯仰角的頭尾位移（AQ-50）。
+            var vertical = BodyHalfHeight(profile) +
+                PitchReach(profile) * Mathf.Sin(FishNavigationSettings.Default.BoundaryPitch * Mathf.Deg2Rad);
             // 容差 0.01 mm：steering 的留白會乘上 lossyScale，而 lossyScale 由旋轉矩陣反算，
             // 依朝向在 0.99999994～1.0000007 之間浮動。硬夾回剛好落在角落時，
             // 兩邊只差最後一個位元就會被判定出界，曾讓驗證隨軌跡偶發失敗。
-            var inset = bounds.GetInsetBounds(radius);
+            var inset = bounds.WorldBounds;
+            inset.size = Vector3.Max(Vector3.zero, inset.size - new Vector3(radius, vertical, radius) * 2f);
             inset.Expand(1e-5f);
             return inset;
+        }
+
+        private static float BodyHalfHeight(FishProfile profile) =>
+            FishNavigationSettings.Default.BodyHalfHeightBodyLengths * profile.BodyLength;
+
+        private static float PitchReach(FishProfile profile) => 0.9f * profile.BodyLength;
+
+        /// <summary>
+        /// 依目前的俯仰算出魚體上下緣，檢查頭尾沒有穿進底砂、也沒有伸出水面。
+        /// 回傳魚體下緣離底砂的距離（公尺）。
+        /// </summary>
+        private static float RequireBodyInsideWater(SwimBounds bounds, FishProfile profile, Transform fish)
+        {
+            var water = bounds.WorldBounds;
+            var reach = BodyHalfHeight(profile) + PitchReach(profile) * Mathf.Abs(fish.forward.y);
+            var y = fish.position.y;
+            Require(y - reach >= water.min.y - 1e-5f, $"魚體穿進底砂（下緣低於底砂 {(water.min.y - (y - reach)) * 1000f:F2} mm）");
+            Require(y + reach <= water.max.y + 1e-5f, $"魚體伸出水面（上緣高於水面 {(y + reach - water.max.y) * 1000f:F2} mm）");
+            return y - reach - water.min.y;
         }
 
         private static void Set(object target, string name, object value) => target.GetType().GetField(name, Flags).SetValue(target, value);
