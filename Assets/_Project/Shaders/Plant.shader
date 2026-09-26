@@ -1,0 +1,262 @@
+// 水草（AQ-59）：由 PlantField 以 Graphics.RenderMeshPrimitives 分批繪製，instance 資料見 PlantInstancing.hlsl。
+// 底色取自網格頂點色，乘上每株在 TintA～TintB 之間的色調；雙面繪製，背面翻轉法線。
+// 光照沿用 AquaFragmentPBR（焦散）；透光（AQ-61）與隨水流擺動（AQ-62）在後續 issue 加入。
+Shader "Aquarium/Plant"
+{
+    Properties
+    {
+        [MainColor] _BaseColor("Base Color", Color) = (1, 1, 1, 1)
+        _Smoothness("Smoothness", Range(0, 1)) = 0.35
+    }
+
+    SubShader
+    {
+        Tags
+        {
+            "RenderType" = "Opaque"
+            "RenderPipeline" = "UniversalPipeline"
+            "Queue" = "Geometry"
+        }
+
+        Cull Off
+
+        HLSLINCLUDE
+        #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
+        #include "PlantInstancing.hlsl"
+
+        CBUFFER_START(UnityPerMaterial)
+            half4 _BaseColor;
+            half _Smoothness;
+        CBUFFER_END
+
+        // 每批由 MaterialPropertyBlock 設定（物種的色調範圍、草皮的淡出距離）。
+        half4 _TintA;
+        half4 _TintB;
+        float4 _FadeRange; // x = 開始淡出的距離、y = 完全消失的距離；y <= 0 表示不淡出
+
+        // 距離淡出：往根部收合，遠處的草皮縮成一點，不需要透明排序。
+        float3 PlantFadePosition(PlantInstance instance, float3 positionOS)
+        {
+            if (_FadeRange.y <= 0.0) return positionOS;
+            float distanceToCamera = distance(PlantRootWS(instance), _WorldSpaceCameraPos);
+            float fade = saturate((_FadeRange.y - distanceToCamera) / max(_FadeRange.y - _FadeRange.x, 1e-3));
+            return positionOS * fade;
+        }
+        ENDHLSL
+
+        // ------------------------------------------------------------------
+        Pass
+        {
+            Name "ForwardLit"
+            Tags { "LightMode" = "UniversalForward" }
+
+            HLSLPROGRAM
+            #pragma target 4.5
+            #pragma vertex PlantVertex
+            #pragma fragment PlantFragment
+
+            #pragma multi_compile _ _MAIN_LIGHT_SHADOWS _MAIN_LIGHT_SHADOWS_CASCADE _MAIN_LIGHT_SHADOWS_SCREEN
+            #pragma multi_compile _ _ADDITIONAL_LIGHTS_VERTEX _ADDITIONAL_LIGHTS
+            #pragma multi_compile_fragment _ _ADDITIONAL_LIGHT_SHADOWS
+            #pragma multi_compile_fragment _ _SHADOWS_SOFT _SHADOWS_SOFT_LOW _SHADOWS_SOFT_MEDIUM _SHADOWS_SOFT_HIGH
+            #pragma multi_compile_fragment _ _SCREEN_SPACE_OCCLUSION
+            #pragma multi_compile _ _CLUSTER_LIGHT_LOOP
+            #pragma multi_compile _ _REFLECTION_PROBE_BLENDING
+            #pragma multi_compile _ _REFLECTION_PROBE_BOX_PROJECTION
+            #pragma multi_compile_fragment _ _LIGHT_LAYERS
+            #pragma multi_compile_fog
+
+            #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Lighting.hlsl"
+            #include "UnderwaterLighting.hlsl"
+
+            struct Attributes
+            {
+                float4 positionOS : POSITION;
+                float3 normalOS   : NORMAL;
+                float4 color      : COLOR;
+                float2 uv0        : TEXCOORD0;
+                float4 uv1        : TEXCOORD1;
+                uint instanceID   : SV_InstanceID;
+            };
+
+            struct Varyings
+            {
+                float4 positionCS : SV_POSITION;
+                float3 positionWS : TEXCOORD0;
+                float3 normalWS   : TEXCOORD1;
+                half4  color      : TEXCOORD2;
+                float2 uv0        : TEXCOORD3;
+                float4 uv1        : TEXCOORD4;
+                float  fogFactor  : TEXCOORD5;
+            };
+
+            Varyings PlantVertex(Attributes input)
+            {
+                Varyings output = (Varyings)0;
+                PlantInstance instance = LoadPlantInstance(input.instanceID);
+                float3 positionOS = PlantFadePosition(instance, input.positionOS.xyz);
+                output.positionWS = PlantObjectToWorld(instance, positionOS);
+                output.normalWS = PlantObjectToWorldDirection(instance, input.normalOS);
+                output.positionCS = TransformWorldToHClip(output.positionWS);
+                half3 tint = lerp(_TintA.rgb, _TintB.rgb, instance.data.x);
+                output.color = half4(input.color.rgb * tint * _BaseColor.rgb, input.color.a);
+                output.uv0 = input.uv0;
+                output.uv1 = input.uv1;
+                output.fogFactor = ComputeFogFactor(output.positionCS.z);
+                return output;
+            }
+
+            half4 PlantFragment(Varyings input, bool isFrontFace : SV_IsFrontFace) : SV_Target
+            {
+                float3 normalWS = normalize(input.normalWS);
+                normalWS = isFrontFace ? normalWS : -normalWS;
+
+                SurfaceData surfaceData = (SurfaceData)0;
+                surfaceData.albedo = input.color.rgb;
+                surfaceData.metallic = 0;
+                surfaceData.smoothness = _Smoothness;
+                surfaceData.occlusion = 1;
+                surfaceData.alpha = 1;
+
+                InputData inputData = (InputData)0;
+                inputData.positionWS = input.positionWS;
+                inputData.normalWS = normalWS;
+                inputData.viewDirectionWS = GetWorldSpaceNormalizeViewDir(input.positionWS);
+                inputData.shadowCoord = TransformWorldToShadowCoord(input.positionWS);
+                inputData.fogCoord = input.fogFactor;
+                inputData.bakedGI = SampleSH(normalWS);
+                inputData.normalizedScreenSpaceUV = GetNormalizedScreenSpaceUV(input.positionCS);
+                inputData.shadowMask = half4(1, 1, 1, 1);
+
+                half4 color = AquaFragmentPBR(inputData, surfaceData);
+                color.rgb = MixFog(color.rgb, inputData.fogCoord);
+                return color;
+            }
+            ENDHLSL
+        }
+
+        // ------------------------------------------------------------------
+        Pass
+        {
+            Name "ShadowCaster"
+            Tags { "LightMode" = "ShadowCaster" }
+
+            ZWrite On
+            ZTest LEqual
+            ColorMask 0
+
+            HLSLPROGRAM
+            #pragma target 4.5
+            #pragma vertex ShadowVertex
+            #pragma fragment ShadowFragment
+            #pragma multi_compile_vertex _ _CASTING_PUNCTUAL_LIGHT_SHADOW
+
+            #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Shadows.hlsl"
+
+            float3 _LightDirection;
+            float3 _LightPosition;
+
+            struct Attributes
+            {
+                float4 positionOS : POSITION;
+                float3 normalOS   : NORMAL;
+                uint instanceID   : SV_InstanceID;
+            };
+
+            float4 ShadowVertex(Attributes input) : SV_POSITION
+            {
+                PlantInstance instance = LoadPlantInstance(input.instanceID);
+                float3 positionWS = PlantObjectToWorld(instance, PlantFadePosition(instance, input.positionOS.xyz));
+                float3 normalWS = PlantObjectToWorldDirection(instance, input.normalOS);
+                #if defined(_CASTING_PUNCTUAL_LIGHT_SHADOW)
+                    float3 lightDirectionWS = normalize(_LightPosition - positionWS);
+                #else
+                    float3 lightDirectionWS = _LightDirection;
+                #endif
+                float4 positionCS = TransformWorldToHClip(ApplyShadowBias(positionWS, normalWS, lightDirectionWS));
+                #if UNITY_REVERSED_Z
+                    positionCS.z = min(positionCS.z, UNITY_NEAR_CLIP_VALUE);
+                #else
+                    positionCS.z = max(positionCS.z, UNITY_NEAR_CLIP_VALUE);
+                #endif
+                return positionCS;
+            }
+
+            half4 ShadowFragment() : SV_Target { return 0; }
+            ENDHLSL
+        }
+
+        // ------------------------------------------------------------------
+        Pass
+        {
+            Name "DepthOnly"
+            Tags { "LightMode" = "DepthOnly" }
+
+            ZWrite On
+            ColorMask R
+
+            HLSLPROGRAM
+            #pragma target 4.5
+            #pragma vertex DepthVertex
+            #pragma fragment DepthFragment
+
+            struct Attributes
+            {
+                float4 positionOS : POSITION;
+                uint instanceID   : SV_InstanceID;
+            };
+
+            float4 DepthVertex(Attributes input) : SV_POSITION
+            {
+                PlantInstance instance = LoadPlantInstance(input.instanceID);
+                return TransformWorldToHClip(PlantObjectToWorld(instance, PlantFadePosition(instance, input.positionOS.xyz)));
+            }
+
+            half4 DepthFragment() : SV_Target { return 0; }
+            ENDHLSL
+        }
+
+        // ------------------------------------------------------------------
+        Pass
+        {
+            Name "DepthNormals"
+            Tags { "LightMode" = "DepthNormals" }
+
+            ZWrite On
+
+            HLSLPROGRAM
+            #pragma target 4.5
+            #pragma vertex DepthNormalsVertex
+            #pragma fragment DepthNormalsFragment
+
+            struct Attributes
+            {
+                float4 positionOS : POSITION;
+                float3 normalOS   : NORMAL;
+                uint instanceID   : SV_InstanceID;
+            };
+
+            struct Varyings
+            {
+                float4 positionCS : SV_POSITION;
+                float3 normalWS   : TEXCOORD0;
+            };
+
+            Varyings DepthNormalsVertex(Attributes input)
+            {
+                Varyings output;
+                PlantInstance instance = LoadPlantInstance(input.instanceID);
+                output.positionCS = TransformWorldToHClip(PlantObjectToWorld(instance, PlantFadePosition(instance, input.positionOS.xyz)));
+                output.normalWS = PlantObjectToWorldDirection(instance, input.normalOS);
+                return output;
+            }
+
+            half4 DepthNormalsFragment(Varyings input, bool isFrontFace : SV_IsFrontFace) : SV_Target
+            {
+                float3 normalWS = NormalizeNormalPerPixel(input.normalWS);
+                return half4(isFrontFace ? normalWS : -normalWS, 0.0);
+            }
+            ENDHLSL
+        }
+    }
+}

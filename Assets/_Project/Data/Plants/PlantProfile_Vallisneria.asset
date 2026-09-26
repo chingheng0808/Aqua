@@ -18,7 +18,7 @@ MonoBehaviour:
   - {fileID: 4300000, guid: 5b367bd10431a4ea0bba266551b0e642, type: 2}
   - {fileID: 4300000, guid: 823c5ce2a3a284a47a9c659619c57afa, type: 2}
   - {fileID: 4300000, guid: 75bcc59b8dd5e460c992d0530bac0cff, type: 2}
-  material: {fileID: 0}
+  material: {fileID: 2100000, guid: fd420c15338aa447fa3269046da375db, type: 2}
   scaleRange: {x: 0.8, y: 1.1}
   tintA: {r: 1, g: 1, b: 1, a: 1}
   tintB: {r: 0.88, g: 0.95, b: 0.8, a: 1}

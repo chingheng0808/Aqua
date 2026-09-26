@@ -1,0 +1,312 @@
+using System;
+using System.Collections.Generic;
+using Unity.Collections;
+using Unity.Mathematics;
+using UnityEngine;
+using UnityEngine.Rendering;
+
+namespace Aquarium.Plants
+{
+    /// <summary>一株水草的資料。場景只存這些數值，不為每株建立 GameObject。</summary>
+    [Serializable]
+    public struct PlantInstance
+    {
+        /// <summary><see cref="PlantField.Species"/> 的索引。</summary>
+        public int species;
+        public int variant;
+        /// <summary>根部的世界座標。</summary>
+        public Vector3 position;
+        /// <summary>繞 Y 軸旋轉（度）。</summary>
+        public float yaw;
+        public float scale;
+        /// <summary>色調內插：0 = TintA、1 = TintB。</summary>
+        public float tint;
+    }
+
+    /// <summary>
+    /// 水草的資料清單與繪製（AQ-59）。
+    ///
+    /// 資料變動時依「物種 × 變體」排序寫進一個 GraphicsBuffer，每批以 Graphics.RenderMeshPrimitives 繪製一次，
+    /// shader 以 SV_InstanceID + 偏移取出矩陣（見 PlantInstancing.hlsl）。每幀只提交既有的批次，不配置記憶體。
+    /// 在 RenderPipelineManager.beginCameraRendering 提交，編輯模式的 Scene 視窗也看得到。
+    /// </summary>
+    [ExecuteAlways]
+    [DisallowMultipleComponent]
+    public sealed class PlantField : MonoBehaviour
+    {
+        [Tooltip("這片水草用到的物種；每株以索引引用，場景檔較精簡")]
+        [SerializeField] private List<PlantProfile> species = new List<PlantProfile>();
+        [SerializeField] private List<PlantInstance> instances = new List<PlantInstance>();
+
+        [Header("草皮距離淡出（公尺）")]
+        [Tooltip("草皮在這個距離開始往根部收合")]
+        [Min(0f)] [SerializeField] private float carpetFadeStart = 2.5f;
+        [Tooltip("超過這個距離完全不畫，整批剔除")]
+        [Min(0f)] [SerializeField] private float carpetFadeEnd = 3.5f;
+
+        [Header("除錯")]
+        [Tooltip("選取時在每株根部畫標記")]
+        [SerializeField] private bool drawRoots = true;
+
+        /// <summary>80 bytes，與 PlantInstancing.hlsl 的 PlantInstance 對應。</summary>
+        private struct GpuInstance
+        {
+            public float4x4 ObjectToWorld;
+            public float4 Data;
+        }
+
+        private sealed class Batch
+        {
+            public Mesh Mesh;
+            public Material Material;
+            public int Offset;
+            public int Count;
+            public Bounds Bounds;
+            public bool CastShadows;
+            public bool IsCarpet;
+            public MaterialPropertyBlock Properties;
+        }
+
+        private static readonly int InstancesId = Shader.PropertyToID("_PlantInstances");
+        private static readonly int OffsetId = Shader.PropertyToID("_PlantInstanceOffset");
+        private static readonly int TintAId = Shader.PropertyToID("_TintA");
+        private static readonly int TintBId = Shader.PropertyToID("_TintB");
+        private static readonly int FadeRangeId = Shader.PropertyToID("_FadeRange");
+
+        private readonly List<Batch> batches = new List<Batch>();
+        private GraphicsBuffer buffer;
+        private bool dirty = true;
+
+        public IReadOnlyList<PlantProfile> Species => species;
+        public int Count => instances.Count;
+        /// <summary>目前的批次數，也就是每台攝影機的 draw call 數（不含陰影）。</summary>
+        public int BatchCount => batches.Count;
+        /// <summary>最近一次提交時，通過剔除而實際繪製的批次數。</summary>
+        public int LastSubmittedBatches { get; private set; }
+
+        public PlantInstance this[int index] => instances[index];
+
+        /// <summary>新增一株；物種不在清單中時自動加入。回傳索引。</summary>
+        public int Add(PlantProfile profile, int variant, Vector3 position, float yaw, float scale, float tint)
+        {
+            if (profile == null) throw new ArgumentNullException(nameof(profile));
+            var index = species.IndexOf(profile);
+            if (index < 0)
+            {
+                species.Add(profile);
+                index = species.Count - 1;
+            }
+            instances.Add(new PlantInstance
+            {
+                species = index,
+                variant = Mathf.Clamp(variant, 0, Mathf.Max(0, profile.VariantCount - 1)),
+                position = position,
+                yaw = yaw,
+                scale = scale,
+                tint = Mathf.Clamp01(tint),
+            });
+            dirty = true;
+            return instances.Count - 1;
+        }
+
+        /// <summary>刪除一株。以最後一株補位（順序會變），索引在呼叫後失效。</summary>
+        public void RemoveAt(int index)
+        {
+            var last = instances.Count - 1;
+            instances[index] = instances[last];
+            instances.RemoveAt(last);
+            dirty = true;
+        }
+
+        /// <summary>一次刪除多株；索引可以任意順序，重複的會忽略。</summary>
+        public void RemoveAll(List<int> indices)
+        {
+            indices.Sort();
+            for (var i = indices.Count - 1; i >= 0; i--)
+            {
+                if (i < indices.Count - 1 && indices[i] == indices[i + 1]) continue;
+                RemoveAt(indices[i]);
+            }
+        }
+
+        public void Clear()
+        {
+            instances.Clear();
+            dirty = true;
+        }
+
+        /// <summary>找出根部在 XZ 平面距離 center 不超過 radius 的水草，結果寫入 results（先清空）。</summary>
+        public int QueryRadius(Vector3 center, float radius, List<int> results, PlantProfile only = null)
+        {
+            results.Clear();
+            var onlyIndex = only != null ? species.IndexOf(only) : -1;
+            if (only != null && onlyIndex < 0) return 0;
+            var radiusSq = radius * radius;
+            for (var i = 0; i < instances.Count; i++)
+            {
+                var instance = instances[i];
+                if (onlyIndex >= 0 && instance.species != onlyIndex) continue;
+                var dx = instance.position.x - center.x;
+                var dz = instance.position.z - center.z;
+                if (dx * dx + dz * dz <= radiusSq) results.Add(i);
+            }
+            return results.Count;
+        }
+
+        /// <summary>各物種的數量（依 <see cref="Species"/> 的順序）。</summary>
+        public int CountOf(int speciesIndex)
+        {
+            var count = 0;
+            foreach (var instance in instances) if (instance.species == speciesIndex) count++;
+            return count;
+        }
+
+        /// <summary>資料在外部被直接修改（例如 Inspector）後呼叫，下一次繪製前重建批次。</summary>
+        public void MarkDirty() => dirty = true;
+
+        private void OnEnable()
+        {
+            dirty = true;
+            RenderPipelineManager.beginCameraRendering += OnBeginCameraRendering;
+        }
+
+        private void OnDisable()
+        {
+            RenderPipelineManager.beginCameraRendering -= OnBeginCameraRendering;
+            ReleaseBuffer();
+        }
+
+        private void OnValidate() => dirty = true;
+
+        private void ReleaseBuffer()
+        {
+            buffer?.Release();
+            buffer = null;
+            batches.Clear();
+        }
+
+        private void OnBeginCameraRendering(ScriptableRenderContext context, Camera camera)
+        {
+            if (camera.cameraType == CameraType.Preview || camera.cameraType == CameraType.Reflection) return;
+            if (dirty) Rebuild();
+            if (buffer == null) return;
+
+            var submitted = 0;
+            var cameraPosition = camera.transform.position;
+            for (var i = 0; i < batches.Count; i++)
+            {
+                var batch = batches[i];
+                if (batch.IsCarpet && carpetFadeEnd > 0f && batch.Bounds.SqrDistance(cameraPosition) > carpetFadeEnd * carpetFadeEnd)
+                    continue;
+                var parameters = new RenderParams(batch.Material)
+                {
+                    camera = camera,
+                    worldBounds = batch.Bounds,
+                    matProps = batch.Properties,
+                    shadowCastingMode = batch.CastShadows ? ShadowCastingMode.On : ShadowCastingMode.Off,
+                    receiveShadows = true,
+                    layer = gameObject.layer,
+                };
+                Graphics.RenderMeshPrimitives(parameters, batch.Mesh, 0, batch.Count);
+                submitted++;
+            }
+            LastSubmittedBatches = submitted;
+        }
+
+        /// <summary>依物種 × 變體排序，重建 GPU 緩衝與批次表。只在資料變動時執行。</summary>
+        private void Rebuild()
+        {
+            dirty = false;
+            ReleaseBuffer();
+            if (instances.Count == 0) return;
+
+            // 依（物種, 變體）分組；無效的物種或網格略過。
+            var order = new List<int>(instances.Count);
+            for (var i = 0; i < instances.Count; i++)
+            {
+                var instance = instances[i];
+                if (instance.species < 0 || instance.species >= species.Count) continue;
+                var profile = species[instance.species];
+                if (profile == null || profile.Material == null || profile.VariantCount == 0) continue;
+                if (profile.Variants[Mathf.Clamp(instance.variant, 0, profile.VariantCount - 1)] == null) continue;
+                order.Add(i);
+            }
+            if (order.Count == 0) return;
+            order.Sort((a, b) =>
+            {
+                var ia = instances[a];
+                var ib = instances[b];
+                return ia.species != ib.species ? ia.species.CompareTo(ib.species) : ia.variant.CompareTo(ib.variant);
+            });
+
+            var data = new NativeArray<GpuInstance>(order.Count, Allocator.Temp);
+            Batch current = null;
+            for (var k = 0; k < order.Count; k++)
+            {
+                var instance = instances[order[k]];
+                var profile = species[instance.species];
+                var variant = Mathf.Clamp(instance.variant, 0, profile.VariantCount - 1);
+                var mesh = profile.Variants[variant];
+                if (current == null || current.Mesh != mesh || current.Material != profile.Material)
+                {
+                    current = new Batch
+                    {
+                        Mesh = mesh,
+                        Material = profile.Material,
+                        Offset = k,
+                        CastShadows = profile.CastShadows,
+                        IsCarpet = profile.Kind == PlantKind.Carpet,
+                        Bounds = new Bounds(instance.position, Vector3.zero),
+                        Properties = new MaterialPropertyBlock(),
+                    };
+                    current.Properties.SetInteger(OffsetId, k);
+                    current.Properties.SetColor(TintAId, profile.TintA);
+                    current.Properties.SetColor(TintBId, profile.TintB);
+                    current.Properties.SetVector(FadeRangeId, current.IsCarpet
+                        ? new Vector4(carpetFadeStart, Mathf.Max(carpetFadeEnd, carpetFadeStart + 0.01f), 0f, 0f)
+                        : Vector4.zero);
+                    batches.Add(current);
+                }
+                current.Count++;
+
+                var scale = Mathf.Max(0.01f, instance.scale);
+                var matrix = Matrix4x4.TRS(instance.position, Quaternion.Euler(0f, instance.yaw, 0f), Vector3.one * scale);
+                data[k] = new GpuInstance
+                {
+                    ObjectToWorld = matrix,
+                    Data = new float4(instance.tint, Phase(instance.position), scale, 0f),
+                };
+                // 範圍含網格尺寸，並預留水流彎曲的空間（網格最高處可以往任一方向倒下）。
+                var meshBounds = mesh.bounds;
+                var reach = Mathf.Max(meshBounds.extents.x, meshBounds.extents.z, meshBounds.size.y) * scale;
+                current.Bounds.Encapsulate(new Bounds(instance.position + Vector3.up * (meshBounds.center.y * scale),
+                    new Vector3(reach * 2f, meshBounds.size.y * scale + reach, reach * 2f)));
+            }
+
+            buffer = new GraphicsBuffer(GraphicsBuffer.Target.Structured, order.Count, 80) { name = "PlantField_Instances" };
+            buffer.SetData(data);
+            data.Dispose();
+            foreach (var batch in batches) batch.Properties.SetBuffer(InstancesId, buffer);
+        }
+
+        /// <summary>每株的擺動相位：由位置雜湊，重建不會改變。</summary>
+        private static float Phase(Vector3 position)
+        {
+            var h = math.hash(new float3(position) * 1000f);
+            return (h & 0xFFFF) / 65535f;
+        }
+
+        private void OnDrawGizmosSelected()
+        {
+            if (!drawRoots) return;
+            Gizmos.color = new Color(0.4f, 1f, 0.4f, 0.8f);
+            // 數千株時只畫部分，避免 Scene 視窗卡頓。
+            var step = Mathf.Max(1, instances.Count / 2000);
+            for (var i = 0; i < instances.Count; i += step)
+            {
+                var p = instances[i].position;
+                Gizmos.DrawLine(p, p + Vector3.up * 0.01f);
+            }
+        }
+    }
+}

@@ -8,7 +8,7 @@ namespace Aquarium.Editor.Setup
     /// <summary>
     /// 產生／覆寫示範水草的 PlantProfile（AQ-57、AQ-58）：紅蝴蝶、苦草、牛毛氈。與 Build Fish Species 相同：每次重設所有欄位，
     /// 自己調的數值請另存資產。網格不存在時先執行 Generate Plant Meshes。
-    /// 材質欄位在建立繪製系統時才指定，這裡保留既有值。
+    /// 三種水草共用 Art/Materials/Plant_Default.mat（Aquarium/Plant）；材質上的參數保留，重建只確認 shader。
     /// </summary>
     public static class BuildPlantSpecies
     {
@@ -16,6 +16,7 @@ namespace Aquarium.Editor.Setup
         internal const string RotalaPath = DataFolder + "/PlantProfile_Rotala.asset";
         internal const string VallisneriaPath = DataFolder + "/PlantProfile_Vallisneria.asset";
         internal const string EleocharisPath = DataFolder + "/PlantProfile_Eleocharis.asset";
+        internal const string MaterialPath = "Assets/_Project/Art/Materials/Plant_Default.mat";
 
         [MenuItem("Aquarium/Setup/Build Plant Species")]
         public static void Run()
@@ -26,6 +27,7 @@ namespace Aquarium.Editor.Setup
                 GeneratePlantMeshes.Run();
             Directory.CreateDirectory(DataFolder);
             AssetDatabase.Refresh();
+            var material = LoadOrCreateMaterial();
 
             var rotala = LoadOrCreate(RotalaPath);
             var serialized = new SerializedObject(rotala);
@@ -42,6 +44,7 @@ namespace Aquarium.Editor.Setup
             serialized.FindProperty("flutter").floatValue = 0.25f;
             serialized.FindProperty("castShadows").boolValue = true;
             serialized.FindProperty("matureHeight").floatValue = 0.15f;
+            serialized.FindProperty("material").objectReferenceValue = material;
             serialized.ApplyModifiedPropertiesWithoutUndo();
             EditorUtility.SetDirty(rotala);
 
@@ -60,6 +63,7 @@ namespace Aquarium.Editor.Setup
             serialized.FindProperty("flutter").floatValue = 0.35f;
             serialized.FindProperty("castShadows").boolValue = true;
             serialized.FindProperty("matureHeight").floatValue = 0.28f;
+            serialized.FindProperty("material").objectReferenceValue = material;
             serialized.ApplyModifiedPropertiesWithoutUndo();
             EditorUtility.SetDirty(vallisneria);
 
@@ -79,12 +83,30 @@ namespace Aquarium.Editor.Setup
             // 數千叢都投影太貴；根部變暗由 shader 的高度 AO 補償。
             serialized.FindProperty("castShadows").boolValue = false;
             serialized.FindProperty("matureHeight").floatValue = 0.05f;
+            serialized.FindProperty("material").objectReferenceValue = material;
             serialized.ApplyModifiedPropertiesWithoutUndo();
             EditorUtility.SetDirty(eleocharis);
 
             AssetDatabase.SaveAssets();
             Debug.Log($"[Aquarium] 示範水草已就緒：紅蝴蝶 {GeneratePlantMeshes.StemVariantCount}、苦草 {GeneratePlantMeshes.RibbonVariantCount}、" +
                       $"牛毛氈 {GeneratePlantMeshes.CarpetVariantCount} 個變體，位於 {DataFolder}/");
+        }
+
+        private static Material LoadOrCreateMaterial()
+        {
+            var shader = Shader.Find("Aquarium/Plant");
+            var material = AssetDatabase.LoadAssetAtPath<Material>(MaterialPath);
+            if (material == null)
+            {
+                material = new Material(shader) { name = "Plant_Default" };
+                AssetDatabase.CreateAsset(material, MaterialPath);
+            }
+            else if (material.shader != shader)
+            {
+                material.shader = shader;
+                EditorUtility.SetDirty(material);
+            }
+            return material;
         }
 
         private static PlantProfile LoadOrCreate(string path)
