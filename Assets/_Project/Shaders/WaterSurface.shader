@@ -18,6 +18,7 @@ Shader "Aquarium/WaterSurface"
         _SSRMaxDistance("Underwater Reflection Distance (m)", Range(0.1, 1.5)) = 0.7
         _SSRThickness("Reflection Hit Thickness (m)", Range(0.005, 0.5)) = 0.35
         _SSRSteps("Reflection Steps", Range(8, 32)) = 32
+        _SSRFrontTolerance("Reflection Front Tolerance (m)", Range(0, 0.1)) = 0.02
     }
 
     SubShader
@@ -62,6 +63,7 @@ Shader "Aquarium/WaterSurface"
                 float _SSRMaxDistance;
                 float _SSRThickness;
                 float _SSRSteps;
+                float _SSRFrontTolerance;
             CBUFFER_END
 
             // WaterSurfacePass 在繪製前複製的場景色（已含水中吸收與體積光）。
@@ -145,6 +147,27 @@ Shader "Aquarium/WaterSurface"
             // 位置一律沿「平面鏡」方向（水平面反射）求，漣漪只在最後做小幅螢幕偏移。
             // 若直接沿漣漪法線的反射方向走，射線在半公尺外的落點會隨法線劇烈跳動，
             // 倒影會碎成一圈圈的輪廓，而不是隨波晃動的鏡像。
+            // 沿鏡射射線取樣一點：回傳是否仍在畫面內；depthDelta = 射線深度 − 場景深度（> 0 表示已走到表面後方）。
+            bool ProbeReflection(float3 originWS, float3 directionWS, float distance,
+                out float2 uv, out float depthDelta, out bool sceneInWater)
+            {
+                float3 rayPosition = originWS + directionWS * distance;
+                float4 clip = TransformWorldToHClip(rayPosition);
+                uv = 0;
+                depthDelta = -1e4;
+                sceneInWater = false;
+                if (clip.w <= 0.0) return false;
+                uv = ComputeScreenPos(clip).xy / clip.w;
+                if (any(uv <= 0.001) || any(uv >= 0.999)) return false;
+                bool hasDepth;
+                float3 sceneWS = SceneWorldPosition(uv, hasDepth);
+                if (!hasDepth) return true;
+                depthDelta = -TransformWorldToView(rayPosition).z + TransformWorldToView(sceneWS).z;
+                // 只接受水體內的魚或底砂；室內牆面不能出現在水下鏡面。
+                sceneInWater = InsideWater(sceneWS, 0.02);
+                return true;
+            }
+
             half3 TraceUnderwaterReflection(float3 originWS, float3 incident, float2 rippleOffset)
             {
                 float3 directionWS = reflect(incident, float3(0.0, -1.0, 0.0));
@@ -154,24 +177,48 @@ Shader "Aquarium/WaterSurface"
                 float stepLength = maxDistance / max(_SSRSteps, 1.0);
 
                 // ① 沿鏡射射線 ray-march，第一個落在缸內物件（魚、底砂）表面附近的點就是倒影。
+                // 命中條件（AQ-46）：射線已走到深度表面後方（厚度內），或只在前方一小段容差內。
+                // 舊版以 |深度差| < 厚度判定，射線還在物件前方 35 cm 就算命中，靠近水面的物件
+                // 會拉成一整條殘影，固定步長也讓鏡像呈階梯狀條紋。命中後在上一步與這一步之間
+                // 二分搜尋交點，鏡像邊緣連續。前方容差保留，避免步長跨過細薄的魚而漏掉倒影。
+                float previousDistance = 0.0;
                 [loop]
                 for (int i = 0; i < 32; i++)
                 {
                     if (i >= (int)_SSRSteps || maxDistance <= 0.0) break;
-                    float3 rayPosition = originWS + directionWS * ((i + 1) * stepLength);
-                    float4 clip = TransformWorldToHClip(rayPosition);
-                    if (clip.w <= 0.0) break;
-                    float2 uv = ComputeScreenPos(clip).xy / clip.w;
-                    if (any(uv <= 0.001) || any(uv >= 0.999)) break;
-
-                    bool hasDepth;
-                    float3 sceneWS = SceneWorldPosition(uv, hasDepth);
-                    if (!hasDepth) continue;
-                    float sceneEyeDepth = -TransformWorldToView(sceneWS).z;
-                    float rayEyeDepth = -TransformWorldToView(rayPosition).z;
-                    // 只接受水體內的魚或底砂；室內牆面不能出現在水下鏡面。
-                    if (InsideWater(sceneWS, 0.02) && abs(rayEyeDepth - sceneEyeDepth) < _SSRThickness)
+                    float rayDistance = (i + 1) * stepLength;
+                    float2 uv;
+                    float depthDelta;
+                    bool sceneInWater;
+                    if (!ProbeReflection(originWS, directionWS, rayDistance, uv, depthDelta, sceneInWater)) break;
+                    if (sceneInWater && depthDelta > -_SSRFrontTolerance && depthDelta < _SSRThickness)
+                    {
+                        if (depthDelta >= 0.0)
+                        {
+                            float low = previousDistance;
+                            float high = rayDistance;
+                            [unroll]
+                            for (int refine = 0; refine < 5; refine++)
+                            {
+                                float middle = 0.5 * (low + high);
+                                float2 middleUV;
+                                float middleDelta;
+                                bool middleInWater;
+                                bool onScreen = ProbeReflection(originWS, directionWS, middle, middleUV, middleDelta, middleInWater);
+                                if (onScreen && middleInWater && middleDelta >= 0.0 && middleDelta < _SSRThickness)
+                                {
+                                    high = middle;
+                                    uv = middleUV;
+                                }
+                                else
+                                {
+                                    low = middle;
+                                }
+                            }
+                        }
                         return SampleSceneCopy(clamp(uv + rippleOffset, 0.001, 0.999));
+                    }
+                    previousDistance = rayDistance;
                 }
 
                 // ② 沒打到物件：鏡射射線最後會從底面（底砂）或側面、後面離開水體。
@@ -205,7 +252,11 @@ Shader "Aquarium/WaterSurface"
                 float3 incident = -viewDirection;
                 float3 transmitted = refract(incident, normalWS, eta);
                 float cosTheta = saturate(dot(viewDirection, normalWS));
-                float fresnel = 0.0204 + 0.9796 * pow(1.0 - cosTheta, 5.0);
+                // Schlick 近似須用折射率較低一側的角度（AQ-46）。水→空氣時改用穿透角的 cos：
+                // 接近臨界角時 cos → 0，菲涅耳連續升到 1。舊版用入射側的 cos，臨界角前只有約 0.02、
+                // 過了臨界角瞬間跳到 1，漣漪讓相鄰像素列在兩者間切換，水下鏡像呈規則條紋。
+                float cosFresnel = fromAbove ? cosTheta : sqrt(saturate(1.0 - eta * eta * (1.0 - cosTheta * cosTheta)));
+                float fresnel = 0.0204 + 0.9796 * pow(1.0 - cosFresnel, 5.0);
                 bool totalInternalReflection = !fromAbove && dot(transmitted, transmitted) < 1e-6;
                 if (totalInternalReflection) fresnel = 1.0;
 

@@ -95,7 +95,7 @@ namespace Aquarium.Editor.Setup
             particleObject.AddComponent<SuspendedParticles>().Configure(field, particles);
             particleObject.SetActive(true);
             AddHardware(stoneObject, new Vector3(0.025f, 0.008f, 0.018f), hardware);
-            AddHardware(outletObject, new Vector3(0.025f, 0.025f, 0.035f), hardware);
+            BuildOutletHardware(scene, outletObject.transform, bounds, hardware);
             return root;
         }
 
@@ -127,6 +127,75 @@ namespace Aquarium.Editor.Setup
             material.SetFloat("_SoftDistance", 0.003f);
             EditorUtility.SetDirty(material);
             return material;
+        }
+
+        /// <summary>
+        /// 掛背式過濾器的出水管（AQ-46）：缸後方的過濾器本體 → 越過後缸緣的水平管 → 垂直入水 →
+        /// 彎頭接出水嘴。出水嘴末端就是流場來源位置，方向沿來源的 +Z，不改動流場。
+        /// 缸緣高度與後玻璃位置取自 Tank 物件的外框；找不到時以水面上方 3 公分估計。
+        /// </summary>
+        private static void BuildOutletHardware(Scene scene, Transform outlet, Bounds water, Material material)
+        {
+            const float PipeDiameter = 0.016f;
+            var tank = new Bounds(water.center, water.size + new Vector3(0.016f, 0.06f, 0.016f));
+            foreach (var go in scene.GetRootGameObjects())
+            {
+                if (go.name != "Tank") continue;
+                var renderers = go.GetComponentsInChildren<Renderer>();
+                if (renderers.Length == 0) break;
+                tank = renderers[0].bounds;
+                foreach (var r in renderers) tank.Encapsulate(r.bounds);
+                break;
+            }
+            var hardware = new GameObject("OutletHardware").transform;
+            hardware.SetParent(outlet, false);
+
+            var tip = outlet.position;
+            var forward = outlet.forward;
+            var elbow = tip - forward * 0.035f;
+            var top = new Vector3(elbow.x, tank.max.y + 0.025f, elbow.z);
+            var back = new Vector3(top.x, top.y, tank.max.z + 0.035f);
+            Pipe(hardware, "Nozzle", elbow, tip, PipeDiameter, material);
+            Pipe(hardware, "NozzleLip", tip - forward * 0.006f, tip, PipeDiameter * 1.35f, material);
+            Pipe(hardware, "Riser", elbow, top, PipeDiameter, material);
+            Pipe(hardware, "OverRim", top, back, PipeDiameter, material);
+            Joint(hardware, "ElbowLow", elbow, PipeDiameter * 1.15f, material);
+            Joint(hardware, "ElbowHigh", top, PipeDiameter * 1.15f, material);
+
+            // 過濾器本體掛在後玻璃外側，頂部略高於出水管。
+            var body = GameObject.CreatePrimitive(PrimitiveType.Cube);
+            body.name = "FilterBody";
+            Object.DestroyImmediate(body.GetComponent<Collider>());
+            body.transform.SetParent(hardware, false);
+            var size = new Vector3(0.11f, 0.15f, 0.065f);
+            body.transform.SetPositionAndRotation(
+                new Vector3(top.x, top.y + 0.015f - size.y * 0.5f, tank.max.z + size.z * 0.5f), Quaternion.identity);
+            body.transform.localScale = size;
+            body.GetComponent<MeshRenderer>().sharedMaterial = material;
+        }
+
+        private static void Pipe(Transform parent, string name, Vector3 from, Vector3 to, float diameter, Material material)
+        {
+            var pipe = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
+            pipe.name = name;
+            Object.DestroyImmediate(pipe.GetComponent<Collider>());
+            pipe.transform.SetParent(parent, false);
+            var direction = to - from;
+            // Cylinder 基本體沿本地 Y、高 2、直徑 1。父物件縮放為 1，世界旋轉下的本地縮放即為實際尺寸。
+            pipe.transform.SetPositionAndRotation((from + to) * 0.5f, Quaternion.FromToRotation(Vector3.up, direction.normalized));
+            pipe.transform.localScale = new Vector3(diameter, direction.magnitude * 0.5f, diameter);
+            pipe.GetComponent<MeshRenderer>().sharedMaterial = material;
+        }
+
+        private static void Joint(Transform parent, string name, Vector3 position, float diameter, Material material)
+        {
+            var joint = GameObject.CreatePrimitive(PrimitiveType.Sphere);
+            joint.name = name;
+            Object.DestroyImmediate(joint.GetComponent<Collider>());
+            joint.transform.SetParent(parent, false);
+            joint.transform.position = position;
+            joint.transform.localScale = Vector3.one * diameter;
+            joint.GetComponent<MeshRenderer>().sharedMaterial = material;
         }
 
         private static void AddHardware(GameObject parent, Vector3 scale, Material material)
