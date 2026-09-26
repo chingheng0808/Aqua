@@ -59,8 +59,13 @@ namespace Aquarium.Editor.Setup
                 var allocated = GC.GetAllocatedBytesForCurrentThread();
                 for (var i = 0; i < 10000; i++) field.SampleVelocity(p);
                 Require(GC.GetAllocatedBytesForCurrentThread() == allocated, "流場取樣產生 GC");
+                // AQ-41：網格烘焙（Burst Job）重跑不配置 managed 記憶體。
+                field.RebuildImmediate();
+                allocated = GC.GetAllocatedBytesForCurrentThread();
+                for (var i = 0; i < 100; i++) field.RebuildImmediate();
+                Require(GC.GetAllocatedBytesForCurrentThread() == allocated, "流場烘焙產生 GC");
                 foreach (var fps in new[] { 30, 60, 120 }) ValidateDynamics(fps);
-                Debug.Log("[Aquarium] Atmosphere 驗證通過：2880 節點、射流／氣升流、缸外／壁面、來源與流場開關、連續取樣、10000 次取樣 0 B GC、FishMotor 逆流姿態與步長無關、光柱（水體內／折射／燈光開關／重建一致／0 B GC）；30/60/120 fps 大小浮速、平流、擺動、水面破裂、池回收、微粒邊界與逆流／順流／側流／停流回正。");
+                Debug.Log("[Aquarium] Atmosphere 驗證通過：2880 節點、射流／氣升流、缸外／壁面、來源與流場開關、連續取樣、10000 次取樣與 100 次 Burst 烘焙 0 B GC、FishMotor 逆流姿態與步長無關、光柱（水體內／折射／燈光開關／重建一致／0 B GC）；30/60/120 fps 大小浮速、平流、擺動、水面破裂、池回收、微粒邊界與逆流／順流／側流／停流回正。");
             }
             finally { Object.DestroyImmediate(root); }
         }

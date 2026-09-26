@@ -1,3 +1,4 @@
+using Unity.Mathematics;
 using UnityEngine;
 
 namespace Aquarium.Water
@@ -26,24 +27,19 @@ namespace Aquarium.Water
             reach = Mathf.Max(0.01f, distance);
         }
 
-        public Vector3 EvaluateVelocity(Vector3 position)
+        /// <summary>讀取目前的位置、方向與參數成快照；停用時速度為零。WaterFlowField 每次烘焙只讀一次。</summary>
+        public FlowSourceData Capture() => new FlowSourceData
         {
-            if (!isActiveAndEnabled || Speed <= 0f) return Vector3.zero;
-            var axis = kind == WaterFlowSourceKind.AirStone ? Vector3.up : transform.forward;
-            var offset = position - transform.position;
-            var axial = Vector3.Dot(offset, axis);
-            var distance = Mathf.Max(0.01f, reach);
-            if (axial < 0f || axial > distance) return Vector3.zero;
-            var width = Mathf.Max(0.005f, radius) + axial * Mathf.Clamp(spread, 0f, 0.5f);
-            var radial = offset - axis * axial;
-            var q = radial.sqrMagnitude / (width * width);
-            var envelope = Mathf.SmoothStep(0f, 1f, axial / Mathf.Max(radius, 0.005f)) *
-                           Mathf.SmoothStep(0f, 1f, (distance - axial) / (distance * 0.3f));
-            // 寬廣、較慢的反向外環模擬回流；不宣稱為不可壓縮流體解。
-            var jet = Mathf.Exp(-2f * q);
-            var returning = Mathf.Clamp(returnFlow, 0f, 0.5f) * (1f - jet) * Mathf.Exp(-0.2f * q);
-            return axis * (Speed * envelope * (jet - returning));
-        }
+            Position = transform.position,
+            Axis = kind == WaterFlowSourceKind.AirStone ? Vector3.up : transform.forward,
+            Speed = isActiveAndEnabled ? Speed : 0f,
+            Radius = Mathf.Max(0.005f, radius),
+            Reach = Mathf.Max(0.01f, reach),
+            Spread = Mathf.Clamp(spread, 0f, 0.5f),
+            ReturnFlow = Mathf.Clamp(returnFlow, 0f, 0.5f),
+        };
+
+        public Vector3 EvaluateVelocity(Vector3 position) => Capture().Evaluate(position);
 
         private void OnDrawGizmosSelected()
         {
@@ -51,6 +47,33 @@ namespace Aquarium.Water
             Gizmos.DrawWireSphere(transform.position, radius);
             Gizmos.DrawRay(transform.position,
                 (kind == WaterFlowSourceKind.AirStone ? Vector3.up : transform.forward) * reach);
+        }
+    }
+
+    /// <summary>
+    /// 流場來源的快照，純數學、可在 Burst Job 使用。方向為世界座標單位向量，速度單位公尺／秒。
+    /// 射流沿軸前進並向外擴張，外圍有寬廣、較慢的反向外環模擬回流；不宣稱為不可壓縮流體解。
+    /// </summary>
+    public struct FlowSourceData
+    {
+        public float3 Position;
+        public float3 Axis;
+        public float Speed, Radius, Reach, Spread, ReturnFlow;
+
+        public float3 Evaluate(float3 position)
+        {
+            if (Speed <= 0f) return float3.zero;
+            var offset = position - Position;
+            var axial = math.dot(offset, Axis);
+            if (axial < 0f || axial > Reach) return float3.zero;
+            var width = Radius + axial * Spread;
+            var radial = offset - Axis * axial;
+            var q = math.lengthsq(radial) / (width * width);
+            var envelope = math.smoothstep(0f, 1f, axial / Radius) *
+                           math.smoothstep(0f, 1f, (Reach - axial) / (Reach * 0.3f));
+            var jet = math.exp(-2f * q);
+            var returning = ReturnFlow * (1f - jet) * math.exp(-0.2f * q);
+            return Axis * (Speed * envelope * (jet - returning));
         }
     }
 }

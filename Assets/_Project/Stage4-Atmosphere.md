@@ -16,7 +16,7 @@ Hierarchy 的 Stage4_Atmosphere 包含 WaterFlowField、FilterOutlet、AirStone�
 
 ### AQ-35 水流
 
-預設 20×12×12 = 2880 個節點，12 Hz 重建；空間三線性插值、時間線性插值。射流／氣升流周圍有較慢反向外環；各壁面的法向流速淡出至零，合成流速限制在 0.25 m/s。只在初始化、網格解析度改變時配置陣列。
+預設 20×12×12 = 2880 個節點，12 Hz 重建；空間三線性插值、時間線性插值。射流／氣升流周圍有較慢反向外環；各壁面的法向流速淡出至零，合成流速限制在 0.25 m/s。只在初始化、網格解析度改變時配置陣列。網格存在 NativeArray，由 Burst IJobParallelFor 烘焙（AQ-41）：每次烘焙先把來源讀成 `FlowSourceData` 快照，Job 內只做純數學。Editor 內量測：預設解析度 1.43 → 0.04 ms、64³ 134 → 1.7 ms；取樣結果與改寫前最大差 1e-7 m/s。其他 Job 可用 `field.CreateSampler()` 取樣，並以 `field.AddReader(handle)` 登記，流場烘焙／釋放前會先等它完成。
 
 ```csharp
 // 世界座標、公尺／秒。依位置尋找已啟用的流場；缸外或沒有流場安全回傳零。
