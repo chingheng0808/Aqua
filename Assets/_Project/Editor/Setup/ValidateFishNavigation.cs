@@ -87,6 +87,8 @@ namespace Aquarium.Editor.Setup
                     renderers[i].sharedMaterial = material;
                     motors[i] = fish.AddComponent<FishMotor>();
                     Set(motors[i], "profile", profiles[i]);
+                    // 測試水域與場景魚缸同位置，場景的流場（ExecuteAlways）也會作用；導航驗證排除水流姿態（AQ-38）。
+                    Set(motors[i], "currentResponse", 0f);
                     agents[i] = fish.AddComponent<FishAgent>();
                     agents[i].Configure(school, 101 + i * 137);
                     // 編輯模式不會發出 Awake / OnEnable，手動補上初始化與註冊。

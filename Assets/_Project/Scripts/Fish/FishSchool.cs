@@ -212,6 +212,8 @@ namespace Aquarium.Fish
         // 已排程、尚未取回結果的 gather → steer → motion 管線。
         [System.NonSerialized] private JobHandle pendingHandle;
         [System.NonSerialized] private bool pending;
+        // 排程中那一步的 dt，EndSimulation 推進水流姿態時使用，與 Job 的時間基準一致。
+        [System.NonSerialized] private float pendingDeltaTime;
         [System.NonSerialized] private long pendingAllocatedBytes;
 
         public float GetStartleLevel(int index)
@@ -542,6 +544,7 @@ namespace Aquarium.Fish
             }.Schedule(transformAccess, handle);
             JobHandle.ScheduleBatchedJobs();
             LastSteerMilliseconds = ElapsedMilliseconds(steerStart);
+            pendingDeltaTime = deltaTime;
             pending = true;
         }
 
@@ -559,6 +562,7 @@ namespace Aquarium.Fish
             {
                 HardClampCount += clamped[i];
                 var state = motorStates[i];
+                motors[i].TickCurrent(pendingDeltaTime);
                 motors[i].PushToShader(state.Phase, motorParams[i].WaveAmplitude, state.TurnBend);
             }
         }

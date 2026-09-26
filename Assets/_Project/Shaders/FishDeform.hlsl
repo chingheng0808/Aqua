@@ -71,4 +71,23 @@ void ApplyFishDeform(
         -tangentOS.x * sinT + tangentOS.z * cosT);
 }
 
+// 身體姿態只轉動渲染幾何，導航的前進方向維持原值。
+// 共用入口同步旋轉位置、法線及切線，陰影／深度也跟隨姿態。
+float3 RotateCurrentPose(float3 v, float2 pose)
+{
+    float sx, cx, sz, cz;
+    sincos(pose.x, sx, cx);
+    sincos(pose.y, sz, cz);
+    v = float3(v.x, cx * v.y - sx * v.z, sx * v.y + cx * v.z);
+    return float3(cz * v.x - sz * v.y, sz * v.x + cz * v.y, v.z);
+}
+
+void ApplyFishCurrentPose(inout float3 positionOS, inout float3 normalOS,
+    inout float4 tangentOS, float2 pose)
+{
+    positionOS = RotateCurrentPose(positionOS, pose);
+    normalOS = RotateCurrentPose(normalOS, pose);
+    tangentOS.xyz = RotateCurrentPose(tangentOS.xyz, pose);
+}
+
 #endif // AQUARIUM_FISH_DEFORM_INCLUDED

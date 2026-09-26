@@ -25,6 +25,7 @@ Shader "Aquarium/Fish Swim"
         _Amplitude("Amplitude (公尺)", Float) = 0.006
         _WaveLength("Wave Length (身體長度的倍數)", Float) = 1.0
         _TurnBend("Turn Bend (轉彎彎曲量)", Float) = 0
+        _CurrentPose("Current Pose (俯仰、側傾弧度)", Vector) = (0,0,0,0)
 
         [Header(Body Mapping)]
         _HeadZ("Head Z (物件空間)", Float) = 0.0268
@@ -73,6 +74,7 @@ Shader "Aquarium/Fish Swim"
             UNITY_DEFINE_INSTANCED_PROP(float, _Phase)
             UNITY_DEFINE_INSTANCED_PROP(float, _Amplitude)
             UNITY_DEFINE_INSTANCED_PROP(float, _TurnBend)
+            UNITY_DEFINE_INSTANCED_PROP(float4, _CurrentPose)
         UNITY_INSTANCING_BUFFER_END(PerInstance)
 
         // 三個 pass 共用的入口，確保位移完全一致
@@ -84,6 +86,8 @@ Shader "Aquarium/Fish Swim"
                 UNITY_ACCESS_INSTANCED_PROP(PerInstance, _Amplitude),
                 UNITY_ACCESS_INSTANCED_PROP(PerInstance, _TurnBend),
                 _WaveLength, _HeadZ, _TailZ, _TailStart);
+            ApplyFishCurrentPose(positionOS, normalOS, tangentOS,
+                UNITY_ACCESS_INSTANCED_PROP(PerInstance, _CurrentPose).xy);
         }
         ENDHLSL
 

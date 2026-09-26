@@ -21,10 +21,32 @@ namespace Aquarium.Fish
         private static readonly int PhaseId = Shader.PropertyToID("_Phase");
         private static readonly int AmplitudeId = Shader.PropertyToID("_Amplitude");
         private static readonly int TurnBendId = Shader.PropertyToID("_TurnBend");
+        private static readonly int CurrentPoseId = Shader.PropertyToID("_CurrentPose");
 
         private const float TwoPi = Mathf.PI * 2f;
 
         [SerializeField] private FishProfile profile;
+
+        [Header("水流姿態")]
+        [Tooltip("流速換算成姿態的倍率；0 會平滑回到原姿態")]
+        [Range(0f, 2f)] [SerializeField] private float currentResponse = 1f;
+        [Tooltip("達到最大反應的相對流速（公尺／秒）")]
+        [Min(0.01f)] [SerializeField] private float currentReferenceSpeed = 0.08f;
+        [Tooltip("姿態平滑速率（1/秒），越大越快跟上流速變化")]
+        [Min(0f)] [SerializeField] private float currentDamping = 5f;
+        [Tooltip("全力逆流時的抬頭角度（度）")]
+        [Range(0f, 30f)] [SerializeField] private float currentMaxPitch = 7f;
+        [Tooltip("全速側流時的側傾角度（度）")]
+        [Range(0f, 30f)] [SerializeField] private float currentMaxRoll = 8f;
+        [Tooltip("全力逆流時額外增加的擺尾頻率（Hz）")]
+        [Min(0f)] [SerializeField] private float currentExtraTailBeat = 1.5f;
+        [Tooltip("全力逆流時擺尾振幅增加的比例")]
+        [Range(0f, 2f)] [SerializeField] private float currentAmplitudeGain = 0.45f;
+        [Tooltip("側流造成的身體彎曲，相對於擺尾振幅的比例")]
+        [Range(0f, 2f)] [SerializeField] private float currentBendGain = 0.6f;
+        private Vector3 currentPose;
+        private float currentPhase;
+        public float CurrentEffort => currentPose.x;
 
         [Tooltip("沒有外部導航時，自行以雜訊緩慢漂移航向。AQ-10 接上導航後關閉")]
         [SerializeField] private bool wanderWhenUnsteered = true;
@@ -54,8 +76,11 @@ namespace Aquarium.Fish
 
         public FishProfile Profile => profile;
 
-        /// <summary>目前擺尾頻率（Hz），由速度與 stride 換算。</summary>
+        /// <summary>基礎擺尾頻率（Hz），由速度與 stride 換算。</summary>
         public float TailBeatFrequency => profile != null ? Speed / profile.StrideDistance : 0f;
+
+        /// <summary>含逆流出力的渲染頻率（Hz）；不改導航的速度狀態。</summary>
+        public float VisualTailBeatFrequency => TailBeatFrequency + currentPose.x * currentExtraTailBeat;
 
         public bool IsBursting => CurrentState.Bursting;
 
@@ -182,8 +207,25 @@ namespace Aquarium.Fish
             transform.rotation = rotation;
             transform.position += transform.forward * (state.Speed * deltaTime);
             FishMotion.TickPhase(ref state, motorParams, deltaTime);
+            TickCurrent(deltaTime);
 
             PushToShader(state.Phase, motorParams.WaveAmplitude, state.TurnBend);
+        }
+
+        /// <summary>
+        /// 以本步的 dt 推進水流姿態與額外擺尾相位。
+        /// 單魚由 Simulate 呼叫；群游由 FishSchool.EndSimulation 帶入同一步的 dt，
+        /// 因此子步進或固定步長驗證也與運動狀態同步。只讀 Transform，不影響導航。
+        /// </summary>
+        internal void TickCurrent(float deltaTime)
+        {
+            if (deltaTime <= 0f) return;
+            var velocity = Water.WaterFlowField.GetVelocity(transform.position);
+            var target = FishCurrentResponse.Target(transform.InverseTransformDirection(velocity) *
+                Mathf.Clamp(currentResponse, 0f, 2f), currentReferenceSpeed,
+                currentMaxPitch * Mathf.Deg2Rad, currentMaxRoll * Mathf.Deg2Rad);
+            currentPose = FishCurrentResponse.Smooth(currentPose, target, currentDamping, deltaTime);
+            currentPhase = Mathf.Repeat(currentPhase + deltaTime * TwoPi * currentPose.x * currentExtraTailBeat, TwoPi);
         }
 
         /// <summary>
@@ -196,9 +238,10 @@ namespace Aquarium.Fish
         {
             EnsureInitialized();
             cachedRenderer.GetPropertyBlock(propertyBlock);
-            propertyBlock.SetFloat(PhaseId, phase);
-            propertyBlock.SetFloat(AmplitudeId, amplitude);
-            propertyBlock.SetFloat(TurnBendId, turnBend);
+            propertyBlock.SetFloat(PhaseId, Mathf.Repeat(phase + currentPhase, TwoPi));
+            propertyBlock.SetFloat(AmplitudeId, amplitude * (1f + currentPose.x * currentAmplitudeGain));
+            propertyBlock.SetFloat(TurnBendId, turnBend + currentPose.z * amplitude * currentBendGain);
+            propertyBlock.SetVector(CurrentPoseId, new Vector4(currentPose.y, currentPose.z, 0f, 0f));
             cachedRenderer.SetPropertyBlock(propertyBlock);
         }
 
