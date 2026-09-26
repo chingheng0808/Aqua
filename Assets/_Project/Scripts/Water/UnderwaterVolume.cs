@@ -30,7 +30,62 @@ namespace Aquarium.Water
         [Tooltip("水體本身的散射色（線性、HDR）。視線越長越趨近這個顏色")]
         public ColorParameter scatterColor = new ColorParameter(new Color(0.02f, 0.07f, 0.075f), hdr: true, showAlpha: false, showEyeDropper: true);
 
+        [Header("焦散（AQ-28）")]
+        [Tooltip("焦散強度。0 = 關閉；只影響使用 Aquarium/UnderwaterLit 等水下 shader 的物件")]
+        public ClampedFloatParameter causticsIntensity = new ClampedFloatParameter(1f, 0f, 2f);
+
+        [Tooltip("焦散細胞大小（公尺）。數值越大紋路越粗")]
+        public MinFloatParameter causticsScale = new MinFloatParameter(0.05f, 0.005f);
+
+        [Tooltip("紋路流動與變形的速度")]
+        public MinFloatParameter causticsSpeed = new MinFloatParameter(0.6f, 0f);
+
+        [Tooltip("RGB 錯開的距離（公尺），做出亮紋邊緣的色散")]
+        public ClampedFloatParameter causticsDispersion = new ClampedFloatParameter(0.0015f, 0f, 0.01f);
+
+        [Tooltip("隨水深衰減（1/公尺）。越深焦散越淡")]
+        public MinFloatParameter causticsDepthFade = new MinFloatParameter(1.5f, 0f);
+
+        [Tooltip("亮紋寬度（相對細胞大小）")]
+        public ClampedFloatParameter causticsWidth = new ClampedFloatParameter(0.35f, 0.02f, 1f);
+
+        [Tooltip("亮紋銳利度，越大線條越細、越集中")]
+        public ClampedFloatParameter causticsSharpness = new ClampedFloatParameter(2.5f, 0.5f, 10f);
+
+        [Header("體積光（AQ-34）")]
+        [Tooltip("水中丁達爾光束強度。0 = 關閉")]
+        public ClampedFloatParameter volumetricIntensity = new ClampedFloatParameter(0.04f, 0f, 3f);
+
+        [Tooltip("沿視線的取樣次數；低解析度渲染以節省效能")]
+        public ClampedIntParameter volumetricSteps = new ClampedIntParameter(8, 4, 16);
+
+        [Tooltip("光束的水深消散係數（1/公尺）")]
+        public MinFloatParameter volumetricDepthFade = new MinFloatParameter(1.2f, 0f);
+
+        [Tooltip("雙邊上採樣時深度差的抑制強度")]
+        public MinFloatParameter volumetricDepthWeight = new MinFloatParameter(12f, 0f);
+
+        [Tooltip("水面漣漪在光束中形成明暗條紋的對比。0 = 均勻光束")]
+        public ClampedFloatParameter volumetricRippleContrast = new ClampedFloatParameter(0.7f, 0f, 1f);
+
+        [Tooltip("光束條紋相對焦散細胞的放大倍數。光束比底砂上的焦散粗，條紋才不會沿視線平均掉")]
+        public ClampedFloatParameter volumetricRippleScale = new ClampedFloatParameter(3f, 1f, 10f);
+
+        public Vector4 VolumetricParams => new Vector4(
+            enable.value ? volumetricIntensity.value : 0f,
+            volumetricSteps.value, volumetricDepthFade.value, volumetricDepthWeight.value);
+
+        /// <summary>x 漣漪條紋對比, y 條紋尺度倍數。</summary>
+        public Vector4 VolumetricParams1 => new Vector4(volumetricRippleContrast.value, volumetricRippleScale.value, 0f, 0f);
+
         public bool IsActive() => enable.value && density.value > 0f;
+
+        /// <summary>送進 shader 的焦散參數：x 強度, y 尺度, z 速度, w 色散。Volume 關閉時強度為 0。</summary>
+        public Vector4 CausticsParams0 => new Vector4(
+            enable.value ? causticsIntensity.value : 0f, causticsScale.value, causticsSpeed.value, causticsDispersion.value);
+
+        /// <summary>x 水深衰減, y 銳利度, z 亮紋寬度。</summary>
+        public Vector4 CausticsParams1 => new Vector4(causticsDepthFade.value, causticsSharpness.value, causticsWidth.value, 0f);
 
         /// <summary>乘上濃度、夾掉負值後的吸收係數（1/公尺）。</summary>
         public Vector3 EffectiveAbsorption => Vector3.Max(Vector3.zero, absorption.value) * density.value;

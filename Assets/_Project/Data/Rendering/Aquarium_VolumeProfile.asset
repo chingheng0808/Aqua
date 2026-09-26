@@ -25,6 +25,39 @@ MonoBehaviour:
   scatterColor:
     m_OverrideState: 1
     m_Value: {r: 0.02, g: 0.07, b: 0.075, a: 1}
+  causticsIntensity:
+    m_OverrideState: 0
+    m_Value: 1
+  causticsScale:
+    m_OverrideState: 0
+    m_Value: 0.05
+  causticsSpeed:
+    m_OverrideState: 0
+    m_Value: 0.6
+  causticsDispersion:
+    m_OverrideState: 0
+    m_Value: 0.0015
+  causticsDepthFade:
+    m_OverrideState: 0
+    m_Value: 1.5
+  causticsWidth:
+    m_OverrideState: 0
+    m_Value: 0.35
+  causticsSharpness:
+    m_OverrideState: 0
+    m_Value: 2.5
+  volumetricIntensity:
+    m_OverrideState: 1
+    m_Value: 0.04
+  volumetricSteps:
+    m_OverrideState: 1
+    m_Value: 8
+  volumetricDepthFade:
+    m_OverrideState: 1
+    m_Value: 1.2
+  volumetricDepthWeight:
+    m_OverrideState: 1
+    m_Value: 12
 --- !u!114 &11400000
 MonoBehaviour:
   m_ObjectHideFlags: 0

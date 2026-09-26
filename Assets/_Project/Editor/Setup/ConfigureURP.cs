@@ -75,7 +75,7 @@ namespace Aquarium.Editor.Setup
         }
 
         /// <summary>
-        /// 確保 Renderer 上有水中吸收的 Renderer Feature（AQ-27），並指定 shader 參照
+        /// 確保 Renderer 上有水中光學 Renderer Feature（AQ-27/34），並指定 shader 參照
         /// （Hidden shader 沒被材質引用時不會進 build，靠序列化參照保留）。
         ///
         /// 加入方式比照 URP 的 ScriptableRendererDataEditor.AddComponent：
@@ -84,15 +84,27 @@ namespace Aquarium.Editor.Setup
         private static void EnsureUnderwaterFeature(UniversalRendererData rendererData, List<string> changes)
         {
             var shader = Shader.Find(UnderwaterAbsorptionPass.ShaderName);
+            var volumetricShader = Shader.Find(UnderwaterVolumetricPass.ShaderName);
             foreach (var existing in rendererData.rendererFeatures)
             {
                 if (existing is not UnderwaterAbsorptionFeature underwater) continue;
+                var changed = false;
                 if (underwater.Shader != shader)
                 {
                     underwater.Shader = shader;
+                    changes.Add($"{rendererData.name}：水中吸收 Feature 的 shader 參照已修正");
+                    changed = true;
+                }
+                if (underwater.VolumetricShader != volumetricShader)
+                {
+                    underwater.VolumetricShader = volumetricShader;
+                    changes.Add($"{rendererData.name}：體積光 shader 參照已設定");
+                    changed = true;
+                }
+                if (changed)
+                {
                     EditorUtility.SetDirty(underwater);
                     rendererData.SetDirty();
-                    changes.Add($"{rendererData.name}：水中吸收 Feature 的 shader 參照已修正");
                 }
                 return;
             }
@@ -100,6 +112,7 @@ namespace Aquarium.Editor.Setup
             var feature = ScriptableObject.CreateInstance<UnderwaterAbsorptionFeature>();
             feature.name = nameof(UnderwaterAbsorptionFeature);
             feature.Shader = shader;
+            feature.VolumetricShader = volumetricShader;
             AssetDatabase.AddObjectToAsset(feature, rendererData);
             AssetDatabase.TryGetGUIDAndLocalFileIdentifier(feature, out _, out long localId);
 

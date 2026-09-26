@@ -70,6 +70,7 @@ MonoBehaviour:
   m_EditorClassIdentifier: Aquarium.Runtime::Aquarium.Rendering.UnderwaterAbsorptionFeature
   m_Active: 1
   shader: {fileID: 4800000, guid: 3c5bff5a1bb8c4514b15c2bd5488376d, type: 3}
+  volumetricShader: {fileID: 4800000, guid: 2ae1e9be9780e4700a535fd8c7b5a2a1, type: 3}
   injectionPoint: 400
 --- !u!114 &7833122117494664109
 MonoBehaviour:

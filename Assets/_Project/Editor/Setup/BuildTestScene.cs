@@ -18,6 +18,10 @@ namespace Aquarium.Editor.Setup
     {
         private const string ScenePath = "Assets/_Project/Scenes/AquariumTest.unity";
         private const string MaterialFolder = "Assets/_Project/Art/Materials";
+        private const string UrpLitShader = "Universal Render Pipeline/Lit";
+        private const string UnderwaterLitShader = "Aquarium/UnderwaterLit";
+        private const string WaterSurfaceShader = "Aquarium/WaterSurface";
+        private const string TankGlassShader = "Aquarium/TankGlass";
         private const string VolumeProfilePath = "Assets/_Project/Data/Rendering/Aquarium_VolumeProfile.asset";
 
         // --- 魚缸尺寸（公尺）---
@@ -42,6 +46,25 @@ namespace Aquarium.Editor.Setup
 
         [MenuItem("Aquarium/Setup/Build Test Scene")]
         public static void Run() => Run(3, null);
+
+        [MenuItem("Aquarium/Setup/Set Underwater Reflection View")]
+        public static void SetUnderwaterReflectionView()
+        {
+            var camera = Camera.main;
+            if (camera == null)
+            {
+                Debug.LogError("[Aquarium] 請先建立測試場景，才能切換水下反射視角。");
+                return;
+            }
+
+            Undo.RecordObject(camera.transform, "Set Underwater Reflection View");
+            Undo.RecordObject(camera, "Set Underwater Reflection View");
+            camera.transform.position = new Vector3(0f, 0.84f, -0.62f);
+            camera.transform.LookAt(new Vector3(0f, 1.08f, 0.1f));
+            camera.fieldOfView = 45f;
+            if (!EditorApplication.isPlaying) EditorSceneManager.MarkSceneDirty(camera.gameObject.scene);
+            Debug.Log("[Aquarium] 已切換至水下反射驗收視角；可進入 Play 後擷取截圖。");
+        }
 
         /// <param name="fishCount">魚數。</param>
         /// <param name="species">指定物種；留空則循環套用 FishProfile_Test_01～03。</param>
@@ -177,6 +200,16 @@ namespace Aquarium.Editor.Setup
             water.transform.position = new Vector3(0f, waterBottom + waterHeight * 0.5f, 0f);
             water.AddComponent<WaterBody>().Configure(Vector3.zero, new Vector3(innerWidth, waterHeight, innerDepth));
 
+            // Plane 原始尺寸是 10×10 公尺，縮到水體內緣；雙面 shader 也能從水下看。
+            var surface = GameObject.CreatePrimitive(PrimitiveType.Plane);
+            surface.name = "WaterSurface";
+            surface.transform.SetParent(tank.transform, false);
+            surface.transform.position = new Vector3(0f, waterTop, 0f);
+            surface.transform.localScale = new Vector3(innerWidth / 10f, 1f, innerDepth / 10f);
+            surface.GetComponent<MeshRenderer>().sharedMaterial = materials.WaterSurface;
+            surface.GetComponent<MeshRenderer>().shadowCastingMode = ShadowCastingMode.Off;
+            UnityEngine.Object.DestroyImmediate(surface.GetComponent<Collider>());
+
             var bounds = tank.AddComponent<SwimBounds>();
             bounds.Configure(new Vector3(TankWidth, TankHeight, TankDepth), GlassThickness, SubstrateThickness, WaterSurfaceGap);
             return bounds;
@@ -202,6 +235,18 @@ namespace Aquarium.Editor.Setup
 
             CreateSpotLight("KeyLight_R", lighting.transform,
                 new Vector3(TankWidth * 0.25f, fixtureY - 0.03f, 0f));
+
+            // 只在 Play 啟動時擷取一次六面 cubemap，不為每幀反射增加攝影機成本。
+            var reflectionGo = new GameObject("Tank Reflection Probe");
+            reflectionGo.transform.SetParent(lighting.transform, false);
+            reflectionGo.transform.position = new Vector3(0f, StandHeight + TankHeight * 0.5f, 0f);
+            var probe = reflectionGo.AddComponent<ReflectionProbe>();
+            probe.mode = ReflectionProbeMode.Realtime;
+            probe.refreshMode = ReflectionProbeRefreshMode.OnAwake;
+            probe.timeSlicingMode = ReflectionProbeTimeSlicingMode.IndividualFaces;
+            probe.resolution = 128;
+            probe.boxProjection = true;
+            probe.size = new Vector3(2.5f, 2f, 2.5f);
         }
 
         private static void BuildCamera()
@@ -313,6 +358,7 @@ namespace Aquarium.Editor.Setup
             public Material Stand;
             public Material Glass;
             public Material Substrate;
+            public Material WaterSurface;
             public Material FixtureEmissive;
         }
 
@@ -327,13 +373,61 @@ namespace Aquarium.Editor.Setup
             return new Materials
             {
                 Floor = SaveMaterial("TestScene_Floor", new Color(0.18f, 0.17f, 0.16f), smoothness: 0.25f),
-                Wall = SaveMaterial("TestScene_Wall", new Color(0.26f, 0.26f, 0.27f), smoothness: 0.1f),
+                // 真玻璃會透出背後的房間；補極弱自發光，避免無燈照的牆面變成黑洞。
+                Wall = SaveMaterial("TestScene_Wall", new Color(0.26f, 0.26f, 0.27f), smoothness: 0.1f,
+                    emission: new Color(0.11f, 0.13f, 0.14f)),
                 Stand = SaveMaterial("TestScene_Stand", new Color(0.12f, 0.1f, 0.09f), smoothness: 0.35f),
-                Substrate = SaveMaterial("TestScene_Substrate", new Color(0.30f, 0.26f, 0.20f), smoothness: 0.2f),
-                Glass = SaveMaterial("TestScene_Glass", new Color(0.8f, 0.9f, 0.95f, 0.08f), smoothness: 0.95f, transparent: true),
+                // 底砂在水中，用帶焦散的水下 shader（AQ-28）。
+                Substrate = SaveMaterial("TestScene_Substrate", new Color(0.30f, 0.26f, 0.20f), smoothness: 0.2f,
+                    shaderName: UnderwaterLitShader),
+                WaterSurface = SaveWaterSurfaceMaterial(),
+                Glass = SaveTankGlassMaterial(),
                 FixtureEmissive = SaveMaterial("TestScene_Fixture", new Color(0.9f, 0.95f, 1f), smoothness: 0.5f,
                     emission: new Color(0.9f, 0.96f, 1f) * 1.5f),
             };
+        }
+
+        private static Material SaveWaterSurfaceMaterial()
+        {
+            var path = $"{MaterialFolder}/TestScene_WaterSurface.mat";
+            var material = AssetDatabase.LoadAssetAtPath<Material>(path);
+            var shader = Shader.Find(WaterSurfaceShader);
+            if (shader == null) throw new System.InvalidOperationException($"找不到 shader：{WaterSurfaceShader}");
+
+            if (material == null)
+            {
+                material = new Material(shader);
+                AssetDatabase.CreateAsset(material, path);
+            }
+            else if (material.shader != shader)
+            {
+                material.shader = shader;
+                EditorUtility.SetDirty(material);
+            }
+
+            // 不覆寫已在 Inspector 調整的水面參數。
+            return material;
+        }
+
+        private static Material SaveTankGlassMaterial()
+        {
+            var path = $"{MaterialFolder}/TestScene_Glass.mat";
+            var material = AssetDatabase.LoadAssetAtPath<Material>(path);
+            var shader = Shader.Find(TankGlassShader);
+            if (shader == null) throw new System.InvalidOperationException($"找不到 shader：{TankGlassShader}");
+
+            if (material == null)
+            {
+                material = new Material(shader);
+                AssetDatabase.CreateAsset(material, path);
+            }
+            else if (material.shader != shader)
+            {
+                material.shader = shader;
+                EditorUtility.SetDirty(material);
+            }
+
+            return material;
         }
 
         private static Material SaveMaterial(
@@ -341,15 +435,21 @@ namespace Aquarium.Editor.Setup
             Color color,
             float smoothness,
             bool transparent = false,
-            Color? emission = null)
+            Color? emission = null,
+            string shaderName = UrpLitShader)
         {
             var path = $"{MaterialFolder}/{name}.mat";
             var material = AssetDatabase.LoadAssetAtPath<Material>(path);
+            var shader = Shader.Find(shaderName);
 
             if (material == null)
             {
-                material = new Material(Shader.Find("Universal Render Pipeline/Lit"));
+                material = new Material(shader);
                 AssetDatabase.CreateAsset(material, path);
+            }
+            else if (material.shader != shader)
+            {
+                material.shader = shader;
             }
 
             material.SetColor("_BaseColor", color);

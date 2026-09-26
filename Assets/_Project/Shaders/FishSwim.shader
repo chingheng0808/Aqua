@@ -97,7 +97,7 @@ Shader "Aquarium/Fish Swim"
             Cull Off
 
             HLSLPROGRAM
-            #pragma target 2.0
+            #pragma target 3.5
             #pragma vertex FishForwardVertex
             #pragma fragment FishForwardFragment
 
@@ -114,6 +114,7 @@ Shader "Aquarium/Fish Swim"
             #pragma multi_compile_instancing
 
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Lighting.hlsl"
+            #include "UnderwaterLighting.hlsl"
 
             struct Attributes
             {
@@ -201,7 +202,8 @@ Shader "Aquarium/Fish Swim"
                 inputData.normalizedScreenSpaceUV = GetNormalizedScreenSpaceUV(input.positionCS);
                 inputData.shadowMask = half4(1, 1, 1, 1);
 
-                half4 color = UniversalFragmentPBR(inputData, surfaceData);
+                // 與底砂共用逐燈焦散：魚背可見亮紋，法線朝下的腹部不受影響。
+                half4 color = AquaFragmentPBR(inputData, surfaceData);
                 color.rgb = MixFog(color.rgb, inputData.fogCoord);
                 return color;
             }
