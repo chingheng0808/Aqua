@@ -43,6 +43,7 @@
 - `Aquarium/Setup/Import Guppy Fish` — 由 Art/Models/Guppy.fbx 產生 Guppy_Mesh 與 Guppy 材質、設定貼圖匯入，並把開啟中場景的 Fish_* 改用孔雀魚（不存檔）
 - `Aquarium/Validation/`（Validate Atmosphere、Fish Motor、Fish Navigation、Fish Responses、Fish Schooling、Neighbor Grid）與 `Aquarium/Setup/Validate Fish Flock`（10～200 魚各 60 秒的群游指標）— 停止 Play 後執行的固定步長驗證，結果輸出到 Console，不更動場景與資產
 - `Aquarium/Capture Screenshot`（Cmd+Alt+S）— 擷取 Game 視窗，存到 Screenshots/ 並覆寫 latest.png
+- `Aquarium/Dev/Frame Limit/`（30 fps、60 fps、不限制）— 限制 Editor Play 模式的幀率，降低主機發熱；預設 60，存在 EditorPrefs（只在本機，不寫入 ProjectSettings），Play 中切換立即生效。量效能前先切到「不限制」
 
 量測工具（結果隨機器與負載而異）
 - `Aquarium/Validation/Profile Fish Flock (Play Mode)` — Play 中執行，Editor 須在前景；暖機 120 幀後量測 600 幀的 FishSchool 主執行緒時間、Job 等待與 GC，結果輸出到 Console
