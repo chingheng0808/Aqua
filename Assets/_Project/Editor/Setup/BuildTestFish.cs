@@ -32,7 +32,9 @@ namespace Aquarium.Editor.Setup
 
             var group = new GameObject("Fish");
             var school = group.AddComponent<FishSchool>();
-            school.Configure(bounds);
+            // 有高度場底砂時，魚的底部邊界跟隨坡地（AQ-54）。
+            var substrate = SubstrateHeightfield.Find(bounds.WorldBounds.center);
+            school.Configure(bounds, substrate);
 
             SwimObstacle obstacle = null;
             if (includeObstacle)
@@ -63,6 +65,8 @@ namespace Aquarium.Editor.Setup
                 {
                     candidate = bounds.WorldBounds.center + Offset(i, fishCount, bounds, placement);
                     if (!bounds.GetInsetBounds(clearance).Contains(candidate)) continue;
+                    // 坡地較高處，候選點可能落在底砂裡或太貼近底砂。
+                    if (substrate != null && candidate.y < substrate.SampleSurfaceY(candidate) + profile.BodyLength) continue;
                     if (obstacle != null && obstacle.Bake().Distance(candidate, out _) < clearance + .015f) continue;
                     var nearest = float.PositiveInfinity;
                     for (var j = 0; j < i; j++) nearest = Mathf.Min(nearest, (candidate - placed[j]).sqrMagnitude);

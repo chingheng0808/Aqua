@@ -124,6 +124,8 @@ namespace Aquarium.Fish
         }
 
         [SerializeField] private SwimBounds swimBounds;
+        [Tooltip("底砂高度場；設定後魚的底部邊界跟隨坡地（AQ-54），留空時底部是平面。")]
+        [SerializeField] private SubstrateHeightfield substrate;
         [SerializeField] private FishNavigationSettings navigation = FishNavigationSettings.Default;
 
         [Header("除錯繪製")]
@@ -166,6 +168,7 @@ namespace Aquarium.Fish
         public int HardClampCount { get; private set; }
 
         public SwimBounds SwimBounds => swimBounds;
+        public SubstrateHeightfield Substrate => substrate;
 
         // 主執行緒專用的管理端參照。
         [System.NonSerialized] private FishAgent[] agents;
@@ -200,6 +203,8 @@ namespace Aquarium.Fish
         [System.NonSerialized] private NativeArray<FishCurrentState> currentStates;
         // 沒有流場時交給 Job 的佔位網格：Job 的 NativeArray 欄位都必須是已配置的。
         [System.NonSerialized] private NativeArray<float3> flowPlaceholder;
+        // 沒有高度場時交給 Job 的佔位高度，理由同上。
+        [System.NonSerialized] private NativeArray<float> floorPlaceholder;
 
         // 鄰居暫存區：每條魚一段、段長 FishSteering.NeighborStride。
         // Job 結束後保留內容，除錯繪製用它畫出「實際納入計算的鄰居」。
@@ -292,9 +297,10 @@ namespace Aquarium.Fish
             }
         }
 
-        public void Configure(SwimBounds bounds)
+        public void Configure(SwimBounds bounds, SubstrateHeightfield floor = null)
         {
             swimBounds = bounds;
+            substrate = floor;
         }
 
         /// <summary>取出第 index 條魚的導航狀態，供除錯繪製與 Editor 驗證使用。</summary>
@@ -511,7 +517,10 @@ namespace Aquarium.Fish
 
             // 沒有水域資訊時不做 steering，讓魚沿現有航向自由游，與 AQ-16 的約定一致。
             var hasSteering = swimBounds != null;
-            var water = hasSteering ? new FishWaterVolume(swimBounds.WorldBounds) : default;
+            // 坡地底砂（AQ-54）：高度場的取樣器交給 steer 與 motion Job，完成前不重建高度。
+            var floor = hasSteering && substrate != null ? substrate.CreateSampler() : default;
+            if (!floor.Valid) floor = new HeightfieldSampler { Heights = floorPlaceholder };
+            var water = hasSteering ? new FishWaterVolume(swimBounds.WorldBounds, floor) : new FishWaterVolume(default, floor);
             if (hasSteering)
             {
                 BakeObstacles();
@@ -581,6 +590,7 @@ namespace Aquarium.Fish
                 States = currentStates,
             }.ScheduleReadOnly(transformAccess, 16, pendingHandle);
             if (flow.Valid) flowField.AddReader(pendingHandle);
+            if (floor.Valid) substrate.AddReader(pendingHandle);
             JobHandle.ScheduleBatchedJobs();
             LastSteerMilliseconds = ElapsedMilliseconds(steerStart);
             pending = true;
@@ -728,6 +738,7 @@ namespace Aquarium.Fish
                    positions.IsCreated && positions.Length == capacity &&
                    currentParams.IsCreated && currentParams.Length == capacity &&
                    currentStates.IsCreated && currentStates.Length == capacity && flowPlaceholder.IsCreated &&
+                   floorPlaceholder.IsCreated &&
                    startles.IsCreated &&
                    neighborIndices.IsCreated && neighborIndices.Length == capacity * FishSteering.NeighborStride &&
                    cellFish.IsCreated && cellStart.IsCreated && obstacleData.IsCreated &&
@@ -758,6 +769,7 @@ namespace Aquarium.Fish
             Dispose(ref currentParams);
             Dispose(ref currentStates);
             Dispose(ref flowPlaceholder);
+            Dispose(ref floorPlaceholder);
             Dispose(ref clamped);
             Dispose(ref startles);
             Dispose(ref navStates);
@@ -796,6 +808,7 @@ namespace Aquarium.Fish
             Resize(ref currentParams, newCapacity, keep);
             Resize(ref currentStates, newCapacity, keep);
             if (!flowPlaceholder.IsCreated) Resize(ref flowPlaceholder, 8, 0);
+            if (!floorPlaceholder.IsCreated) Resize(ref floorPlaceholder, 4, 0);
             Resize(ref clamped, newCapacity, keep);
             if (!startles.IsCreated) Resize(ref startles, StartleCapacity, 0);
             Resize(ref navStates, newCapacity, keep);

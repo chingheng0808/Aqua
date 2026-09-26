@@ -181,20 +181,66 @@ namespace Aquarium.Fish
         }
     }
 
-    /// <summary>軸對齊的水域，以中心與半尺寸表示。</summary>
+    /// <summary>
+    /// 軸對齊的水域，以中心與半尺寸表示。
+    /// 有高度場底砂時（AQ-54），底部改由 <see cref="FloorAt"/> 依位置取樣；沒有時就是平面的 <see cref="Bottom"/>。
+    /// </summary>
     internal readonly struct FishWaterVolume
     {
         public readonly float3 Center;
         public readonly float3 Extents;
+        /// <summary>底砂高度場；無效時水域底部是平面。</summary>
+        public readonly HeightfieldSampler Floor;
 
-        public FishWaterVolume(Bounds bounds)
+        public FishWaterVolume(Bounds bounds) : this(bounds, default) { }
+
+        public FishWaterVolume(Bounds bounds, HeightfieldSampler floor)
         {
             Center = bounds.center;
             Extents = bounds.extents;
+            Floor = floor;
         }
 
         public float Bottom => Center.y - Extents.y;
         public float Top => Center.y + Extents.y;
+        public bool HasFloor => Floor.Valid;
+
+        /// <summary>
+        /// steering 用的底砂世界高度：魚中心與半徑 reach 圓周上 8 個方向取最高，與朝向無關。
+        /// 頭尾在任何朝向都落在這個圓內，魚在坡上原地轉身時邊界不會跳動而觸發硬夾回。
+        /// 沒有高度場時回傳平面的 <see cref="Bottom"/>。
+        /// </summary>
+        public float FloorAt(float3 position, float reach)
+        {
+            if (!Floor.Valid) return Bottom;
+            var xz = position.xz;
+            var diagonal = reach * 0.70710678f;
+            var h = Floor.SampleHeight(xz);
+            h = math.max(h, Floor.SampleHeight(xz + new float2(reach, 0f)));
+            h = math.max(h, Floor.SampleHeight(xz - new float2(reach, 0f)));
+            h = math.max(h, Floor.SampleHeight(xz + new float2(0f, reach)));
+            h = math.max(h, Floor.SampleHeight(xz - new float2(0f, reach)));
+            h = math.max(h, Floor.SampleHeight(xz + new float2(diagonal, diagonal)));
+            h = math.max(h, Floor.SampleHeight(xz - new float2(diagonal, diagonal)));
+            h = math.max(h, Floor.SampleHeight(xz + new float2(diagonal, -diagonal)));
+            h = math.max(h, Floor.SampleHeight(xz - new float2(diagonal, -diagonal)));
+            return math.max(Bottom, h);
+        }
+
+        /// <summary>
+        /// 硬性夾制用的底砂世界高度：只看魚中心與沿前向 ± reach 的頭、尾三點，也就是魚體實際壓到的底砂。
+        /// 比 <see cref="FloorAt"/> 寬鬆，steering 的留白足以吸收轉身與離散步長的誤差。
+        /// </summary>
+        public float BodyFloorAt(float3 position, float3 forward, float reach)
+        {
+            if (!Floor.Valid) return Bottom;
+            var xz = position.xz;
+            var along = forward.xz * reach;
+            var h = Floor.SampleHeight(xz);
+            h = math.max(h, Floor.SampleHeight(xz + along));
+            h = math.max(h, Floor.SampleHeight(xz - along));
+            return math.max(Bottom, h);
+        }
 
         /// <summary>扣掉魚體留白（各軸分開）後，魚中心可活動的半尺寸。</summary>
         public float3 InsetExtents(float3 clearance) => math.max(float3.zero, Extents - math.max(float3.zero, clearance));
@@ -203,10 +249,13 @@ namespace Aquarium.Fish
         /// 魚在高度 y 時，不讓頭尾穿進底砂或伸出水面所能容許的最大 |sin 俯仰|。
         /// 頭尾的上下位移是 PitchReach × |sin 俯仰|，要小於魚中心離底砂或水面的距離扣掉半身高。
         /// </summary>
-        public float MaxPitchSine(float y, in FishSteeringParams p)
+        public float MaxPitchSine(float y, in FishSteeringParams p) => MaxPitchSine(y, Bottom, p);
+
+        /// <summary>同上，底部改用指定的底砂高度（坡地時由 <see cref="FloorAt"/> 取得）。</summary>
+        public float MaxPitchSine(float y, float floor, in FishSteeringParams p)
         {
             if (p.PitchReach <= 0f) return 1f;
-            var room = math.min(y - Bottom, Top - y) - p.BodyHalfHeight;
+            var room = math.min(y - floor, Top - y) - p.BodyHalfHeight;
             return math.saturate(room / p.PitchReach);
         }
     }
@@ -261,6 +310,10 @@ namespace Aquarium.Fish
             var extents = water.InsetExtents(p.Clearance);
             var min = water.Center - extents;
             var max = water.Center + extents;
+            // 平面水域的下緣；坡地時 min.y 再依魚體底下的底砂抬高（AQ-54）。
+            var flatMinY = min.y;
+            var floor = water.FloorAt(position, p.PitchReach);
+            if (water.HasFloor) min.y = LocalMinY(floor, flatMinY, max.y, p);
 
             // 避牆與限速用的上下邊界再依目前的俯仰加上頭尾的上下位移：
             // 魚朝底砂俯衝時邊界提早出現，魚會先放平身體再貼近底砂。
@@ -268,18 +321,18 @@ namespace Aquarium.Fish
             var pitchLift = p.BodyHalfHeight + p.PitchReach * math.abs(forward.y);
             var postureMin = min;
             var postureMax = max;
-            postureMin.y = math.min(math.max(min.y, water.Bottom + pitchLift), water.Center.y);
+            postureMin.y = math.min(math.max(min.y, floor + pitchLift), water.Center.y);
             postureMax.y = math.max(math.min(max.y, water.Top - pitchLift), water.Center.y);
 
-            // 偏好泳層換算成世界座標的高度區間。
+            // 偏好泳層換算成世界座標的高度區間，以魚所在位置的水深計算。
             // DepthWeight 為 0 代表不在意水深，此時整個水域都是偏好泳層。
             var bandLow = min.y;
             var bandHigh = max.y;
             if (p.DepthWeight > 0f)
             {
-                var height = water.Extents.y * 2f;
-                bandLow = water.Bottom + p.PreferredDepthMin * height;
-                bandHigh = water.Bottom + p.PreferredDepthMax * height;
+                var height = water.HasFloor ? water.Top - floor : water.Extents.y * 2f;
+                bandLow = floor + p.PreferredDepthMin * height;
+                bandHigh = floor + p.PreferredDepthMax * height;
             }
 
             nav.Elapsed += deltaTime;
@@ -288,9 +341,10 @@ namespace Aquarium.Fish
             var reach = math.max(p.ArrivalDistance, math.min(speed * 0.5f, math.length(extents) * 0.25f));
             if (math.lengthsq(nav.Target - position) < reach * reach ||
                 nav.TargetAge >= p.TargetLifetime ||
-                !Contains(min, max, nav.Target))
+                !TargetInside(water, flatMinY, min, max, nav.Target, p))
             {
                 PickTarget(ref nav, position, min, max, extents, bandLow, bandHigh, p);
+                if (water.HasFloor) FitTargetToFloor(ref nav, water, floor, flatMinY, max.y, p);
             }
 
             // 個體巡游。緊密成群時大幅讓位給鄰居 —— 真實的魚在群裡是跟著同伴走，
@@ -325,9 +379,16 @@ namespace Aquarium.Fish
             var lookAhead = math.min(maxProbe,
                 projectedSpeed * p.LookAheadSeconds + projectedSpeed / turnRate * 0.5f);
             var predicted = position + forward * lookAhead;
+            // 坡地：底部閃避看預測點底下的底砂，魚往上坡游時會提早抬升。
+            var predictedMinY = postureMin.y;
+            if (water.HasFloor)
+            {
+                var floorAhead = water.FloorAt(predicted, p.PitchReach);
+                predictedMinY = math.min(math.max(LocalMinY(floorAhead, flatMinY, max.y, p), floorAhead + pitchLift), water.Center.y);
+            }
             var wall = new float3(
                 WallWeight(predicted.x - min.x, p.AvoidanceDistance) - WallWeight(max.x - predicted.x, p.AvoidanceDistance),
-                WallWeight(predicted.y - postureMin.y, p.VerticalAvoidanceDistance) - WallWeight(postureMax.y - predicted.y, p.VerticalAvoidanceDistance),
+                WallWeight(predicted.y - predictedMinY, p.VerticalAvoidanceDistance) - WallWeight(postureMax.y - predicted.y, p.VerticalAvoidanceDistance),
                 WallWeight(predicted.z - min.z, p.AvoidanceDistance) - WallWeight(max.z - predicted.z, p.AvoidanceDistance));
             var obstacleForce = AvoidObstacles(position, forward, projectedSpeed, p, nav.NoiseSeed,
                 obstacles, obstacleCount, deltaTime, ref direction, out var obstacleLimit);
@@ -353,7 +414,7 @@ namespace Aquarium.Fish
                 direction.z = horizontal.z;
             }
             // 貼近底砂或水面時，期望的俯仰也不能讓頭尾穿出去；越靠近邊界，魚身越平。
-            var pitchSine = water.MaxPitchSine(position.y, p);
+            var pitchSine = water.MaxPitchSine(position.y, floor, p);
             var pitchTangent = pitchSine / math.sqrt(math.max(1e-6f, 1f - pitchSine * pitchSine));
             var verticalLimit = math.length(horizontal) * math.min(p.MaxPitchTangent, pitchTangent);
             direction.y = math.clamp(direction.y, -verticalLimit, verticalLimit);
@@ -672,6 +733,34 @@ namespace Aquarium.Fish
 
         private static bool Contains(float3 min, float3 max, float3 point) =>
             math.all(point >= min) && math.all(point <= max);
+
+        /// <summary>坡地時，魚中心在底砂高度 floor 上方的最低位置（平面水域下緣與上緣之間）。</summary>
+        private static float LocalMinY(float floor, float flatMinY, float maxY, in FishSteeringParams p) =>
+            math.min(math.max(flatMinY, floor + p.VerticalClearance), maxY);
+
+        /// <summary>目標點仍在可活動範圍內；坡地時高度下限取目標點自己底下的底砂。</summary>
+        private static bool TargetInside(in FishWaterVolume water, float flatMinY, float3 min, float3 max, float3 target,
+            in FishSteeringParams p)
+        {
+            if (!water.HasFloor) return Contains(min, max, target);
+            var targetMin = min;
+            targetMin.y = LocalMinY(water.FloorAt(target, p.PitchReach), flatMinY, max.y, p);
+            return Contains(targetMin, max, target);
+        }
+
+        /// <summary>
+        /// 坡地時把目標點的高度換算到目標點的水深：保留「在水深中的相對位置」，
+        /// 底棲魚往坡上游時目標點跟著貼底，而不是停在出發處的絕對高度。
+        /// </summary>
+        private static void FitTargetToFloor(ref FishNavState nav, in FishWaterVolume water, float floor, float flatMinY,
+            float maxY, in FishSteeringParams p)
+        {
+            var target = nav.Target;
+            var targetFloor = water.FloorAt(target, p.PitchReach);
+            var fraction = (target.y - floor) / math.max(1e-4f, water.Top - floor);
+            var y = targetFloor + fraction * (water.Top - targetFloor);
+            nav.Target.y = math.clamp(y, LocalMinY(targetFloor, flatMinY, maxY, p), maxY);
+        }
 
         // 等同 Mathf.SmoothStep(1, 0, t)：兩者都是 3t² − 2t³ 的 Hermite 曲線。
         private static float WallWeight(float distance, float avoidanceDistance) =>

@@ -118,6 +118,15 @@ namespace Aquarium.Fish
                 var steering = Parameters[index];
                 var extents = Water.InsetExtents(steering.Clearance);
                 var limited = math.clamp(position, Water.Center - extents, Water.Center + extents);
+                if (Water.HasFloor)
+                {
+                    // 坡地（AQ-54）：保險只保證魚體不穿進底砂 —— 半身高加上目前俯仰的頭尾下沉。
+                    // 比 steering 的留白寬，魚沿上坡游時 steering 的些微延遲不會觸發硬夾回。
+                    var heading = FishMotion.Forward(rotation);
+                    var floor = Water.BodyFloorAt(limited, heading, steering.PitchReach);
+                    var bodyReach = steering.BodyHalfHeight + steering.PitchReach * math.abs(heading.y);
+                    limited.y = math.max(limited.y, math.min(floor + bodyReach, Water.Center.y + extents.y));
+                }
                 if (math.lengthsq(limited - position) > 1e-12f)
                 {
                     position = limited;
@@ -128,7 +137,7 @@ namespace Aquarium.Fish
                 }
                 // 姿態的保險：steering 已依離底距離限制俯仰並提早減速，這裡只修正離散步長的些微超出。
                 // 放平身體而不是把魚往上推，所以不算硬夾回。
-                FishMotion.ClampPitch(ref rotation, Water.MaxPitchSine(position.y, steering));
+                FishMotion.ClampPitch(ref rotation, Water.MaxPitchSine(position.y, Water.FloorAt(position, steering.PitchReach), steering));
             }
 
             transform.SetPositionAndRotation(position, rotation);
