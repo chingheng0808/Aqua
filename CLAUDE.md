@@ -31,7 +31,12 @@
 ## 現有選單工具（Aquarium/）
 以下皆可重複執行，重跑結果一致
 - `Aquarium/Setup/Configure URP` — 校正所有 RP Asset 的 Depth/Opaque Texture、HDR，以及 Renderer 的 Forward+
-- `Aquarium/Setup/Build Test Scene` — 重建 Assets/_Project/Scenes/AquariumTest.unity（90×45×45 公分魚缸、缸架、房間、燈具、攝影機）
+- `Aquarium/Setup/Build Test Scene` — 重建 Assets/_Project/Scenes/AquariumTest.unity（90×45×45 公分魚缸、缸架、房間、燈具、攝影機）；內容與既有檔案只差 fileID 時保留原檔，不產生 git diff
+- `Aquarium/Setup/Build Atmosphere Scene` — 以 Build Test Scene 的流程重建 Assets/_Project/Scenes/AquariumAtmosphere.unity，再加入階段 4 氛圍與光柱；同樣只差 fileID 時保留原檔
+- `Aquarium/Setup/Setup Stage 4 Atmosphere` — 在目前場景刪除並重建 Stage4_Atmosphere（流場、過濾器出水管、打氣石、氣泡、懸浮微粒），重套 Atmosphere_* 材質參數
+- `Aquarium/Setup/Setup Light Shafts` — 在目前場景刪除並重建 LightShafts（水面上方往下照的 Spot Light 產生噪點光柱），重套 Atmosphere_LightShafts 材質參數
+- `Aquarium/Setup/Set Underwater Reflection View` — 把 Main Camera 移到水下反射的驗收視角
+- `Aquarium/Validation/`（Validate Atmosphere、Fish Motor、Fish Navigation、Fish Responses、Fish Schooling、Neighbor Grid）— 停止 Play 後執行的固定步長驗證，結果輸出到 Console
 - `Aquarium/Capture Screenshot`（Cmd+Alt+S）— 擷取 Game 視窗，存到 Screenshots/ 並覆寫 latest.png
 
 ## 已知技術細節
