@@ -1,0 +1,249 @@
+using System.Collections.Generic;
+using Aquarium.Plants;
+using Aquarium.Tank;
+using UnityEngine;
+using UnityEngine.InputSystem;
+
+namespace Aquarium.Aquascape
+{
+    /// <summary>
+    /// 水草筆刷（AQ-69）：調色盤選了水草時作用，所有改動都經過 <see cref="AquascapeOperations"/>（一筆 = 一次按下到放開）。
+    ///
+    /// 底砂上顯示貼合起伏的預覽圈。左鍵刷：每落一筆以 dart throwing 撒點，遵守各水草的最小間距
+    /// （不同水草之間取兩者平均），可以混種；射線先打到造景物、或落在造景物佔地範圍內的點不種。
+    /// Ctrl＋拖曳擦除同一種水草，Ctrl＋Shift 擦除所有水草。滾輪調半徑（1～10 cm），Shift＋滾輪調密度。
+    /// </summary>
+    [DisallowMultipleComponent]
+    public sealed class AquascapePlantBrush : MonoBehaviour
+    {
+        [SerializeField] private AquascapeMode mode;
+        [SerializeField] private AquascapeOperations operations;
+        [SerializeField] private Camera viewCamera;
+        [SerializeField] private Material ringMaterial;
+
+        [Header("筆觸")]
+        [Tooltip("游標移動超過半徑的這個比例才落下一筆")]
+        [Range(0.1f, 1f)] [SerializeField] private float dabSpacing = 0.35f;
+        [Tooltip("每筆最多嘗試的撒點次數")]
+        [Min(1)] [SerializeField] private int maxAttemptsPerDab = 200;
+        [SerializeField] private int seed = 69;
+
+        private readonly List<int> query = new List<int>();
+        private System.Random random;
+        private LineRenderer ring;
+        private bool painting;
+        private bool hasLastDab;
+        private Vector3 lastDab;
+        private float scrollAccumulator;
+        private InputAction pointAction, primaryAction, scrollAction, shiftAction, ctrlAction;
+
+        public bool IsPainting => painting;
+
+        public void Configure(AquascapeMode aquascapeMode, AquascapeOperations aquascapeOperations, Camera camera, Material brushRing)
+        {
+            mode = aquascapeMode;
+            operations = aquascapeOperations;
+            viewCamera = camera;
+            ringMaterial = brushRing;
+        }
+
+        private void OnEnable()
+        {
+            if (mode == null) mode = AquascapeMode.Current;
+            if (operations == null) operations = GetComponent<AquascapeOperations>();
+            if (viewCamera == null) viewCamera = Camera.main;
+        }
+
+        private void OnDisable()
+        {
+            if (painting && operations != null) operations.EndStroke();
+            painting = false;
+            if (ring != null) ring.enabled = false;
+        }
+
+        private void Update()
+        {
+            if (mode == null || !mode.IsActive || viewCamera == null || !BindActions()) return;
+            var point = pointAction.ReadValue<Vector2>();
+            Tick(new PlacementInput
+            {
+                Ray = viewCamera.ScreenPointToRay(point),
+                OverUI = mode.IsPointerOverUI(point),
+                PrimaryDown = primaryAction.WasPressedThisFrame(),
+                PrimaryHeld = primaryAction.IsPressed(),
+                PrimaryUp = primaryAction.WasReleasedThisFrame(),
+                Scroll = scrollAction.ReadValue<Vector2>().y,
+                Shift = shiftAction.IsPressed(),
+                Ctrl = ctrlAction.IsPressed(),
+            });
+        }
+
+        private bool BindActions()
+        {
+            if (pointAction != null) return true;
+            var map = mode.AquascapeMap;
+            if (map == null) return false;
+            pointAction = map.FindAction("Point");
+            primaryAction = map.FindAction("Primary");
+            scrollAction = map.FindAction("Scroll");
+            shiftAction = map.FindAction("Shift");
+            ctrlAction = map.FindAction("Ctrl");
+            return pointAction != null;
+        }
+
+        /// <summary>處理一幀的輸入；驗證以固定步長直接呼叫。</summary>
+        public void Tick(PlacementInput input)
+        {
+            var profile = mode != null && mode.IsActive ? mode.Selected as PlantProfile : null;
+            if (profile == null || operations == null || operations.Plants == null)
+            {
+                if (painting) { operations?.EndStroke(); painting = false; }
+                if (ring != null) ring.enabled = false;
+                return;
+            }
+            mode.ToolCapturesScroll = true;
+            random ??= new System.Random(seed);
+
+            var steps = ScrollSteps(input.Scroll);
+            if (steps != 0)
+            {
+                if (input.Shift) mode.SetBrush(mode.BrushRadius, mode.BrushDensity + 0.1f * steps);
+                else mode.SetBrush(mode.BrushRadius * Mathf.Pow(1.15f, steps), mode.BrushDensity);
+            }
+
+            RaycastHit hit = default;
+            var hasHit = !input.OverUI && HardscapeObject.Raycast(input.Ray, 10f, null, out hit, out _, out _);
+            UpdateRing(hasHit, hasHit ? hit.point : Vector3.zero, input.Ctrl);
+
+            if (input.PrimaryDown && hasHit && !painting)
+            {
+                operations.BeginStroke();
+                painting = true;
+                hasLastDab = false;
+            }
+            if (painting && input.PrimaryHeld && hasHit &&
+                (!hasLastDab || (hit.point - lastDab).sqrMagnitude > Sq(mode.BrushRadius * dabSpacing)))
+            {
+                if (input.Ctrl) Erase(hit.point, mode.BrushRadius, input.Shift ? null : profile);
+                else Paint(profile, hit.point, mode.BrushRadius, mode.BrushDensity);
+                lastDab = hit.point;
+                hasLastDab = true;
+            }
+            if (painting && (input.PrimaryUp || !input.PrimaryHeld))
+            {
+                operations.EndStroke();
+                painting = false;
+            }
+            mode.SetToolStatus(input.Ctrl
+                ? $"橡皮擦（{(input.Shift ? "所有水草" : profile.DisplayName)}）｜半徑 {mode.BrushRadius * 100f:F1} cm｜放開 Ctrl 回到筆刷"
+                : $"筆刷：{profile.DisplayName}｜半徑 {mode.BrushRadius * 100f:F1} cm、密度 {mode.BrushDensity:P0}｜滾輪調半徑、Shift＋滾輪調密度｜Ctrl 擦除（＋Shift 全部）");
+        }
+
+        /// <summary>在圓內撒點：只種在底砂上，避開造景物，並與既有水草保持間距。回傳種下的數量。</summary>
+        public int Paint(PlantProfile profile, Vector3 center, float radius, float density)
+        {
+            var field = operations.Plants;
+            var spacing = profile.MinSpacing;
+            // 目標數量：圓面積相對於「每株佔一個間距直徑的圓」的比例，乘上密度；嘗試次數取三倍。
+            var target = Mathf.Max(1, Mathf.RoundToInt(density * radius * radius / (spacing * spacing * 0.25f) * 0.5f));
+            var attempts = Mathf.Min(maxAttemptsPerDab, target * 3);
+            var planted = 0;
+            for (var i = 0; i < attempts && planted < target; i++)
+            {
+                var angle = (float)random.NextDouble() * Mathf.PI * 2f;
+                var distance = radius * Mathf.Sqrt((float)random.NextDouble());
+                var p = center + new Vector3(Mathf.Cos(angle), 0f, Mathf.Sin(angle)) * distance;
+                var variant = random.Next(Mathf.Max(1, profile.VariantCount));
+                var yaw = (float)random.NextDouble() * 360f;
+                var scale = Mathf.Lerp(profile.ScaleRange.x, profile.ScaleRange.y, (float)random.NextDouble());
+                var tint = (float)random.NextDouble();
+                if (!HardscapeObject.Raycast(new Ray(p + Vector3.up, Vector3.down), 3f, null, out var ground, out var onSubstrate, out _) || !onSubstrate)
+                    continue;
+                if (UnderHardscape(ground.point)) continue;
+                if (!HasRoom(field, ground.point, spacing)) continue;
+                operations.AddPlant(profile, variant, ground.point, yaw, scale, tint);
+                planted++;
+            }
+            return planted;
+        }
+
+        /// <summary>擦除圓內的水草；only 為 null 時擦除所有物種。回傳擦除的數量。</summary>
+        public int Erase(Vector3 center, float radius, PlantProfile only)
+        {
+            operations.Plants.QueryRadius(center, radius, query, only);
+            var count = query.Count;
+            if (count > 0) operations.RemovePlants(query);
+            return count;
+        }
+
+        private static bool UnderHardscape(Vector3 point)
+        {
+            foreach (var item in HardscapeObject.Active)
+            {
+                if (item == null || !item.GetComponent<Collider>() || !item.GetComponent<Collider>().enabled) continue;
+                var offset = point - item.transform.position;
+                offset.y = 0f;
+                if (offset.sqrMagnitude < Sq(item.FootprintRadius)) return true;
+            }
+            return false;
+        }
+
+        private bool HasRoom(PlantField field, Vector3 point, float spacing)
+        {
+            // 查詢半徑取可能的最大需求（最大間距 3 cm），再逐株以兩者間距的平均比對。
+            field.QueryRadius(point, Mathf.Max(spacing, 0.03f), query);
+            foreach (var index in query)
+            {
+                var other = field[index];
+                var otherProfile = other.species >= 0 && other.species < field.Species.Count ? field.Species[other.species] : null;
+                var required = (spacing + (otherProfile != null ? otherProfile.MinSpacing : spacing)) * 0.5f;
+                var dx = other.position.x - point.x;
+                var dz = other.position.z - point.z;
+                if (dx * dx + dz * dz < required * required) return false;
+            }
+            return true;
+        }
+
+        private int ScrollSteps(float scroll)
+        {
+            scrollAccumulator += scroll;
+            var steps = (int)scrollAccumulator;
+            scrollAccumulator -= steps;
+            if (Mathf.Abs(scroll) < 1e-5f) scrollAccumulator = 0f;
+            return steps;
+        }
+
+        private void UpdateRing(bool visible, Vector3 center, bool erasing)
+        {
+            if (!visible)
+            {
+                if (ring != null) ring.enabled = false;
+                return;
+            }
+            if (ring == null)
+            {
+                var go = new GameObject("__BrushRing");
+                go.transform.SetParent(transform, false);
+                ring = go.AddComponent<LineRenderer>();
+                ring.loop = true;
+                ring.useWorldSpace = true;
+                ring.widthMultiplier = 0.0025f;
+                ring.positionCount = 48;
+                ring.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+                ring.sharedMaterial = ringMaterial;
+            }
+            ring.enabled = true;
+            ring.startColor = ring.endColor = erasing ? new Color(1f, 0.55f, 0.45f) : Color.white;
+            var substrate = SubstrateHeightfield.Find(center);
+            for (var i = 0; i < 48; i++)
+            {
+                var angle = i / 48f * Mathf.PI * 2f;
+                var p = center + new Vector3(Mathf.Cos(angle), 0f, Mathf.Sin(angle)) * mode.BrushRadius;
+                p.y = substrate != null ? substrate.SampleSurfaceY(p) + 0.003f : center.y;
+                ring.SetPosition(i, p);
+            }
+        }
+
+        private static float Sq(float x) => x * x;
+    }
+}

@@ -35,6 +35,9 @@ namespace Aquarium.Aquascape
         private Button modeButton;
         private VisualElement palette;
         private Label statusLabel;
+        private VisualElement brushPanel;
+        private Slider radiusSlider;
+        private Slider densitySlider;
         private string toolStatus;
 
         /// <summary>場景中啟用的造景模式；沒有時為 null。</summary>
@@ -48,6 +51,19 @@ namespace Aquarium.Aquascape
         public int PaletteItemCount => paletteItems.Count;
         /// <summary>擺放工具正在用滾輪（例如旋轉石頭）時設為 true，攝影機就不縮放（AQ-67）。</summary>
         public bool ToolCapturesScroll { get; set; }
+        /// <summary>水草筆刷半徑（公尺，1～10 cm，AQ-69）。</summary>
+        public float BrushRadius { get; private set; } = 0.04f;
+        /// <summary>水草筆刷密度（0.1～1）。</summary>
+        public float BrushDensity { get; private set; } = 0.6f;
+
+        /// <summary>設定筆刷參數並同步 UI 滑桿。</summary>
+        public void SetBrush(float radius, float density)
+        {
+            BrushRadius = Mathf.Clamp(radius, 0.01f, 0.1f);
+            BrushDensity = Mathf.Clamp(density, 0.1f, 1f);
+            radiusSlider?.SetValueWithoutNotify(BrushRadius);
+            densitySlider?.SetValueWithoutNotify(BrushDensity);
+        }
 
         public event Action<bool> ModeChanged;
         public event Action<ScriptableObject> SelectionChanged;
@@ -115,6 +131,7 @@ namespace Aquarium.Aquascape
             if (profile != null && profile == Selected) profile = null;
             Selected = profile;
             foreach (var item in paletteItems) item.EnableInClassList("aq-selected", item.userData == (object)profile && profile != null);
+            brushPanel?.EnableInClassList("aq-visible", profile is PlantProfile);
             RefreshStatus();
             SelectionChanged?.Invoke(profile);
         }
@@ -159,6 +176,12 @@ namespace Aquarium.Aquascape
             modeButton = root.Q<Button>("aq-mode-button");
             palette = root.Q<VisualElement>("aq-palette");
             statusLabel = root.Q<Label>("aq-status");
+            brushPanel = root.Q<VisualElement>("aq-brush");
+            radiusSlider = root.Q<Slider>("aq-brush-radius");
+            densitySlider = root.Q<Slider>("aq-brush-density");
+            radiusSlider?.RegisterValueChangedCallback(e => SetBrush(e.newValue, BrushDensity));
+            densitySlider?.RegisterValueChangedCallback(e => SetBrush(BrushRadius, e.newValue));
+            SetBrush(BrushRadius, BrushDensity);
             if (modeButton != null)
             {
                 modeButton.clicked -= ToggleFromButton;

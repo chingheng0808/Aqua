@@ -6,6 +6,11 @@
         <ui:VisualElement name="aq-palette" class="aq-palette">
             <ui:Label text="調色盤" class="aq-palette-title" />
             <ui:ScrollView name="aq-palette-scroll" class="aq-palette-scroll" />
+            <ui:VisualElement name="aq-brush" class="aq-brush">
+                <ui:Label text="筆刷" class="aq-group-title" />
+                <ui:Slider name="aq-brush-radius" label="半徑" low-value="0.01" high-value="0.1" value="0.04" class="aq-slider" />
+                <ui:Slider name="aq-brush-density" label="密度" low-value="0.1" high-value="1" value="0.6" class="aq-slider" />
+            </ui:VisualElement>
         </ui:VisualElement>
         <ui:Label name="aq-status" class="aq-status" text="" />
     </ui:VisualElement>

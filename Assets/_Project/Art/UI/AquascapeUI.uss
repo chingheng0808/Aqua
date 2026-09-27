@@ -97,3 +97,26 @@
     background-color: rgba(20, 30, 32, 0.72);
     border-radius: 6px;
 }
+
+/* 水草筆刷（AQ-69）：選了水草時才顯示。 */
+.aq-brush {
+    display: none;
+    margin-top: 6px;
+    padding-top: 4px;
+    border-top-width: 1px;
+    border-color: rgba(255, 255, 255, 0.12);
+}
+
+.aq-brush.aq-visible {
+    display: flex;
+}
+
+.aq-slider {
+    margin: 2px 0;
+}
+
+.aq-slider Label {
+    min-width: 36px;
+    font-size: 12px;
+    color: rgb(225, 232, 230);
+}

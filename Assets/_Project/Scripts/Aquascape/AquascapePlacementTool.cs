@@ -12,7 +12,7 @@ namespace Aquarium.Aquascape
         public bool PrimaryDown, PrimaryHeld, PrimaryUp;
         /// <summary>這一幀的滾輪量（上為正）。</summary>
         public float Scroll;
-        public bool Shift, Alt;
+        public bool Shift, Alt, Ctrl;
         /// <summary>滑鼠位移（像素）。</summary>
         public Vector2 Look;
         public bool Delete;
@@ -58,7 +58,7 @@ namespace Aquarium.Aquascape
         private float scrollAccumulator;
         private LineRenderer ring;
         private bool bound;
-        private InputAction pointAction, primaryAction, scrollAction, shiftAction, altAction, lookAction, deleteAction;
+        private InputAction pointAction, primaryAction, scrollAction, shiftAction, altAction, ctrlAction, lookAction, deleteAction;
 
         public HardscapeObject Selected => selected;
         public HardscapeObject Preview => preview;
@@ -140,6 +140,7 @@ namespace Aquarium.Aquascape
                 Scroll = scrollAction.ReadValue<Vector2>().y,
                 Shift = shiftAction.IsPressed(),
                 Alt = altAction.IsPressed(),
+                Ctrl = ctrlAction.IsPressed(),
                 Look = lookAction.ReadValue<Vector2>(),
                 Delete = deleteAction.WasPressedThisFrame(),
             });
@@ -151,6 +152,7 @@ namespace Aquarium.Aquascape
             var map = mode.AquascapeMap;
             if (map == null) return false;
             pointAction = map.FindAction("Point");
+            ctrlAction = map.FindAction("Ctrl");
             primaryAction = map.FindAction("Primary");
             scrollAction = map.FindAction("Scroll");
             shiftAction = map.FindAction("Shift");
@@ -166,6 +168,12 @@ namespace Aquarium.Aquascape
             if (mode == null || !mode.IsActive || operations == null)
             {
                 if (mode != null) mode.ToolCapturesScroll = false;
+                return;
+            }
+            // 選了水草時由筆刷處理輸入（AQ-69），擺放工具不動作。
+            if (mode.Selected is Plants.PlantProfile)
+            {
+                if (selected != null) Deselect();
                 return;
             }
             mode.ToolCapturesScroll = preview != null || selected != null;

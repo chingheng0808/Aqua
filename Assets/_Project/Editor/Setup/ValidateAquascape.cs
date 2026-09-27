@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Reflection;
 using Aquarium.Aquascape;
 using Aquarium.Fish;
+using Aquarium.Plants;
 using Aquarium.Tank;
 using UnityEditor;
 using UnityEngine;
@@ -51,7 +52,8 @@ namespace Aquarium.Editor.Setup
                 var fish = ValidateFishAvoidance(catalog, school, root.transform, bounds);
                 var camera = ValidateCamera(root.transform, bounds);
                 var tool = ValidatePlacementTool(catalog, school, root.transform);
-                Debug.Log($"[AQ-64] 造景驗證通過：{report}；{stack}；{fish}；{camera}；{tool}");
+                var brush = ValidateBrush(catalog, school, root.transform);
+                Debug.Log($"[AQ-64] 造景驗證通過：{report}；{stack}；{fish}；{camera}；{tool}；{brush}");
             }
             catch (Exception exception)
             {
@@ -396,6 +398,117 @@ namespace Aquarium.Editor.Setup
             Require(tool.Selected == null, "刪除後仍保留選取");
             mode.SetActive(false);
             return $"擺放工具：預覽放置、疊放、點選、拖曳（一次手勢一筆紀錄）、旋轉、縮放（夾在 2 倍）、傾斜（{35f:F0}° 上限）、刪除共 {records.Count} 筆操作";
+        }
+
+        /// <summary>
+        /// 水草筆刷與覆蓋刪除（AQ-69）：一筆刷只記一筆、同種與混種的最小間距成立、
+        /// 橡皮擦只擦同種（Shift 擦全部）、放下石頭時刪除被蓋住的水草並記在同一筆操作、刷過石頭時不種在它的佔地範圍內。
+        /// </summary>
+        private static string ValidateBrush(AquascapeCatalog catalog, FishSchool school, Transform parent)
+        {
+            var go = new GameObject("__AquascapeBrush") { hideFlags = HideFlags.HideAndDontSave };
+            go.transform.SetParent(parent, false);
+            var fieldObject = new GameObject("Plants") { hideFlags = HideFlags.HideAndDontSave };
+            fieldObject.transform.SetParent(parent, false);
+            var field = fieldObject.AddComponent<PlantField>();
+            var hardscapeRoot = new GameObject("BrushHardscape") { hideFlags = HideFlags.HideAndDontSave }.transform;
+            hardscapeRoot.SetParent(parent, false);
+            var mode = go.AddComponent<AquascapeMode>();
+            var operations = go.AddComponent<AquascapeOperations>();
+            operations.Configure(school, hardscapeRoot, field);
+            var brush = go.AddComponent<AquascapePlantBrush>();
+            brush.Configure(mode, operations, null, null);
+            var records = new List<AquascapeOperation>();
+            operations.Performed += records.Add;
+            mode.SetActive(true);
+
+            PlantProfile carpet = null, stem = null;
+            foreach (var plant in catalog.Plants)
+            {
+                if (plant.Kind == PlantKind.Carpet) carpet = plant;
+                if (plant.Kind == PlantKind.Stem) stem = plant;
+            }
+            HardscapeProfile rock = null;
+            foreach (var profile in catalog.Hardscape) if (profile.Kind == HardscapeKind.Rock) { rock = profile; break; }
+            Ray Down(float x, float z) => new Ray(new Vector3(Origin.x + x, Origin.y + 2f, Origin.z + z), Vector3.down);
+            void Stroke(float x0, float x1, float z, bool ctrl = false, bool shift = false)
+            {
+                brush.Tick(new PlacementInput { Ray = Down(x0, z), PrimaryDown = true, PrimaryHeld = true, Ctrl = ctrl, Shift = shift });
+                for (var i = 1; i <= 12; i++) brush.Tick(new PlacementInput { Ray = Down(Mathf.Lerp(x0, x1, i / 12f), z), PrimaryHeld = true, Ctrl = ctrl, Shift = shift });
+                brush.Tick(new PlacementInput { Ray = Down(x1, z), PrimaryUp = true, Ctrl = ctrl, Shift = shift });
+            }
+
+            // 一筆草皮：只記一筆操作，數量與清單一致。
+            mode.Select(carpet);
+            mode.SetBrush(0.05f, 1f);
+            Stroke(-0.36f, -0.12f, -0.17f);
+            Require(records.Count == 1 && records[0].Kind == AquascapeOperationKind.PaintPlants, $"一筆刷應只記錄一筆操作（{records.Count} 筆）");
+            var carpetCount = field.Count;
+            Require(carpetCount > 20 && records[0].AddedPlants.Length == carpetCount, $"筆刷沒有種下足夠的草皮（{carpetCount} 叢）");
+
+            // 混種：在同一區刷紅蝴蝶，兩種之間保持平均間距。
+            mode.Select(stem);
+            Stroke(-0.36f, -0.12f, -0.17f);
+            var stemCount = field.Count - carpetCount;
+            Require(stemCount > 0, "混種時沒有種下第二種水草");
+            var minRatio = MinSpacingRatio(field);
+            Require(minRatio >= 0.999f, $"水草間距小於最小間距（最小比例 {minRatio:F3}）");
+
+            // 橡皮擦：以一株紅蝴蝶為中心，Ctrl 只擦同種；再以一叢草皮為中心，Ctrl＋Shift 擦全部。
+            var before = records.Count;
+            mode.SetBrush(0.03f, 1f);
+            var stemCenter = FirstOf(field, stem) - new Vector3(Origin.x, 0f, Origin.z);
+            Stroke(stemCenter.x - 0.005f, stemCenter.x + 0.005f, stemCenter.z, ctrl: true);
+            Require(records.Count == before + 1 && records[before].Kind == AquascapeOperationKind.ErasePlants, "橡皮擦應只記錄一筆操作");
+            foreach (var removed in records[before].RemovedPlants)
+                Require(field.Species[removed.species] == stem, "Ctrl 橡皮擦擦到了其他物種");
+            var query = new List<int>();
+            var eraseCenter = new Vector3(Origin.x + stemCenter.x, 0f, Origin.z + stemCenter.z);
+            Require(field.QueryRadius(eraseCenter, 0.02f, query, stem) == 0, "橡皮擦範圍內仍有紅蝴蝶");
+            var carpetCenter = FirstOf(field, carpet) - new Vector3(Origin.x, 0f, Origin.z);
+            Stroke(carpetCenter.x - 0.005f, carpetCenter.x + 0.005f, carpetCenter.z, ctrl: true, shift: true);
+            Require(field.QueryRadius(new Vector3(Origin.x + carpetCenter.x, 0f, Origin.z + carpetCenter.z), 0.02f, query) == 0, "Ctrl＋Shift 橡皮擦範圍內仍有水草");
+
+            // 覆蓋刪除：石頭放在草皮上，被蓋住的水草刪除並記在同一筆操作。
+            HardscapeObject.Raycast(Down(-0.18f, -0.17f), 3f, null, out var ground, out var onSubstrate, out _);
+            var stone = operations.PlaceHardscape(rock, ground.point, onSubstrate, 0f, Vector2.zero, 0.8f);
+            Physics.SyncTransforms();
+            var place = records[records.Count - 1];
+            Require(place.Kind == AquascapeOperationKind.PlaceHardscape && place.RemovedPlants.Length > 0, "放下石頭時沒有刪除被蓋住的水草");
+            Require(field.QueryRadius(stone.transform.position, stone.FootprintRadius, query) == 0, "石頭佔地範圍內仍有水草");
+
+            // 刷過石頭：不種在石頭佔地範圍內。
+            mode.Select(carpet);
+            mode.SetBrush(0.06f, 1f);
+            Stroke(-0.24f, -0.12f, -0.17f);
+            Require(field.QueryRadius(stone.transform.position, stone.FootprintRadius, query) == 0, "筆刷把水草種在石頭底下");
+            mode.SetActive(false);
+            return $"筆刷：草皮 {carpetCount} 叢（一筆一紀錄）、混種紅蝴蝶 {stemCount} 叢、最小間距比例 {minRatio:F2}、" +
+                   $"橡皮擦同種／全部、放石頭刪除 {place.RemovedPlants.Length} 株被蓋住的水草、刷過石頭不種在底下";
+        }
+
+        private static Vector3 FirstOf(PlantField field, PlantProfile profile)
+        {
+            for (var i = 0; i < field.Count; i++)
+                if (field.Species[field[i].species] == profile) return field[i].position;
+            throw new InvalidOperationException("[AQ-69] 找不到指定物種的水草");
+        }
+
+        /// <summary>所有水草兩兩距離除以要求間距（兩者最小間距的平均）的最小值。</summary>
+        private static float MinSpacingRatio(PlantField field)
+        {
+            var min = float.PositiveInfinity;
+            for (var i = 0; i < field.Count; i++)
+            for (var j = i + 1; j < field.Count; j++)
+            {
+                var a = field[i];
+                var b = field[j];
+                var required = (field.Species[a.species].MinSpacing + field.Species[b.species].MinSpacing) * 0.5f;
+                var dx = a.position.x - b.position.x;
+                var dz = a.position.z - b.position.z;
+                min = Mathf.Min(min, Mathf.Sqrt(dx * dx + dz * dz) / required);
+            }
+            return min;
         }
 
         private static void Require(bool condition, string message)

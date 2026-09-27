@@ -1,5 +1,7 @@
 using System;
+using System.Collections.Generic;
 using Aquarium.Fish;
+using Aquarium.Plants;
 using UnityEngine;
 
 namespace Aquarium.Aquascape
@@ -10,6 +12,10 @@ namespace Aquarium.Aquascape
         /// <summary>移動、旋轉、傾斜、縮放（姿態改變）。</summary>
         ReposeHardscape,
         DeleteHardscape,
+        /// <summary>筆刷一筆：新增的水草（AQ-69）。</summary>
+        PaintPlants,
+        /// <summary>橡皮擦一筆：移除的水草（AQ-69）。</summary>
+        ErasePlants,
     }
 
     /// <summary>一筆完成的造景操作：前後姿態足以復原或重做（AQ-70），也供存檔（AQ-71）。</summary>
@@ -20,15 +26,25 @@ namespace Aquarium.Aquascape
         public readonly HardscapeProfile Profile;
         public readonly HardscapePose Before;
         public readonly HardscapePose After;
+        /// <summary>這筆操作新增的水草（筆刷）。</summary>
+        public readonly PlantInstance[] AddedPlants;
+        /// <summary>這筆操作移除的水草（橡皮擦，或放置造景物時被蓋住的水草）。</summary>
+        public readonly PlantInstance[] RemovedPlants;
+        /// <summary>水草資料所屬 PlantField 的物種清單快照（PlantInstance.species 的索引對象）。</summary>
+        public readonly PlantField Field;
 
         public AquascapeOperation(AquascapeOperationKind kind, HardscapeObject target, HardscapeProfile profile,
-            HardscapePose before, HardscapePose after)
+            HardscapePose before, HardscapePose after, PlantField field = null,
+            PlantInstance[] addedPlants = null, PlantInstance[] removedPlants = null)
         {
             Kind = kind;
             Target = target;
             Profile = profile;
             Before = before;
             After = after;
+            Field = field;
+            AddedPlants = addedPlants ?? Array.Empty<PlantInstance>();
+            RemovedPlants = removedPlants ?? Array.Empty<PlantInstance>();
         }
     }
 
@@ -36,6 +52,8 @@ namespace Aquarium.Aquascape
     /// 集中的造景操作 API（AQ-68）：放置、改變姿態、刪除造景物。互動工具只透過這裡改動缸內的造景，
     /// 每個完成的操作發出 <see cref="Performed"/>，復原與存檔在後續 issue 掛上。
     /// 拖曳、連續旋轉這類持續的操作用 <see cref="BeginGesture"/>／<see cref="EndGesture"/> 包起來，只發出一筆紀錄。
+    /// 水草筆刷與橡皮擦（AQ-69）以 <see cref="BeginStroke"/>／<see cref="EndStroke"/> 包起來；
+    /// 放置或移動造景物時，被它蓋住的水草一併刪除，記在同一筆操作裡。
     /// </summary>
     [DisallowMultipleComponent]
     public sealed class AquascapeOperations : MonoBehaviour
@@ -43,6 +61,15 @@ namespace Aquarium.Aquascape
         [SerializeField] private FishSchool school;
         [Tooltip("新放置的造景物放在這個物件底下")]
         [SerializeField] private Transform hardscapeRoot;
+        [Tooltip("水草清單；放置造景物時刪除被蓋住的水草，筆刷也寫到這裡")]
+        [SerializeField] private PlantField plants;
+        [Tooltip("造景物佔地半徑的放大倍數，用來判斷蓋住哪些水草")]
+        [Min(0.5f)] [SerializeField] private float coverScale = 1.05f;
+
+        private readonly List<int> query = new List<int>();
+        private readonly List<PlantInstance> strokeAdded = new List<PlantInstance>();
+        private readonly List<PlantInstance> strokeRemoved = new List<PlantInstance>();
+        private bool inStroke;
 
         private HardscapeObject gestureTarget;
         private HardscapePose gestureBefore;
@@ -51,10 +78,13 @@ namespace Aquarium.Aquascape
         public Transform HardscapeRoot => hardscapeRoot;
         public bool InGesture => gestureTarget != null;
 
-        public void Configure(FishSchool fishSchool, Transform root)
+        public PlantField Plants => plants;
+
+        public void Configure(FishSchool fishSchool, Transform root, PlantField plantField = null)
         {
             school = fishSchool;
             hardscapeRoot = root;
+            if (plantField != null) plants = plantField;
         }
 
         public HardscapeObject PlaceHardscape(HardscapeProfile profile, Vector3 contact, bool onSubstrate, float yaw, Vector2 tilt, float scale)
@@ -62,7 +92,9 @@ namespace Aquarium.Aquascape
             if (profile == null) return null;
             var item = HardscapeObject.Create(profile, school != null ? school : FishSchool.Active, hardscapeRoot);
             item.Place(contact, onSubstrate, yaw, tilt, scale);
-            Performed?.Invoke(new AquascapeOperation(AquascapeOperationKind.PlaceHardscape, item, profile, item.Pose, item.Pose));
+            var covered = RemoveCovered(item);
+            Performed?.Invoke(new AquascapeOperation(AquascapeOperationKind.PlaceHardscape, item, profile, item.Pose, item.Pose,
+                plants, null, covered));
             return item;
         }
 
@@ -73,7 +105,9 @@ namespace Aquarium.Aquascape
             var before = item.Pose;
             item.Apply(pose);
             if (gestureTarget == item) return;
-            Performed?.Invoke(new AquascapeOperation(AquascapeOperationKind.ReposeHardscape, item, item.Profile, before, item.Pose));
+            var covered = RemoveCovered(item);
+            Performed?.Invoke(new AquascapeOperation(AquascapeOperationKind.ReposeHardscape, item, item.Profile, before, item.Pose,
+                plants, null, covered));
         }
 
         public void Delete(HardscapeObject item)
@@ -103,7 +137,67 @@ namespace Aquarium.Aquascape
             if (item == null) return;
             var after = item.Pose;
             if (Same(gestureBefore, after)) return;
-            Performed?.Invoke(new AquascapeOperation(AquascapeOperationKind.ReposeHardscape, item, item.Profile, gestureBefore, after));
+            var covered = RemoveCovered(item);
+            Performed?.Invoke(new AquascapeOperation(AquascapeOperationKind.ReposeHardscape, item, item.Profile, gestureBefore, after,
+                plants, null, covered));
+        }
+
+        /// <summary>刪除根部落在造景物佔地範圍內的水草，回傳被刪除的資料。</summary>
+        public PlantInstance[] RemoveCovered(HardscapeObject item)
+        {
+            if (plants == null || item == null) return Array.Empty<PlantInstance>();
+            plants.QueryRadius(item.transform.position, item.FootprintRadius * coverScale, query);
+            if (query.Count == 0) return Array.Empty<PlantInstance>();
+            var removed = new PlantInstance[query.Count];
+            for (var i = 0; i < query.Count; i++) removed[i] = plants[query[i]];
+            plants.RemoveAll(query);
+            return removed;
+        }
+
+        /// <summary>開始一筆筆刷或橡皮擦；期間的新增與移除在 <see cref="EndStroke"/> 時合成一筆紀錄。</summary>
+        public void BeginStroke()
+        {
+            if (inStroke) EndStroke();
+            inStroke = true;
+            strokeAdded.Clear();
+            strokeRemoved.Clear();
+        }
+
+        public int AddPlant(PlantProfile profile, int variant, Vector3 position, float yaw, float scale, float tint)
+        {
+            if (plants == null || profile == null) return -1;
+            var index = plants.Add(profile, variant, position, yaw, scale, tint);
+            var instance = plants[index];
+            if (inStroke) strokeAdded.Add(instance);
+            else Performed?.Invoke(new AquascapeOperation(AquascapeOperationKind.PaintPlants, null, null, default, default,
+                plants, new[] { instance }));
+            return index;
+        }
+
+        /// <summary>移除指定索引的水草（索引在呼叫後失效）。</summary>
+        public void RemovePlants(List<int> indices)
+        {
+            if (plants == null || indices.Count == 0) return;
+            var removed = new PlantInstance[indices.Count];
+            for (var i = 0; i < indices.Count; i++) removed[i] = plants[indices[i]];
+            plants.RemoveAll(indices);
+            if (inStroke) strokeRemoved.AddRange(removed);
+            else Performed?.Invoke(new AquascapeOperation(AquascapeOperationKind.ErasePlants, null, null, default, default,
+                plants, null, removed));
+        }
+
+        public void EndStroke()
+        {
+            if (!inStroke) return;
+            inStroke = false;
+            if (strokeAdded.Count > 0)
+                Performed?.Invoke(new AquascapeOperation(AquascapeOperationKind.PaintPlants, null, null, default, default,
+                    plants, strokeAdded.ToArray()));
+            if (strokeRemoved.Count > 0)
+                Performed?.Invoke(new AquascapeOperation(AquascapeOperationKind.ErasePlants, null, null, default, default,
+                    plants, null, strokeRemoved.ToArray()));
+            strokeAdded.Clear();
+            strokeRemoved.Clear();
         }
 
         private static bool Same(HardscapePose a, HardscapePose b) =>

@@ -33,6 +33,8 @@ namespace Aquarium.Aquascape
     /// 所以魚不會繞開沉木枝段之間的空隙；同一個盒子也是流場的衰減體（AQ-65）。放置規則（貼合、埋入、傾斜與縮放上限）集中在 <see cref="Place"/>。
     /// 不含 UI；造景模式的互動在後續 issue 呼叫這裡的 API。
     /// </summary>
+    // ExecuteAlways：編輯模式建立的造景物也要登記到 Active（筆刷避開、存檔都會用到）。
+    [ExecuteAlways]
     [DisallowMultipleComponent]
     public sealed class HardscapeObject : MonoBehaviour
     {

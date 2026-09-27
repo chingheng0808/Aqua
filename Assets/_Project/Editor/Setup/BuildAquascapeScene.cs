@@ -51,7 +51,6 @@ namespace Aquarium.Editor.Setup
             var root = new GameObject(RootName);
             SceneManager.MoveGameObjectToScene(root, scene);
             var hardscape = BuildHardscape(root.transform);
-            BuildModeUI(root.transform, hardscape.Count > 0 ? hardscape[0].transform.parent : root.transform);
             var plantsObject = new GameObject("Plants");
             plantsObject.transform.SetParent(root.transform, false);
             var field = plantsObject.AddComponent<PlantField>();
@@ -75,6 +74,8 @@ namespace Aquarium.Editor.Setup
             // 前景：牛毛氈草皮，後緣以低頻起伏收邊，不是一條直線。
             layout.Scatter(eleocharis, 9000, 5901, new Rect(-half.x + 0.01f, -half.y + 0.01f, half.x * 2f - 0.02f, 0.17f),
                 p => Mathf.Clamp01((-0.05f + 0.035f * Mathf.Sin(p.x * 11f + 1.3f) - p.y) / 0.03f));
+
+            BuildModeUI(root.transform, hardscape.Count > 0 ? hardscape[0].transform.parent : root.transform, field);
 
             Debug.Log($"[Aquarium] Build Aquascape Scene：造景物 {hardscape.Count} 個；示範水草 {field.Count} 株（紅蝴蝶 {Count(field, rotala)}、" +
                       $"苦草 {Count(field, vallisneria)}、牛毛氈 {Count(field, eleocharis)}）");
@@ -116,7 +117,7 @@ namespace Aquarium.Editor.Setup
         }
 
         /// <summary>造景模式（AQ-66）：UIDocument（模式按鈕、調色盤、狀態列）與 AquascapeMode。</summary>
-        private static void BuildModeUI(Transform root, Transform hardscapeRoot)
+        private static void BuildModeUI(Transform root, Transform hardscapeRoot, PlantField plants)
         {
             var go = new GameObject("AquascapeMode");
             go.transform.SetParent(root, false);
@@ -133,8 +134,11 @@ namespace Aquarium.Editor.Setup
             if (camera != null) camera.gameObject.AddComponent<AquascapeCamera>().Configure(mode, Object.FindAnyObjectByType<SwimBounds>());
             // 造景操作與擺放工具（AQ-68）。
             var operations = go.AddComponent<AquascapeOperations>();
-            operations.Configure(Object.FindAnyObjectByType<FishSchool>(), hardscapeRoot);
-            go.AddComponent<AquascapePlacementTool>().Configure(mode, operations, camera, BuildAquascapeAssets.SaveSelectionRingMaterial());
+            operations.Configure(Object.FindAnyObjectByType<FishSchool>(), hardscapeRoot, plants);
+            var ringMaterial = BuildAquascapeAssets.SaveSelectionRingMaterial();
+            go.AddComponent<AquascapePlacementTool>().Configure(mode, operations, camera, ringMaterial);
+            // 水草筆刷（AQ-69）。
+            go.AddComponent<AquascapePlantBrush>().Configure(mode, operations, camera, ringMaterial);
         }
 
         private static int Count(PlantField field, PlantProfile profile)
