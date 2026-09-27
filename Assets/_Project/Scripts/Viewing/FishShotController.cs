@@ -9,7 +9,7 @@ using UnityEngine.InputSystem;
 namespace Aquarium.Viewing
 {
     /// <summary>
-    /// 拍攝單條魚的觀賞模式（AQ-79 微距）：挑選目標魚、擺放攝影機、自動對焦。
+    /// 拍攝單條魚的觀賞模式（AQ-79 微距、AQ-80 跟拍）：挑選目標魚、擺放攝影機、自動對焦。
     ///
     /// 攝影機一律在前玻璃外，像攝影師隔著玻璃拍攝：位置由這裡計算並平滑追蹤，寫到 CinemachineCamera 的 Transform；
     /// 對準交給同一台相機上的 CinemachineRotationComposer（LookAt = 目標魚），構圖與阻尼由 Cinemachine 處理，
@@ -17,6 +17,8 @@ namespace Aquarium.Viewing
     ///
     /// 目標：優先挑靠近前玻璃、沒有躲在水草冠層下的魚；按 F 換下一條，目標游到後景太深（超過最遠拍攝距離）時自動換。
     /// 微距模式時以攝影機到魚的距離平滑設定景深的對焦距離（模擬對焦馬達）。
+    /// 跟拍：攝影機沿玻璃跟著魚左右上下移動，維持固定的拍攝距離，並依魚的速度往前多帶一點（前導），
+    /// 限制在缸寬與水深範圍內；魚游到後景時攝影機往後拉，不會穿進玻璃。
     /// 在魚群的 LateUpdate（魚的位置寫回 Transform）之後執行。
     /// </summary>
     [DefaultExecutionOrder(10)]
@@ -41,6 +43,16 @@ namespace Aquarium.Viewing
         [Tooltip("攝影機追蹤的平滑時間（秒）")]
         [Min(0.01f)] [SerializeField] private float macroSmoothTime = 0.45f;
 
+        [Header("跟拍")]
+        [Tooltip("攝影機到魚的拍攝距離（公尺）")]
+        [Min(0.1f)] [SerializeField] private float followDistance = 0.5f;
+        [Tooltip("攝影機追蹤的平滑時間（秒）；越大越像手持跟拍的延遲")]
+        [Min(0.01f)] [SerializeField] private float followSmoothTime = 0.8f;
+        [Tooltip("依魚的速度往前多帶的時間（秒）")]
+        [Min(0f)] [SerializeField] private float followLead = 0.6f;
+        [Tooltip("攝影機左右移動時與缸側邊保持的距離（公尺）")]
+        [Min(0f)] [SerializeField] private float followEdgeInset = 0.2f;
+
         [Header("對焦")]
         // URP Bokeh 的最大模糊量 ∝ (焦距 / 光圈) × 焦距 / (對焦距離 − 焦距)：在 25 cm 對焦時，
         // 100 mm f/4 約 17（整張全糊）、35 mm f/5.6 約 1.0、24 mm f/8 約 0.3（背景幾乎不糊），取 28 mm f/6.3 約 0.56。
@@ -57,6 +69,10 @@ namespace Aquarium.Viewing
 
         private Transform target;
         private Vector3 macroVelocity;
+        private Vector3 followVelocity;
+        private Vector3 targetVelocity;
+        private Vector3 lastTargetPosition;
+        private bool followInitialized;
         private float focusDistance = 0.3f;
         private float focusVelocity;
         private float invalidTime;
@@ -97,8 +113,9 @@ namespace Aquarium.Viewing
 
         private void OnModeChanged(ViewMode mode)
         {
-            // 切進微距時從目前的目標重新開始追蹤，不從上次離開的位置滑過來。
+            // 切進模式時從目前的目標重新開始追蹤，不從上次離開的位置滑過來（Brain 的過渡負責平滑）。
             if (mode == ViewMode.Macro) macroInitialized = false;
+            if (mode == ViewMode.Follow) followInitialized = false;
         }
 
         private void LateUpdate() => Tick(Time.deltaTime);
@@ -139,6 +156,27 @@ namespace Aquarium.Viewing
                 macro.transform.position = KeepOutsideGlass(macro.transform.position, glassZ);
             }
 
+            // 魚的速度（平滑過的），給跟拍的前導用；換目標時歸零。
+            if (lastTargetPosition == Vector3.zero || (fish - lastTargetPosition).sqrMagnitude > 0.01f) targetVelocity = Vector3.zero;
+            else targetVelocity = Vector3.Lerp(targetVelocity, (fish - lastTargetPosition) / deltaTime, 1f - Mathf.Exp(-deltaTime / 0.25f));
+            lastTargetPosition = fish;
+
+            var follow = rig.CameraFor(ViewMode.Follow);
+            if (follow != null)
+            {
+                if (follow.LookAt != target) follow.LookAt = target;
+                var desired = FollowPosition(fish + targetVelocity * followLead, glassZ);
+                if (!followInitialized)
+                {
+                    follow.transform.position = desired;
+                    followVelocity = Vector3.zero;
+                    followInitialized = true;
+                }
+                else follow.transform.position = Vector3.SmoothDamp(follow.transform.position, desired, ref followVelocity, followSmoothTime,
+                    Mathf.Infinity, deltaTime);
+                follow.transform.position = KeepOutsideGlass(follow.transform.position, glassZ);
+            }
+
             // 自動對焦：只有微距模式開景深。
             var inMacro = rig.Mode == ViewMode.Macro;
             if (grading != null && macro != null)
@@ -152,6 +190,18 @@ namespace Aquarium.Viewing
         /// <summary>微距的攝影機位置：與魚同高、正對魚，距離為理想距離，但不進入前玻璃。</summary>
         private Vector3 MacroPosition(Vector3 fish, float glassZ) =>
             KeepOutsideGlass(new Vector3(fish.x, fish.y, fish.z - macroDistance), glassZ);
+
+        /// <summary>
+        /// 跟拍的攝影機位置：x 跟著魚但不超出缸寬（兩側內縮），y 限制在水深範圍內，
+        /// z 維持拍攝距離，魚在後景時往後拉，一律在前玻璃外。
+        /// </summary>
+        private Vector3 FollowPosition(Vector3 aim, float glassZ)
+        {
+            var bounds = tank.WorldBounds;
+            var x = Mathf.Clamp(aim.x, bounds.min.x + followEdgeInset, bounds.max.x - followEdgeInset);
+            var y = Mathf.Clamp(aim.y, bounds.min.y + 0.05f, bounds.max.y - 0.03f);
+            return KeepOutsideGlass(new Vector3(x, y, aim.z - followDistance), glassZ);
+        }
 
         private Vector3 KeepOutsideGlass(Vector3 position, float glassZ)
         {
@@ -185,6 +235,8 @@ namespace Aquarium.Viewing
             target = fish;
             invalidTime = 0f;
             macroInitialized = false;
+            followInitialized = false;
+            lastTargetPosition = Vector3.zero;
         }
 
         /// <summary>

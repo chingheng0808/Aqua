@@ -77,9 +77,19 @@ namespace Aquarium.Editor.Setup
             macroAim.Composition = composition;
             macroAim.Damping = new Vector2(0.6f, 0.6f);
             macroAim.CenterOnActivate = true;
-            // 跟拍：先放佔位構圖，AQ-80 換成追蹤目標魚。
-            var followPosition = new Vector3(tank.center.x + 0.2f, tank.center.y + 0.05f, frontGlassZ - 0.55f);
+            // 跟拍（AQ-80）：中景 30°，位置由 FishShotController 沿玻璃跟著目標魚；
+            // RotationComposer 把魚放在畫面中央附近，較大的死區與阻尼讓鏡頭有自然的延遲，並依魚的速度前導構圖。
+            var followPosition = new Vector3(tank.center.x, tank.center.y, frontGlassZ - 0.4f);
             var follow = CreateCamera("CM_Follow", cameras, followPosition, Quaternion.LookRotation(tank.center - followPosition), 30f, camera);
+            var followAim = follow.gameObject.AddComponent<CinemachineRotationComposer>();
+            var followComposition = ScreenComposerSettings.Default;
+            followComposition.ScreenPosition = Vector2.zero;
+            followComposition.DeadZone.Enabled = true;
+            followComposition.DeadZone.Size = new Vector2(0.14f, 0.1f);
+            followAim.Composition = followComposition;
+            followAim.Damping = new Vector2(1f, 1f);
+            followAim.Lookahead = new LookaheadSettings { Enabled = true, Time = 0.35f, Smoothing = 8f };
+            followAim.CenterOnActivate = true;
 
             var rig = root.AddComponent<AquariumCameraRig>();
             rig.Configure(brain, front, macro, follow,

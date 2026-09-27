@@ -124,7 +124,8 @@ namespace Aquarium.Editor.Setup
                 }
                 var gradingReport = ValidateGrading();
                 var macroReport = ValidateMacro(rig, brain, swim, Advance, ref frame);
-                Debug.Log($"[AQ-77] 攝影機模式驗證通過：{macroReport}；{gradingReport}；過渡中途在兩台相機之間、結束後與相機一致（{string.Join("、", reports)}）；C 依序循環；{aquascapeReport}");
+                var followReport = ValidateFollow(rig, brain, swim, Advance, ref frame);
+                Debug.Log($"[AQ-77] 攝影機模式驗證通過：{macroReport}；{followReport}；{gradingReport}；過渡中途在兩台相機之間、結束後與相機一致（{string.Join("、", reports)}）；C 依序循環；{aquascapeReport}");
             }
             catch (Exception exception)
             {
@@ -194,6 +195,75 @@ namespace Aquarium.Editor.Setup
             {
                 controller.SetTarget(null);
                 Object.DestroyImmediate(target.gameObject);
+            }
+        }
+
+        /// <summary>
+        /// 跟拍（AQ-80）：暫時目標沿固定路徑游 60 秒（左右 ±38 cm、上下 ±10 cm、離前玻璃 5～35 cm，會游到後景），
+        /// 第 30 秒換成缸另一側的目標。過渡結束後每幀：攝影機在前玻璃外、目標在畫面內（離邊緣 3% 以上）、
+        /// 攝影機加速度沒有尖峰（&lt; 6 m/s²，換目標時也一樣）。
+        /// </summary>
+        private static string ValidateFollow(AquariumCameraRig rig, CinemachineBrain brain, SwimBounds swim, Action<float> advance, ref int frame)
+        {
+            var controller = Object.FindAnyObjectByType<FishShotController>();
+            if (controller == null) return "場景沒有 FishShotController，略過跟拍檢查";
+            var camera = brain.GetComponent<Camera>();
+            var first = new GameObject("__FollowTargetA") { hideFlags = HideFlags.HideAndDontSave }.transform;
+            var second = new GameObject("__FollowTargetB") { hideFlags = HideFlags.HideAndDontSave }.transform;
+            var bounds = swim.WorldBounds;
+            var glassZ = bounds.min.z;
+            Vector3 PathA(float t) => new Vector3(bounds.center.x + 0.38f * Mathf.Sin(0.35f * t), bounds.center.y + 0.1f * Mathf.Sin(0.7f * t + 1f),
+                glassZ + 0.05f + 0.3f * (0.5f + 0.5f * Mathf.Sin(0.2f * t)));
+            Vector3 PathB(float t) => new Vector3(bounds.center.x - 0.3f * Mathf.Cos(0.3f * t), bounds.center.y - 0.06f + 0.08f * Mathf.Sin(0.5f * t),
+                glassZ + 0.08f + 0.1f * (0.5f + 0.5f * Mathf.Cos(0.4f * t)));
+            try
+            {
+                first.position = PathA(0f);
+                second.position = PathB(0f);
+                controller.SetTarget(first);
+                rig.SetMode(ViewMode.Follow);
+                float minMargin = 1f, maxAcceleration = 0f, closestGlass = float.PositiveInfinity;
+                Vector3 previous = camera.transform.position, previousVelocity = Vector3.zero;
+                var switched = false;
+                for (var i = 0; i < 60 * 60; i++)
+                {
+                    var t = i * Step;
+                    first.position = PathA(t);
+                    second.position = PathB(t);
+                    if (!switched && t >= 30f)
+                    {
+                        // 換目標：與按 F 相同，只換 LookAt 對象，攝影機位置平滑移過去。
+                        typeof(FishShotController).GetField("target", Flags).SetValue(controller, second);
+                        switched = true;
+                    }
+                    controller.Tick(Step);
+                    brain.ManualUpdate(++frame, Step);
+                    var position = camera.transform.position;
+                    var velocity = (position - previous) / Step;
+                    var acceleration = (velocity - previousVelocity).magnitude / Step;
+                    previous = position;
+                    previousVelocity = velocity;
+                    if (t < 3f) continue;
+                    maxAcceleration = Mathf.Max(maxAcceleration, acceleration);
+                    Require(acceleration < 6f, $"跟拍攝影機加速度出現尖峰（第 {t:F1} 秒，{acceleration:F1} m/s²）");
+                    closestGlass = Mathf.Min(closestGlass, glassZ - position.z);
+                    Require(position.z < glassZ - 0.01f, $"跟拍攝影機進入前玻璃（第 {t:F1} 秒，z {position.z:F3}）");
+                    var target = switched ? second : first;
+                    var viewport = camera.WorldToViewportPoint(target.position);
+                    var margin = Mathf.Min(Mathf.Min(viewport.x, 1f - viewport.x), Mathf.Min(viewport.y, 1f - viewport.y));
+                    if (switched && t < 33f) continue; // 換目標後的 3 秒是轉過去的過程
+                    minMargin = Mathf.Min(minMargin, margin);
+                    Require(viewport.z > 0f && margin > 0.03f, $"跟拍目標跑出畫面（第 {t:F1} 秒，viewport {viewport}）");
+                }
+                rig.SetMode(ViewMode.Front);
+                advance(3f);
+                return $"跟拍：60 秒（含游到後景、中途換目標），攝影機離前玻璃最近 {closestGlass * 100f:F1} cm、目標離畫面邊緣至少 {minMargin:P0}、最大加速度 {maxAcceleration:F2} m/s²";
+            }
+            finally
+            {
+                controller.SetTarget(null);
+                Object.DestroyImmediate(first.gameObject);
+                Object.DestroyImmediate(second.gameObject);
             }
         }
 
