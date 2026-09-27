@@ -25,6 +25,11 @@ namespace Aquarium.Editor.Setup
         internal const string NoisePath = "Assets/_Project/Data/Camera/CameraNoise_Breathing.asset";
         internal const string ProfilePath = "Assets/_Project/Data/Rendering/Showcase_VolumeProfile.asset";
         internal const string DayCyclePath = "Assets/_Project/Data/Lighting/DayCycle_Default.asset";
+        /// <summary>
+        /// 觀賞場景的水體散射倍率（AQ-82）：水草缸作品的水清澈見底，原本的霧化讓上半部蒙上一層灰藍色，
+        /// 在 Showcase 以日夜週期的散射覆寫減半（其他場景的 UnderwaterVolume 不變）。
+        /// </summary>
+        private const float WaterClarity = 0.5f;
         private const string RootName = "Showcase";
         private const int FishCount = 14;
 
@@ -145,7 +150,7 @@ namespace Aquarium.Editor.Setup
             var cycle = go.AddComponent<AquariumDayCycle>();
             cycle.Configure(SaveDayCycle(), lamps.ToArray(), lamps[0].intensity, renderer, emission, grading,
                 AssetDatabase.LoadAssetAtPath<UnityEngine.InputSystem.InputActionAsset>(BuildAquascapeAssets.InputActionsPath),
-                BuildAquascapeAssets.SavePanelSettings(), scatter);
+                BuildAquascapeAssets.SavePanelSettings(), scatter * WaterClarity);
             // 房間的牆與地板以 emissive 模擬室內照明，跟著燈具一起變暗。
             var roomRenderers = new System.Collections.Generic.List<Renderer>();
             var roomEmission = new System.Collections.Generic.List<Color>();
@@ -219,7 +224,7 @@ namespace Aquarium.Editor.Setup
         /// <summary>
         /// 固定的後製參數，覆寫既有資產並保留 GUID：
         /// ACES Tonemapping（高光柔和地收進白色，燈具與水面反光不會硬切；中間調較暗，以曝光補償 +0.35 EV）、
-        /// 輕微 Bloom（門檻 0.9，只有燈具、水面高光與焦散亮點溢光）、細的底片顆粒、極輕的暗角。
+        /// 輕微 Bloom（門檻 0.9，只有燈具、水面高光與焦散亮點溢光）、細的底片顆粒、極輕的暗角與色差。
         /// </summary>
         private static VolumeProfile SaveProfile()
         {
@@ -260,6 +265,10 @@ namespace Aquarium.Editor.Setup
             var vignette = Get<Vignette>();
             vignette.intensity.Override(0.2f);
             vignette.smoothness.Override(0.45f);
+
+            // 極輕的色差（AQ-82）：高反差邊緣（燈具、水面）帶一點鏡頭的彩邊，較像相機拍的照片。
+            var aberration = Get<ChromaticAberration>();
+            aberration.intensity.Override(0.08f);
 
             foreach (var component in profile.components) EditorUtility.SetDirty(component);
             EditorUtility.SetDirty(profile);
