@@ -488,7 +488,9 @@ namespace Aquarium.Editor.Setup
             Require(field.QueryRadius(stone.transform.position, stone.FootprintRadius, query) == 0, "筆刷把水草種在石頭底下");
             mode.SetActive(false);
             var undoReport = ValidateHistory(history, operations, field, hardscapeRoot, stone, rock, initial);
-            return $"筆刷：草皮 {carpetCount} 叢（一筆一紀錄）、混種紅蝴蝶 {stemCount} 叢、最小間距比例 {minRatio:F2}、" +
+            // 存讀檔會重建所有造景物，放在復原驗證之後。
+            var saveReport = ValidateSaveLoad(catalog, school, operations, field, hardscapeRoot);
+            return $"{saveReport}；筆刷：草皮 {carpetCount} 叢（一筆一紀錄）、混種紅蝴蝶 {stemCount} 叢、最小間距比例 {minRatio:F2}、" +
                    $"橡皮擦同種／全部、放石頭刪除 {place.RemovedPlants.Length} 株被蓋住的水草、刷過石頭不種在底下；{undoReport}";
         }
 
@@ -541,6 +543,56 @@ namespace Aquarium.Editor.Setup
             while (history.Undo()) { }
             Require(Mathf.Abs(Mathf.DeltaAngle(item.Pose.Yaw, yaws[4])) < 1e-3f, $"超過上限後復原停在錯誤的狀態（yaw {item.Pose.Yaw:F1}）");
             return $"復原／重做：{steps} 步全部復原回到初始、全部重做回到最終，新操作清除重做，上限 50 步";
+        }
+
+        /// <summary>
+        /// 存讀檔（AQ-72）：把筆刷驗證後的造景寫到暫存目錄，清空後讀回，所有造景物與水草逐項一致（快照比對）；
+        /// 缺少的 Profile 略過並記 Warning、不中斷；版本比程式新的存檔不載入。不動到使用者的存檔。
+        /// </summary>
+        private static string ValidateSaveLoad(AquascapeCatalog catalog, FishSchool school, AquascapeOperations operations,
+            PlantField field, Transform hardscapeRoot)
+        {
+            var path = System.IO.Path.Combine(Application.temporaryCachePath, "AquascapeValidation", "layout.json");
+            var expected = Snapshot(field, hardscapeRoot);
+            var layout = AquascapeLayout.Capture(hardscapeRoot, field);
+            Require(layout.hardscape.Count > 0 && layout.plants.Count > 0, "存檔內容是空的");
+            AquascapeSave.Write(path, layout);
+            AquascapeSave.Write(path, layout);  // 第二次走「替換既有檔」的路徑
+            Require(!System.IO.File.Exists(path + ".tmp"), "寫入後留下暫存檔");
+            var bytes = new System.IO.FileInfo(path).Length;
+
+            // 清空後讀回。
+            new AquascapeLayout().Apply(catalog, school, hardscapeRoot, field);
+            Require(field.Count == 0 && hardscapeRoot.childCount == 0, "清空造景失敗");
+            var loaded = AquascapeSave.Read(path);
+            Require(loaded != null && loaded.Apply(catalog, school, hardscapeRoot, field) == 0, "讀檔時略過了項目");
+            var actual = Snapshot(field, hardscapeRoot);
+            Require(actual == expected, $"讀檔後與存檔前不一致：\n{actual}\n應為\n{expected}");
+
+            // 缺少的 Profile：略過並回報，其餘照常載入。
+            var broken = AquascapeSave.Read(path);
+            broken.hardscape.Add(new AquascapeLayout.HardscapeEntry { profile = "__Missing", pose = broken.hardscape[0].pose });
+            broken.plantSpecies.Add("__MissingPlant");
+            broken.plants.Add(new AquascapeLayout.PlantEntry { species = broken.plantSpecies.Count - 1, scale = 1f });
+            // 預期的 Warning 不輸出到 Console。
+            var logEnabled = Debug.unityLogger.logEnabled;
+            Debug.unityLogger.logEnabled = false;
+            int skipped;
+            try { skipped = broken.Apply(catalog, school, hardscapeRoot, field); }
+            finally { Debug.unityLogger.logEnabled = logEnabled; }
+            Require(skipped == 2 && Snapshot(field, hardscapeRoot) == expected, $"缺少 Profile 時應略過 2 項（{skipped}）且其餘一致");
+
+            // 版本比程式新：不載入。
+            var future = AquascapeSave.Read(path);
+            future.version = AquascapeLayout.CurrentVersion + 1;
+            AquascapeSave.Write(path, future);
+            Debug.unityLogger.logEnabled = false;
+            AquascapeLayout rejected;
+            try { rejected = AquascapeSave.Read(path); }
+            finally { Debug.unityLogger.logEnabled = logEnabled; }
+            Require(rejected == null, "版本較新的存檔不應載入");
+            System.IO.Directory.Delete(System.IO.Path.GetDirectoryName(path), true);
+            return $"存讀檔：{layout.hardscape.Count} 件造景物、{layout.plants.Count} 株水草（{bytes / 1024f:F0} KB）讀回逐項一致，缺少 Profile 略過、較新版本不載入";
         }
 
         /// <summary>水草與造景物的排序快照，用於比對復原與重做的結果。</summary>

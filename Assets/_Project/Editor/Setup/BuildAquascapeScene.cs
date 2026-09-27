@@ -140,7 +140,10 @@ namespace Aquarium.Editor.Setup
             // 水草筆刷（AQ-69）。
             go.AddComponent<AquascapePlantBrush>().Configure(mode, operations, camera, ringMaterial);
             // 復原與重做（AQ-70）：Cmd／Ctrl＋Z、Cmd／Ctrl＋Shift＋Z。
-            go.AddComponent<AquascapeHistory>().Configure(mode, operations);
+            var history = go.AddComponent<AquascapeHistory>();
+            history.Configure(mode, operations);
+            // 自動存讀檔（AQ-72）：Play 時有存檔就取代示範造景。
+            go.AddComponent<AquascapeSave>().Configure(mode, operations, history);
         }
 
         private static int Count(PlantField field, PlantProfile profile)
