@@ -46,6 +46,10 @@ namespace Aquarium.Aquascape
             AddedPlants = addedPlants ?? Array.Empty<PlantInstance>();
             RemovedPlants = removedPlants ?? Array.Empty<PlantInstance>();
         }
+
+        /// <summary>同一筆紀錄改指向另一個物件（復原或重做重新建立造景物後使用）。</summary>
+        public AquascapeOperation WithTarget(HardscapeObject target) =>
+            new AquascapeOperation(Kind, target, Profile, Before, After, Field, AddedPlants, RemovedPlants);
     }
 
     /// <summary>
@@ -76,7 +80,10 @@ namespace Aquarium.Aquascape
 
         public event Action<AquascapeOperation> Performed;
         public Transform HardscapeRoot => hardscapeRoot;
+        /// <summary>造景物註冊障礙物的魚群（未指定時用場景中啟用的魚群）。</summary>
+        public FishSchool School => school != null ? school : FishSchool.Active;
         public bool InGesture => gestureTarget != null;
+        public bool InStroke => inStroke;
 
         public PlantField Plants => plants;
 
@@ -90,7 +97,7 @@ namespace Aquarium.Aquascape
         public HardscapeObject PlaceHardscape(HardscapeProfile profile, Vector3 contact, bool onSubstrate, float yaw, Vector2 tilt, float scale)
         {
             if (profile == null) return null;
-            var item = HardscapeObject.Create(profile, school != null ? school : FishSchool.Active, hardscapeRoot);
+            var item = HardscapeObject.Create(profile, School, hardscapeRoot);
             item.Place(contact, onSubstrate, yaw, tilt, scale);
             var covered = RemoveCovered(item);
             Performed?.Invoke(new AquascapeOperation(AquascapeOperationKind.PlaceHardscape, item, profile, item.Pose, item.Pose,

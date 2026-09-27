@@ -420,6 +420,10 @@ namespace Aquarium.Editor.Setup
             brush.Configure(mode, operations, null, null);
             var records = new List<AquascapeOperation>();
             operations.Performed += records.Add;
+            var history = go.AddComponent<AquascapeHistory>();
+            history.Configure(mode, operations);
+            history.Bind();
+            var initial = Snapshot(field, hardscapeRoot);
             mode.SetActive(true);
 
             PlantProfile carpet = null, stem = null;
@@ -483,8 +487,81 @@ namespace Aquarium.Editor.Setup
             Stroke(-0.24f, -0.12f, -0.17f);
             Require(field.QueryRadius(stone.transform.position, stone.FootprintRadius, query) == 0, "筆刷把水草種在石頭底下");
             mode.SetActive(false);
+            var undoReport = ValidateHistory(history, operations, field, hardscapeRoot, stone, rock, initial);
             return $"筆刷：草皮 {carpetCount} 叢（一筆一紀錄）、混種紅蝴蝶 {stemCount} 叢、最小間距比例 {minRatio:F2}、" +
-                   $"橡皮擦同種／全部、放石頭刪除 {place.RemovedPlants.Length} 株被蓋住的水草、刷過石頭不種在底下";
+                   $"橡皮擦同種／全部、放石頭刪除 {place.RemovedPlants.Length} 株被蓋住的水草、刷過石頭不種在底下；{undoReport}";
+        }
+
+        /// <summary>
+        /// 復原與重做（AQ-70）：接在筆刷驗證之後，再移動、刪除石頭，然後全部復原應回到初始狀態、全部重做應回到最終狀態；
+        /// 新的操作清除重做；超過 50 步時丟掉最舊的。
+        /// </summary>
+        private static string ValidateHistory(AquascapeHistory history, AquascapeOperations operations, PlantField field,
+            Transform hardscapeRoot, HardscapeObject stone, HardscapeProfile rock, string initial)
+        {
+            // 移動石頭到另一片草皮上（蓋掉水草），再刪除。
+            var pose = stone.Pose;
+            pose.Contact += new Vector3(0.1f, 0f, 0f);
+            pose.Yaw += 30f;
+            operations.Repose(stone, pose);
+            Physics.SyncTransforms();
+            operations.Delete(stone);
+            Physics.SyncTransforms();
+            var final = Snapshot(field, hardscapeRoot);
+            var steps = history.UndoCount;
+            Require(steps >= 7, $"歷史紀錄數量不對（{steps} 筆）");
+
+            while (history.Undo()) { }
+            Require(history.UndoCount == 0 && history.RedoCount == steps, "全部復原後堆疊數量不對");
+            var undone = Snapshot(field, hardscapeRoot);
+            Require(undone == initial, $"全部復原後沒有回到初始狀態：\n{undone}\n應為\n{initial}");
+            while (history.Redo()) { }
+            var redone = Snapshot(field, hardscapeRoot);
+            Require(redone == final, $"全部重做後沒有回到最終狀態：\n{redone}\n應為\n{final}");
+
+            // 復原兩步後做新操作：重做堆疊清空。
+            history.Undo();
+            history.Undo();
+            Require(history.RedoCount == 2, "復原兩步後重做堆疊應有 2 筆");
+            HardscapeObject.Raycast(new Ray(new Vector3(Origin.x + 0.2f, Origin.y + 2f, Origin.z - 0.1f), Vector3.down), 3f, null,
+                out var ground, out var onSubstrate, out _);
+            var item = operations.PlaceHardscape(rock, ground.point, onSubstrate, 0f, Vector2.zero, 0.6f);
+            Require(history.RedoCount == 0, "新的操作沒有清除重做堆疊");
+
+            // 上限：再做 55 次旋轉，只保留最近 50 步；全部復原後停在第 5 次旋轉之後。
+            var yaws = new List<float>();
+            for (var i = 0; i < 55; i++)
+            {
+                var p = item.Pose;
+                p.Yaw = i + 1f;
+                operations.Repose(item, p);
+                yaws.Add(item.Pose.Yaw);
+            }
+            Require(history.UndoCount == AquascapeHistory.DefaultCapacity, $"歷史上限應為 50 步（{history.UndoCount}）");
+            while (history.Undo()) { }
+            Require(Mathf.Abs(Mathf.DeltaAngle(item.Pose.Yaw, yaws[4])) < 1e-3f, $"超過上限後復原停在錯誤的狀態（yaw {item.Pose.Yaw:F1}）");
+            return $"復原／重做：{steps} 步全部復原回到初始、全部重做回到最終，新操作清除重做，上限 50 步";
+        }
+
+        /// <summary>水草與造景物的排序快照，用於比對復原與重做的結果。</summary>
+        private static string Snapshot(PlantField field, Transform hardscapeRoot)
+        {
+            var lines = new List<string>();
+            for (var i = 0; i < field.Count; i++)
+            {
+                var plant = field[i];
+                lines.Add($"P {plant.species} {plant.variant} {plant.position.x:F5} {plant.position.y:F5} {plant.position.z:F5} {plant.yaw:F3} {plant.scale:F4} {plant.tint:F4}");
+            }
+            foreach (Transform child in hardscapeRoot)
+            {
+                var item = child.GetComponent<HardscapeObject>();
+                if (item == null) continue;
+                var pose = item.Pose;
+                lines.Add($"H {item.Profile.name} {pose.Contact.x:F5} {pose.Contact.y:F5} {pose.Contact.z:F5} {pose.OnSubstrate} {pose.Yaw:F3} {pose.Tilt.x:F3} {pose.Tilt.y:F3} {pose.Scale:F4} " +
+                          $"{child.position.x:F5} {child.position.y:F5} {child.position.z:F5}");
+            }
+            lines.Sort(string.CompareOrdinal);
+            return string.Join("\n", lines);
         }
 
         private static Vector3 FirstOf(PlantField field, PlantProfile profile)

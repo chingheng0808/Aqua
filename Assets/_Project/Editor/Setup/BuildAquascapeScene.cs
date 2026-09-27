@@ -139,6 +139,8 @@ namespace Aquarium.Editor.Setup
             go.AddComponent<AquascapePlacementTool>().Configure(mode, operations, camera, ringMaterial);
             // 水草筆刷（AQ-69）。
             go.AddComponent<AquascapePlantBrush>().Configure(mode, operations, camera, ringMaterial);
+            // 復原與重做（AQ-70）：Cmd／Ctrl＋Z、Cmd／Ctrl＋Shift＋Z。
+            go.AddComponent<AquascapeHistory>().Configure(mode, operations);
         }
 
         private static int Count(PlantField field, PlantProfile profile)

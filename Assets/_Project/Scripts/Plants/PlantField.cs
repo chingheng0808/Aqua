@@ -159,6 +159,27 @@ namespace Aquarium.Plants
             return results.Count;
         }
 
+        /// <summary>找出與資料完全相同（物種、變體、位置）的水草索引；找不到回傳 -1。復原與重做用。</summary>
+        public int FindIndex(PlantInstance instance)
+        {
+            for (var i = instances.Count - 1; i >= 0; i--)
+            {
+                var other = instances[i];
+                if (other.species == instance.species && other.variant == instance.variant &&
+                    (other.position - instance.position).sqrMagnitude < 1e-12f) return i;
+            }
+            return -1;
+        }
+
+        /// <summary>以既有資料加回一株（物種索引對應這片水草的物種清單）。</summary>
+        public int Restore(PlantInstance instance)
+        {
+            if (instance.species < 0 || instance.species >= species.Count) return -1;
+            instances.Add(instance);
+            dirty = true;
+            return instances.Count - 1;
+        }
+
         /// <summary>各物種的數量（依 <see cref="Species"/> 的順序）。</summary>
         public int CountOf(int speciesIndex)
         {
