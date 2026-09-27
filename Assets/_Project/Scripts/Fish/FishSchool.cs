@@ -469,6 +469,9 @@ namespace Aquarium.Fish
             }
         }
 
+        /// <summary>第 index 條魚的 Transform（觀賞攝影機挑選拍攝目標用，AQ-79）。</summary>
+        public Transform FishAt(int index) => index >= 0 && index < count ? transforms[index] : null;
+
         /// <summary>指定作為軟障礙的水草清單（AQ-74）；null = 關閉。</summary>
         public void SetPlants(PlantField plantField) => plants = plantField;
 

@@ -123,7 +123,8 @@ namespace Aquarium.Editor.Setup
                     aquascapeReport = $"造景模式進出：暫停 Brain、{steps} 步回到正面觀賞後交還，交接位移 {jump * 1000f:F2} mm";
                 }
                 var gradingReport = ValidateGrading();
-                Debug.Log($"[AQ-77] 攝影機模式驗證通過：{gradingReport}；過渡中途在兩台相機之間、結束後與相機一致（{string.Join("、", reports)}）；C 依序循環；{aquascapeReport}");
+                var macroReport = ValidateMacro(rig, brain, swim, Advance, ref frame);
+                Debug.Log($"[AQ-77] 攝影機模式驗證通過：{macroReport}；{gradingReport}；過渡中途在兩台相機之間、結束後與相機一致（{string.Join("、", reports)}）；C 依序循環；{aquascapeReport}");
             }
             catch (Exception exception)
             {
@@ -139,6 +140,60 @@ namespace Aquarium.Editor.Setup
                 rig.SetMode(savedMode);
                 cameraTransform.SetPositionAndRotation(savedPosition, savedRotation);
                 typeof(AquariumCameraRig).GetField("suspended", Flags).SetValue(rig, false);
+            }
+        }
+
+        /// <summary>
+        /// 微距（AQ-79）：以固定路徑移動的暫時目標（左右 ±30 cm、上下 ±8 cm、離前玻璃 4～16 cm）拍 20 秒。
+        /// 過渡結束後每幀：攝影機在前玻璃外、目標在畫面內（10%～90%）、對焦距離與實際距離相差不到 2 cm、景深開啟；
+        /// 切回正面後景深關閉。
+        /// </summary>
+        private static string ValidateMacro(AquariumCameraRig rig, CinemachineBrain brain, SwimBounds swim, Action<float> advance, ref int frame)
+        {
+            var controller = Object.FindAnyObjectByType<FishShotController>();
+            var grading = Object.FindAnyObjectByType<ShowcaseGrading>();
+            if (controller == null || grading == null) return "場景沒有 FishShotController，略過微距檢查";
+            var camera = brain.GetComponent<Camera>();
+            var target = new GameObject("__MacroTarget") { hideFlags = HideFlags.HideAndDontSave }.transform;
+            var bounds = swim.WorldBounds;
+            var glassZ = bounds.min.z;
+            Vector3 PathAt(float t) => new Vector3(bounds.center.x + 0.3f * Mathf.Sin(0.4f * t), bounds.center.y + 0.08f * Mathf.Sin(0.9f * t),
+                glassZ + 0.04f + 0.12f * (0.5f + 0.5f * Mathf.Sin(0.3f * t)));
+            try
+            {
+                target.position = PathAt(0f);
+                controller.SetTarget(target);
+                rig.SetMode(ViewMode.Macro);
+                float maxFocusError = 0f, minMargin = 1f, closestGlass = float.PositiveInfinity;
+                for (var i = 0; i < 20 * 60; i++)
+                {
+                    var t = i * Step;
+                    target.position = PathAt(t);
+                    controller.Tick(Step);
+                    brain.ManualUpdate(++frame, Step);
+                    if (t < 2f) continue;
+                    var position = camera.transform.position;
+                    closestGlass = Mathf.Min(closestGlass, glassZ - position.z);
+                    Require(position.z < glassZ - 0.01f, $"微距攝影機進入前玻璃（第 {t:F1} 秒，z {position.z:F3}）");
+                    var viewport = camera.WorldToViewportPoint(target.position);
+                    var margin = Mathf.Min(Mathf.Min(viewport.x, 1f - viewport.x), Mathf.Min(viewport.y, 1f - viewport.y));
+                    minMargin = Mathf.Min(minMargin, margin);
+                    Require(viewport.z > 0f && margin > 0.1f, $"微距目標跑出畫面（第 {t:F1} 秒，viewport {viewport}）");
+                    var focusError = Mathf.Abs(controller.CurrentFocusDistance - Vector3.Distance(position, target.position));
+                    maxFocusError = Mathf.Max(maxFocusError, focusError);
+                    Require(focusError < 0.02f, $"對焦距離誤差過大（第 {t:F1} 秒，{focusError * 100f:F1} cm）");
+                    Require(grading.DepthOfFieldEnabled, "微距模式時景深沒有開啟");
+                }
+                rig.SetMode(ViewMode.Front);
+                controller.Tick(Step);
+                Require(!grading.DepthOfFieldEnabled, "離開微距模式後景深沒有關閉");
+                advance(3f);
+                return $"微距：20 秒追蹤移動目標，攝影機離前玻璃最近 {closestGlass * 100f:F1} cm、目標離畫面邊緣至少 {minMargin:P0}、對焦誤差最大 {maxFocusError * 1000f:F1} mm，離開後關閉景深";
+            }
+            finally
+            {
+                controller.SetTarget(null);
+                Object.DestroyImmediate(target.gameObject);
             }
         }
 

@@ -1,6 +1,7 @@
 using System.IO;
 using Aquarium.Aquascape;
 using Aquarium.Fish;
+using Aquarium.Plants;
 using Aquarium.Tank;
 using Aquarium.Viewing;
 using Unity.Cinemachine;
@@ -62,11 +63,21 @@ namespace Aquarium.Editor.Setup
             noise.AmplitudeGain = 1f;
             noise.FrequencyGain = 1f;
 
-            // 微距與跟拍：先放佔位構圖，AQ-79／AQ-80 換成追蹤目標魚。
+            // 微距（AQ-79）：長焦、窄視角；位置由 FishShotController 追蹤目標魚，對準交給 RotationComposer。
             var tank = swim.WorldBounds;
             var frontGlassZ = tank.min.z;
             var macroPosition = new Vector3(tank.center.x, tank.center.y, frontGlassZ - 0.3f);
-            var macro = CreateCamera("CM_Macro", cameras, macroPosition, Quaternion.LookRotation(tank.center - macroPosition), 18f, camera);
+            var macro = CreateCamera("CM_Macro", cameras, macroPosition, Quaternion.LookRotation(tank.center - macroPosition), 16f, camera);
+            var macroAim = macro.gameObject.AddComponent<CinemachineRotationComposer>();
+            var composition = ScreenComposerSettings.Default;
+            // 魚略偏左、略偏上（接近三分線），前方留出游動的空間；小死區避免魚擺尾時鏡頭跟著抖。
+            composition.ScreenPosition = new Vector2(-0.08f, 0.04f);
+            composition.DeadZone.Enabled = true;
+            composition.DeadZone.Size = new Vector2(0.06f, 0.05f);
+            macroAim.Composition = composition;
+            macroAim.Damping = new Vector2(0.6f, 0.6f);
+            macroAim.CenterOnActivate = true;
+            // 跟拍：先放佔位構圖，AQ-80 換成追蹤目標魚。
             var followPosition = new Vector3(tank.center.x + 0.2f, tank.center.y + 0.05f, frontGlassZ - 0.55f);
             var follow = CreateCamera("CM_Follow", cameras, followPosition, Quaternion.LookRotation(tank.center - followPosition), 30f, camera);
 
@@ -76,9 +87,12 @@ namespace Aquarium.Editor.Setup
                 Object.FindAnyObjectByType<AquascapeMode>());
             rig.SetMode(ViewMode.Front);
 
-            BuildPostProcessing(root.transform, camera);
+            var grading = BuildPostProcessing(root.transform, camera);
+            root.AddComponent<FishShotController>().Configure(rig, Object.FindAnyObjectByType<FishSchool>(), swim, grading,
+                Object.FindAnyObjectByType<PlantField>(),
+                AssetDatabase.LoadAssetAtPath<UnityEngine.InputSystem.InputActionAsset>(BuildAquascapeAssets.InputActionsPath));
 
-            Debug.Log("[Aquarium] Build Showcase Scene：觀賞攝影機（正面觀賞、微距、跟拍）已建立；按 1／2／3／C 切換。");
+            Debug.Log("[Aquarium] Build Showcase Scene：觀賞攝影機（正面觀賞、微距、跟拍）已建立；按 1／2／3／C 切換，F 換目標魚。");
             return root;
         }
 
@@ -86,7 +100,7 @@ namespace Aquarium.Editor.Setup
         /// 後製（AQ-78）：主攝影機開啟 Post Processing；兩個全域 Volume ——
         /// 「Showcase Volume」是固定的後製資產，「Showcase Grading」由 ShowcaseGrading 在執行期建立白平衡與景深（不存檔）。
         /// </summary>
-        private static void BuildPostProcessing(Transform root, Camera camera)
+        private static ShowcaseGrading BuildPostProcessing(Transform root, Camera camera)
         {
             var cameraData = camera.GetUniversalAdditionalCameraData();
             cameraData.renderPostProcessing = true;
@@ -102,7 +116,7 @@ namespace Aquarium.Editor.Setup
             grading.transform.SetParent(volumes, false);
             grading.isGlobal = true;
             grading.priority = 11f;
-            grading.gameObject.AddComponent<ShowcaseGrading>();
+            return grading.gameObject.AddComponent<ShowcaseGrading>();
         }
 
         /// <summary>
