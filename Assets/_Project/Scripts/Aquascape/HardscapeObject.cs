@@ -1,6 +1,7 @@
 using System.Collections.Generic;
 using Aquarium.Fish;
 using Aquarium.Tank;
+using Aquarium.Water;
 using UnityEngine;
 
 namespace Aquarium.Aquascape
@@ -9,7 +10,7 @@ namespace Aquarium.Aquascape
     /// 放在缸裡的一個造景物（石頭或沉木，AQ-64）：網格、MeshCollider（供射線與疊放）與魚的避障代理。
     ///
     /// 避障盒是子物件上的 SwimObstacle（石頭一個、沉木每個枝段一個），跟著這個物件移動、旋轉、縮放，
-    /// 所以魚不會繞開沉木枝段之間的空隙。放置規則（貼合、埋入、傾斜與縮放上限）集中在 <see cref="Place"/>。
+    /// 所以魚不會繞開沉木枝段之間的空隙；同一個盒子也是流場的衰減體（AQ-65）。放置規則（貼合、埋入、傾斜與縮放上限）集中在 <see cref="Place"/>。
     /// 不含 UI；造景模式的互動在後續 issue 呼叫這裡的 API。
     /// </summary>
     [DisallowMultipleComponent]
@@ -73,6 +74,8 @@ namespace Aquarium.Aquascape
                 child.transform.localPosition = boxes[i].center;
                 child.transform.localRotation = boxes[i].rotation;
                 child.AddComponent<SwimObstacle>().ConfigureBox(school, Vector3.zero, boxes[i].halfSize * 2f);
+                // 同一個盒子也是流場的衰減體（AQ-65）：擋住水流，後方形成遮蔽區。
+                child.AddComponent<WaterFlowObstacle>().Configure(Vector3.zero, boxes[i].halfSize * 2f);
             }
             ApplyTransformScale();
         }

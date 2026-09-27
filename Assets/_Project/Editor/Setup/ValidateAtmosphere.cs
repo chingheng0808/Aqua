@@ -46,6 +46,7 @@ namespace Aquarium.Editor.Setup
                 Require(Mathf.Abs(field.SampleVelocity(boundary).x) < 1e-6f, "側壁存在穿牆流速");
                 Require((field.SampleVelocity(p + Vector3.right * 0.0001f) - field.SampleVelocity(p)).magnitude < 0.001f, "網格取樣不連續");
                 ValidateFlowTexture(water);
+                ValidateFlowObstacle(root.transform, field, source.transform.position);
                 ValidateFishMotorCurrent(root.transform, p);
                 ValidateSchoolCurrent(root.transform, field, p);
                 ValidateLightShafts(root.transform, water);
@@ -70,9 +71,53 @@ namespace Aquarium.Editor.Setup
                 for (var i = 0; i < 100; i++) field.RebuildImmediate();
                 Require(GC.GetAllocatedBytesForCurrentThread() == allocated, "流場烘焙產生 GC");
                 foreach (var fps in new[] { 30, 60, 120 }) ValidateDynamics(fps);
-                Debug.Log("[Aquarium] Atmosphere 驗證通過：2880 節點、GPU 3D 貼圖取樣與 CPU 一致、射流／氣升流、缸外／壁面、來源與流場開關、連續取樣、10000 次取樣與 100 次 Burst 烘焙 0 B GC、FishMotor 逆流姿態與步長無關、群游 Burst 姿態與單魚公式一致、光柱（水體內／折射／燈光開關／重建一致／0 B GC）、domain reload 不累積 mesh；30/60/120 fps 大小浮速、平流、擺動、水面破裂、池回收、微粒邊界與逆流／順流／側流／停流回正。");
+                Debug.Log("[Aquarium] Atmosphere 驗證通過：2880 節點、GPU 3D 貼圖取樣與 CPU 一致、造景物衰減體（盒內近零、下游遮蔽、上游不變）、射流／氣升流、缸外／壁面、來源與流場開關、連續取樣、10000 次取樣與 100 次 Burst 烘焙 0 B GC、FishMotor 逆流姿態與步長無關、群游 Burst 姿態與單魚公式一致、光柱（水體內／折射／燈光開關／重建一致／0 B GC）、domain reload 不累積 mesh；30/60/120 fps 大小浮速、平流、擺動、水面破裂、池回收、微粒邊界與逆流／順流／側流／停流回正。");
             }
             finally { Object.DestroyImmediate(root); }
+        }
+
+        /// <summary>
+        /// AQ-65：造景物衰減體。在出水口射流路徑上放一個盒子：盒內流速接近零、
+        /// 下游遮蔽區明顯變慢、上游不受影響；衰減體的烘焙不配置 GC。驗證完移除盒子，不影響其他檢查。
+        /// </summary>
+        private static void ValidateFlowObstacle(Transform parent, WaterFlowField field, Vector3 outlet)
+        {
+            var box = new GameObject("FlowObstacle") { hideFlags = HideFlags.HideAndDontSave };
+            box.transform.SetParent(parent, false);
+            box.transform.position = outlet + Vector3.right * 0.2f;
+            var obstacle = box.AddComponent<WaterFlowObstacle>();
+            obstacle.Configure(Vector3.zero, new Vector3(0.1f, 0.12f, 0.12f));
+            try
+            {
+                var inside = box.transform.position;
+                var downstream = inside + Vector3.right * 0.1f;
+                var upstream = inside - Vector3.right * 0.12f;
+                obstacle.enabled = false;
+                field.RebuildImmediate();
+                var freeInside = field.SampleVelocity(inside).magnitude;
+                var freeDownstream = field.SampleVelocity(downstream).magnitude;
+                var freeUpstream = field.SampleVelocity(upstream).magnitude;
+                obstacle.enabled = true;
+                field.RebuildImmediate();
+                var blockedInside = field.SampleVelocity(inside).magnitude;
+                var blockedDownstream = field.SampleVelocity(downstream).magnitude;
+                var blockedUpstream = field.SampleVelocity(upstream).magnitude;
+                Require(freeInside > 0.02f && freeDownstream > 0.01f, "驗證用的盒子沒有放在射流上");
+                Require(blockedInside < freeInside * 0.1f, $"衰減體內流速沒有降到接近零（{blockedInside * 1000f:F1} mm/s）");
+                Require(blockedDownstream < freeDownstream * 0.6f, $"下游遮蔽區流速沒有明顯變慢（{blockedDownstream / freeDownstream:P0}）");
+                Require(blockedUpstream > freeUpstream * 0.9f, "上游流速被衰減體影響");
+                var allocated = GC.GetAllocatedBytesForCurrentThread();
+                for (var i = 0; i < 50; i++) field.RebuildImmediate();
+                Require(GC.GetAllocatedBytesForCurrentThread() == allocated, "含衰減體的流場烘焙產生 GC");
+                Debug.Log($"[AQ-65] 流場衰減體：盒內 {freeInside * 1000f:F0} → {blockedInside * 1000f:F1} mm/s，" +
+                          $"下游 {freeDownstream * 1000f:F0} → {blockedDownstream * 1000f:F0} mm/s（{blockedDownstream / freeDownstream:P0}），" +
+                          $"上游 {freeUpstream * 1000f:F0} → {blockedUpstream * 1000f:F0} mm/s，50 次烘焙 0 B GC");
+            }
+            finally
+            {
+                Object.DestroyImmediate(box);
+                field.RebuildImmediate();
+            }
         }
 
         /// <summary>

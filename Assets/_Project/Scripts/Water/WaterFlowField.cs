@@ -32,6 +32,14 @@ namespace Aquarium.Water
         [Min(0.001f)] [SerializeField] private float boundaryFade = 0.035f;
         [SerializeField] private bool drawVectors = true;
 
+        [Header("造景物衰減（AQ-65）")]
+        [Tooltip("衰減體表面外這段距離內，流速從 0 平滑恢復")]
+        [Min(0.001f)] [SerializeField] private float obstacleMargin = 0.02f;
+        [Tooltip("下游遮蔽區沿流向延伸的長度")]
+        [Min(0f)] [SerializeField] private float wakeLength = 0.12f;
+        [Tooltip("緊貼物體下游處剩下的流速比例；遠離物體時漸回 1")]
+        [Range(0f, 1f)] [SerializeField] private float wakeStrength = 0.25f;
+
         private static readonly List<WaterFlowField> active = new List<WaterFlowField>();
         private static readonly int FlowPreviousId = Shader.PropertyToID("_AquaFlowPrevious");
         private static readonly int FlowCurrentId = Shader.PropertyToID("_AquaFlowCurrent");
@@ -44,6 +52,7 @@ namespace Aquarium.Water
         private NativeArray<float3> previous;
         private NativeArray<float3> current;
         private NativeArray<FlowSourceData> sourceData;
+        private NativeArray<FlowObstacleData> obstacleData;
         // GPU 端的網格：previous／current 與 NativeArray 同步交換，每次烘焙只上傳新的一張。
         private Texture3D previousTexture;
         private Texture3D currentTexture;
@@ -81,6 +90,7 @@ namespace Aquarium.Water
             if (previous.IsCreated) previous.Dispose();
             if (current.IsCreated) current.Dispose();
             if (sourceData.IsCreated) sourceData.Dispose();
+            if (obstacleData.IsCreated) obstacleData.Dispose();
             if (uploadStaging.IsCreated) uploadStaging.Dispose();
             DestroyTexture(ref previousTexture);
             DestroyTexture(ref currentTexture);
@@ -233,11 +243,17 @@ namespace Aquarium.Water
                 if (sources != null)
                     for (var s = 0; s < sources.Length; s++)
                         if (sources[s] != null) sourceData[write++] = sources[s].Capture();
+                var obstacleCount = CaptureObstacles();
 
                 new BakeJob
                 {
                     Sources = sourceData,
                     SourceCount = count,
+                    Obstacles = obstacleData,
+                    ObstacleCount = obstacleCount,
+                    ObstacleMargin = Mathf.Max(0.001f, obstacleMargin),
+                    WakeLength = Mathf.Max(0f, wakeLength),
+                    WakeStrength = Mathf.Clamp01(wakeStrength),
                     Min = bounds.min,
                     Max = bounds.max,
                     Grid = new int3(grid.x, grid.y, grid.z),
@@ -248,11 +264,35 @@ namespace Aquarium.Water
             }
         }
 
+        /// <summary>讀入與流場範圍（含遮蔽區）相交的衰減體快照，回傳數量。不配置 managed 記憶體。</summary>
+        private int CaptureObstacles()
+        {
+            var all = WaterFlowObstacle.Active;
+            var reach = new Bounds(bounds.center, bounds.size + Vector3.one * (2f * (wakeLength + obstacleMargin)));
+            if (!obstacleData.IsCreated || obstacleData.Length < all.Count)
+            {
+                if (obstacleData.IsCreated) obstacleData.Dispose();
+                obstacleData = new NativeArray<FlowObstacleData>(Mathf.Max(8, all.Count), Allocator.Persistent);
+            }
+            var count = 0;
+            for (var i = 0; i < all.Count; i++)
+            {
+                if (all[i] == null || !all[i].isActiveAndEnabled) continue;
+                var data = all[i].Capture();
+                if (reach.SqrDistance(data.Center) > data.BoundingRadius * data.BoundingRadius) continue;
+                obstacleData[count++] = data;
+            }
+            return count;
+        }
+
         [BurstCompile]
         private struct BakeJob : IJobParallelFor
         {
             [ReadOnly] public NativeArray<FlowSourceData> Sources;
             public int SourceCount;
+            [ReadOnly] public NativeArray<FlowObstacleData> Obstacles;
+            public int ObstacleCount;
+            public float ObstacleMargin, WakeLength, WakeStrength;
             public float3 Min, Max;
             public int3 Grid;
             public float Fade, MaxSpeed;
@@ -269,8 +309,37 @@ namespace Aquarium.Water
                 // 各壁面只淡出法向分量：貼著壁面的切向流保留，不會穿牆。
                 var near = math.min(p - Min, Max - p);
                 v *= math.saturate(near / Fade);
+                v *= ObstacleFactor(p, v);
                 var length = math.length(v);
                 Output[index] = length > MaxSpeed ? v * (MaxSpeed / length) : v;
+            }
+
+            /// <summary>
+            /// 造景物造成的流速乘數：盒內為 0、表面外 ObstacleMargin 內平滑恢復；
+            /// 下游遮蔽：沿本點流向往上游取樣，上游 WakeLength 內碰到盒子就衰減，越貼近物體越弱。
+            /// 沒有衰減體時恰好為 1，既有結果不變。
+            /// </summary>
+            private float ObstacleFactor(float3 p, float3 v)
+            {
+                if (ObstacleCount == 0) return 1f;
+                var factor = 1f;
+                var speed = math.length(v);
+                var direction = speed > 1e-5f ? v / speed : float3.zero;
+                for (var o = 0; o < ObstacleCount; o++)
+                {
+                    var obstacle = Obstacles[o];
+                    factor *= math.smoothstep(0f, ObstacleMargin, obstacle.Distance(p));
+                    if (speed <= 1e-5f || WakeLength <= 0f) continue;
+                    const int Steps = 6;
+                    for (var k = 1; k <= Steps; k++)
+                    {
+                        var t = WakeLength * k / Steps;
+                        if (obstacle.Distance(p - direction * t) > ObstacleMargin * 0.5f) continue;
+                        factor *= math.lerp(WakeStrength, 1f, (t - WakeLength / Steps) / WakeLength);
+                        break;
+                    }
+                }
+                return factor;
             }
         }
 
