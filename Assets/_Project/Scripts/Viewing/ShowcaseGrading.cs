@@ -110,15 +110,7 @@ namespace Aquarium.Viewing
             return Mathf.Clamp(t1 * 60f, -100f, 100f);
         }
 
-        /// <summary>黑體軌跡的色度 x（Kim et al. 的三次近似，1667～25000 K）。</summary>
-        public static float PlanckianX(float kelvin)
-        {
-            var t = Mathf.Clamp(kelvin, 1667f, 25000f);
-            var t2 = t * t;
-            var t3 = t2 * t;
-            return t <= 4000f
-                ? -0.2661239e9f / t3 - 0.2343589e6f / t2 + 0.8776956e3f / t + 0.179910f
-                : -3.0258469e9f / t3 + 2.1070379e6f / t2 + 0.2226347e3f / t + 0.240390f;
-        }
+        /// <summary>黑體軌跡的色度 x（見 <see cref="Lighting.ColorTemperature"/>）。</summary>
+        public static float PlanckianX(float kelvin) => Lighting.ColorTemperature.PlanckianX(kelvin);
     }
 }

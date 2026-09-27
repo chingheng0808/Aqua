@@ -1,0 +1,57 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 07c107cdd395e4123ad1eaa243cb0266, type: 3}
+  m_Name: DayCycle_Default
+  m_EditorClassIdentifier: Aquarium.Runtime::Aquarium.Lighting.DayCycleProfile
+  keys:
+  - hour: 0
+    intensity: 0.07
+    kelvin: 12000
+    tint: {r: 0.3, g: 0.5, b: 1, a: 1}
+    correction: 0.15
+  - hour: 5.5
+    intensity: 0.07
+    kelvin: 12000
+    tint: {r: 0.3, g: 0.5, b: 1, a: 1}
+    correction: 0.15
+  - hour: 6.5
+    intensity: 0.3
+    kelvin: 3200
+    tint: {r: 1, g: 1, b: 1, a: 1}
+    correction: 0.45
+  - hour: 8
+    intensity: 1
+    kelvin: 6000
+    tint: {r: 1, g: 1, b: 1, a: 1}
+    correction: 0.8
+  - hour: 12
+    intensity: 1
+    kelvin: 7000
+    tint: {r: 1, g: 1, b: 1, a: 1}
+    correction: 0.85
+  - hour: 17
+    intensity: 1
+    kelvin: 6500
+    tint: {r: 1, g: 1, b: 1, a: 1}
+    correction: 0.85
+  - hour: 18.5
+    intensity: 0.3
+    kelvin: 3000
+    tint: {r: 1, g: 1, b: 1, a: 1}
+    correction: 0.45
+  - hour: 19.5
+    intensity: 0.07
+    kelvin: 12000
+    tint: {r: 0.3, g: 0.5, b: 1, a: 1}
+    correction: 0.15
+  dayAmbient: {r: 0.04, g: 0.045, b: 0.055, a: 1}
+  nightAmbient: {r: 0.006, g: 0.008, b: 0.014, a: 1}

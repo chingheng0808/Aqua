@@ -1,0 +1,245 @@
+using Aquarium.Viewing;
+using Aquarium.Water;
+using UnityEngine;
+using UnityEngine.InputSystem;
+using UnityEngine.Rendering;
+using UnityEngine.UIElements;
+
+namespace Aquarium.Lighting
+{
+    /// <summary>
+    /// 燈具日夜週期（AQ-81）：推進一天的時間，依 <see cref="DayCycleProfile"/> 驅動水族燈。
+    ///
+    /// 驅動對象：水族燈的 Spot Light（強度 = 基準強度 × 倍率、顏色 = 色溫 × 濾色）；光柱與焦散直接讀這兩盞燈，會自動跟著變。
+    /// 燈具外殼的 emissive（以 MaterialPropertyBlock 設定，不改共用材質）、房間環境光（含 URP 使用的 SH 環境探針），
+    /// 水體的散射色（水中霧化的亮度與顏色來自燈光，夜間要跟著變暗；以同物件 Volume 的執行期 Profile 覆寫，不存檔），
+    /// 以及後製的白平衡（ShowcaseGrading）。
+    ///
+    /// 時間只在 Play 中推進（預設 60 倍：現實 1 分鐘 = 缸內 1 小時）；編輯模式改 Inspector 的時刻會立即套用，方便截圖比較。
+    /// 按鍵在 Viewing 動作表：] 加速、[ 減速（×2／÷2，1～3600 倍）、P 暫停。畫面左下角顯示時刻與倍率（可關閉）。
+    /// </summary>
+    [ExecuteAlways]
+    [RequireComponent(typeof(Volume))]
+    [DisallowMultipleComponent]
+    public sealed class AquariumDayCycle : MonoBehaviour
+    {
+        private static readonly int EmissionColorId = Shader.PropertyToID("_EmissionColor");
+
+        [SerializeField] private DayCycleProfile profile;
+        [Tooltip("水族燈（Spot Light）")]
+        [SerializeField] private Light[] lamps = new Light[0];
+        [Tooltip("水族燈全亮時的強度（candela）")]
+        [Min(0f)] [SerializeField] private float lampIntensity = 3f;
+        [Tooltip("燈具外殼（emissive）")]
+        [SerializeField] private Renderer fixture;
+        [Tooltip("燈具外殼全亮時的 emissive 顏色（HDR）")]
+        [ColorUsage(false, true)] [SerializeField] private Color fixtureEmission = new Color(1.35f, 1.44f, 1.5f);
+        [SerializeField] private ShowcaseGrading grading;
+        [SerializeField] private InputActionAsset actions;
+
+        [Header("房間")]
+        [Tooltip("房間的牆與地板（emissive 模擬室內照明）：跟著燈具一起變暗")]
+        [SerializeField] private Renderer[] room = new Renderer[0];
+        [Tooltip("房間各物件全亮時的 emissive 顏色（與 room 對應）")]
+        [SerializeField] private Color[] roomEmission = new Color[0];
+        [Tooltip("熄燈時房間照明保留的比例")]
+        [Range(0f, 1f)] [SerializeField] private float roomNight = 0.12f;
+
+        [Header("水體")]
+        [Tooltip("燈具全亮時的水體散射色（線性，取自場景的 UnderwaterVolume）")]
+        [ColorUsage(false, true)] [SerializeField] private Color waterScatter = new Color(0.02f, 0.07f, 0.075f);
+
+        [Header("時間")]
+        [Tooltip("目前時刻（0～24 小時）")]
+        [Range(0f, 24f)] [SerializeField] private float hour = 10f;
+        [Tooltip("時間倍率：缸內時間是現實的幾倍（60 = 現實 1 分鐘為缸內 1 小時）")]
+        [Range(1f, 3600f)] [SerializeField] private float timeScale = 60f;
+        [SerializeField] private bool paused;
+
+        [Header("顯示")]
+        [Tooltip("畫面左下角顯示時刻與倍率")]
+        [SerializeField] private bool showClock = true;
+        [SerializeField] private PanelSettings panelSettings;
+
+        private MaterialPropertyBlock block;
+        private VolumeProfile runtimeProfile;
+        private UnderwaterVolume water;
+        private InputAction fasterAction, slowerAction, pauseAction;
+        private Label clock;
+        private UIDocument clockDocument;
+
+        public float Hour { get => hour; set => hour = Mathf.Repeat(value, 24f); }
+        public float TimeScale { get => timeScale; set => timeScale = Mathf.Clamp(value, 1f, 3600f); }
+        public bool Paused { get => paused; set => paused = value; }
+        public DayCycleProfile Profile => profile;
+        public DayCycleState State { get; private set; }
+
+        /// <summary>指定房間的 emissive 物件（全亮時的顏色取自各自的材質）。</summary>
+        public void ConfigureRoom(Renderer[] roomRenderers, Color[] fullEmission)
+        {
+            room = roomRenderers;
+            roomEmission = fullEmission;
+        }
+
+        public void Configure(DayCycleProfile cycleProfile, Light[] lampLights, float fullIntensity, Renderer fixtureRenderer,
+            Color fullEmission, ShowcaseGrading showcaseGrading, InputActionAsset inputActions, PanelSettings panel, Color fullWaterScatter)
+        {
+            waterScatter = fullWaterScatter;
+            profile = cycleProfile;
+            lamps = lampLights;
+            lampIntensity = fullIntensity;
+            fixture = fixtureRenderer;
+            fixtureEmission = fullEmission;
+            grading = showcaseGrading;
+            actions = inputActions;
+            panelSettings = panel;
+        }
+
+        private void OnEnable()
+        {
+            runtimeProfile = ScriptableObject.CreateInstance<VolumeProfile>();
+            runtimeProfile.name = "DayCycle (runtime)";
+            runtimeProfile.hideFlags = HideFlags.HideAndDontSave;
+            water = runtimeProfile.Add<UnderwaterVolume>();
+            water.scatterColor.overrideState = true;
+            GetComponent<Volume>().profile = runtimeProfile;
+            if (Application.isPlaying)
+            {
+                BindActions();
+                CreateClock();
+            }
+            Apply();
+        }
+
+        private void OnDisable()
+        {
+            var volume = GetComponent<Volume>();
+            if (volume != null && volume.profile == runtimeProfile) volume.profile = null;
+            if (runtimeProfile != null)
+            {
+                if (Application.isPlaying) Destroy(runtimeProfile); else DestroyImmediate(runtimeProfile);
+            }
+            runtimeProfile = null;
+            water = null;
+            UnbindActions();
+            if (clockDocument != null) Destroy(clockDocument.gameObject);
+            clockDocument = null;
+            clock = null;
+        }
+
+        private void OnValidate()
+        {
+            hour = Mathf.Repeat(hour, 24f);
+            if (isActiveAndEnabled) Apply();
+        }
+
+        private void Update()
+        {
+            if (Application.isPlaying && !paused) Advance(Time.deltaTime);
+            else Apply();
+            UpdateClock();
+        }
+
+        /// <summary>推進現實時間 seconds 秒（乘上倍率）並套用；驗證以固定步長直接呼叫。</summary>
+        public void Advance(float seconds)
+        {
+            hour = Mathf.Repeat(hour + seconds * timeScale / 3600f, 24f);
+            Apply();
+        }
+
+        /// <summary>依目前時刻套用到燈具、外殼、環境光與後製。</summary>
+        public void Apply()
+        {
+            if (profile == null) return;
+            var state = profile.Evaluate(hour);
+            State = state;
+            foreach (var lamp in lamps)
+            {
+                if (lamp == null) continue;
+                lamp.useColorTemperature = false;
+                lamp.color = state.LightColor;
+                lamp.intensity = lampIntensity * state.Intensity;
+            }
+            if (fixture != null)
+            {
+                block ??= new MaterialPropertyBlock();
+                fixture.GetPropertyBlock(block);
+                // 外殼的亮度跟燈光一起變，但保留一點底色，熄燈時仍看得出燈具的輪廓。
+                var brightness = Mathf.Max(fixtureEmission.r, Mathf.Max(fixtureEmission.g, fixtureEmission.b));
+                block.SetColor(EmissionColorId, state.LightColor * (brightness * state.Intensity));
+                fixture.SetPropertyBlock(block);
+            }
+            var roomFactor = Mathf.Lerp(roomNight, 1f, Mathf.Clamp01(state.Intensity));
+            for (var i = 0; i < room.Length && i < roomEmission.Length; i++)
+            {
+                if (room[i] == null) continue;
+                block ??= new MaterialPropertyBlock();
+                room[i].GetPropertyBlock(block);
+                block.SetColor(EmissionColorId, roomEmission[i] * roomFactor);
+                room[i].SetPropertyBlock(block);
+            }
+            // URP 的環境光取自 SH 環境探針，只改 ambientLight 不會更新，兩個一起設。
+            var ambient = profile.AmbientFor(state);
+            RenderSettings.ambientLight = ambient;
+            var probe = new SphericalHarmonicsL2();
+            probe.AddAmbientLight(ambient.linear);
+            RenderSettings.ambientProbe = probe;
+            // 水中霧化的散射光來自燈光：亮度與顏色跟著燈具（顏色換成線性空間相乘）。
+            if (water != null) water.scatterColor.value = waterScatter * state.LightColor.linear * state.Intensity;
+            if (grading != null)
+            {
+                grading.LampKelvin = state.Kelvin;
+                grading.Correction = state.Correction;
+            }
+        }
+
+        private void BindActions()
+        {
+            var map = actions != null ? actions.FindActionMap("Viewing") : null;
+            if (map == null) return;
+            fasterAction = map.FindAction("TimeFaster");
+            slowerAction = map.FindAction("TimeSlower");
+            pauseAction = map.FindAction("TimePause");
+            if (fasterAction != null) fasterAction.performed += OnFaster;
+            if (slowerAction != null) slowerAction.performed += OnSlower;
+            if (pauseAction != null) pauseAction.performed += OnPause;
+        }
+
+        private void UnbindActions()
+        {
+            if (fasterAction != null) fasterAction.performed -= OnFaster;
+            if (slowerAction != null) slowerAction.performed -= OnSlower;
+            if (pauseAction != null) pauseAction.performed -= OnPause;
+            fasterAction = slowerAction = pauseAction = null;
+        }
+
+        private void OnFaster(InputAction.CallbackContext context) => TimeScale = timeScale * 2f;
+        private void OnSlower(InputAction.CallbackContext context) => TimeScale = timeScale * 0.5f;
+        private void OnPause(InputAction.CallbackContext context) => paused = !paused;
+
+        /// <summary>左下角的時刻標籤：執行期建立的 UIDocument，不存進場景。只用 ASCII，避免缺字型。</summary>
+        private void CreateClock()
+        {
+            if (!showClock || panelSettings == null) return;
+            var go = new GameObject("__DayCycleClock") { hideFlags = HideFlags.DontSave };
+            go.transform.SetParent(transform, false);
+            clockDocument = go.AddComponent<UIDocument>();
+            clockDocument.panelSettings = panelSettings;
+            clockDocument.sortingOrder = 10;
+            clock = new Label();
+            clock.style.position = Position.Absolute;
+            clock.style.left = 16;
+            clock.style.bottom = 12;
+            clock.style.fontSize = 15;
+            clock.style.color = new Color(1f, 1f, 1f, 0.75f);
+            clockDocument.rootVisualElement.Add(clock);
+        }
+
+        private void UpdateClock()
+        {
+            if (clock == null) return;
+            var minutes = Mathf.FloorToInt(hour * 60f);
+            clock.text = $"{minutes / 60:00}:{minutes % 60:00}  x{timeScale:0}{(paused ? "  paused" : string.Empty)}   [ ] speed  P pause";
+        }
+    }
+}

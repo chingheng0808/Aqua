@@ -1,6 +1,7 @@
 using System.IO;
 using Aquarium.Aquascape;
 using Aquarium.Fish;
+using Aquarium.Lighting;
 using Aquarium.Plants;
 using Aquarium.Tank;
 using Aquarium.Viewing;
@@ -16,13 +17,14 @@ namespace Aquarium.Editor.Setup
     /// <summary>
     /// 階段 6 的驗收場景（AQ-77）：以 Build Aquascape Scene 的流程重建 AquariumShowcase.unity，
     /// 再加入觀賞攝影機（Cinemachine：正面觀賞、微距、跟拍）與後製（AQ-78）。內容與既有檔案只差 fileID 時保留原檔。
-    /// 日夜週期在後續 issue 加進 <see cref="Build"/>。
+    /// 以及燈具日夜週期（AQ-81）。
     /// </summary>
     public static class BuildShowcaseScene
     {
         internal const string ScenePath = "Assets/_Project/Scenes/AquariumShowcase.unity";
         internal const string NoisePath = "Assets/_Project/Data/Camera/CameraNoise_Breathing.asset";
         internal const string ProfilePath = "Assets/_Project/Data/Rendering/Showcase_VolumeProfile.asset";
+        internal const string DayCyclePath = "Assets/_Project/Data/Lighting/DayCycle_Default.asset";
         private const string RootName = "Showcase";
         private const int FishCount = 14;
 
@@ -102,8 +104,93 @@ namespace Aquarium.Editor.Setup
                 Object.FindAnyObjectByType<PlantField>(),
                 AssetDatabase.LoadAssetAtPath<UnityEngine.InputSystem.InputActionAsset>(BuildAquascapeAssets.InputActionsPath));
 
+            BuildDayCycle(root.transform, grading);
+
             Debug.Log("[Aquarium] Build Showcase Scene：觀賞攝影機（正面觀賞、微距、跟拍）已建立；按 1／2／3／C 切換，F 換目標魚。");
             return root;
+        }
+
+        /// <summary>
+        /// 燈具日夜週期（AQ-81）：驅動兩盞水族燈（KeyLight_L／R）、燈具外殼的 emissive、環境光與白平衡。
+        /// 場景存成白天 10:00 的狀態，Play 後才推進時間。
+        /// </summary>
+        private static void BuildDayCycle(Transform root, ShowcaseGrading grading)
+        {
+            var lamps = new System.Collections.Generic.List<Light>();
+            foreach (var name in new[] { "Lighting/KeyLight_L", "Lighting/KeyLight_R" })
+            {
+                var lamp = GameObject.Find(name);
+                if (lamp != null && lamp.TryGetComponent<Light>(out var light)) lamps.Add(light);
+            }
+            var fixture = GameObject.Find("Lighting/Fixture");
+            if (lamps.Count == 0 || fixture == null)
+            {
+                Debug.LogError("[Aquarium] Build Showcase Scene：找不到水族燈（Lighting/KeyLight_L、KeyLight_R）或燈具外殼（Lighting/Fixture）。");
+                return;
+            }
+            var renderer = fixture.GetComponent<Renderer>();
+            var emission = renderer.sharedMaterial != null && renderer.sharedMaterial.HasProperty("_EmissionColor")
+                ? renderer.sharedMaterial.GetColor("_EmissionColor")
+                : new Color(1.35f, 1.44f, 1.5f);
+            // 水體散射色的基準：場景 Global Volume 上的 UnderwaterVolume（全亮時的值）。
+            var scatter = new Color(0.02f, 0.07f, 0.075f);
+            foreach (var volume in Object.FindObjectsByType<Volume>(FindObjectsSortMode.None))
+                if (volume.sharedProfile != null && volume.sharedProfile.TryGet<Aquarium.Water.UnderwaterVolume>(out var water) && water.scatterColor.overrideState)
+                    scatter = water.scatterColor.value;
+            var go = new GameObject("DayCycle");
+            go.transform.SetParent(root, false);
+            var cycleVolume = go.AddComponent<Volume>();
+            cycleVolume.isGlobal = true;
+            cycleVolume.priority = 12f;
+            var cycle = go.AddComponent<AquariumDayCycle>();
+            cycle.Configure(SaveDayCycle(), lamps.ToArray(), lamps[0].intensity, renderer, emission, grading,
+                AssetDatabase.LoadAssetAtPath<UnityEngine.InputSystem.InputActionAsset>(BuildAquascapeAssets.InputActionsPath),
+                BuildAquascapeAssets.SavePanelSettings(), scatter);
+            // 房間的牆與地板以 emissive 模擬室內照明，跟著燈具一起變暗。
+            var roomRenderers = new System.Collections.Generic.List<Renderer>();
+            var roomEmission = new System.Collections.Generic.List<Color>();
+            var roomRoot = GameObject.Find("Room");
+            if (roomRoot != null)
+                foreach (var r in roomRoot.GetComponentsInChildren<Renderer>())
+                    if (r.sharedMaterial != null && r.sharedMaterial.IsKeywordEnabled("_EMISSION"))
+                    {
+                        roomRenderers.Add(r);
+                        roomEmission.Add(r.sharedMaterial.GetColor("_EmissionColor"));
+                    }
+            cycle.ConfigureRoom(roomRenderers.ToArray(), roomEmission.ToArray());
+            cycle.Hour = 10f;
+            cycle.Apply();
+        }
+
+        /// <summary>
+        /// 預設的日夜週期（覆寫既有資產並保留 GUID）：
+        /// 05:30 前月光（藍色低亮度）→ 06:30 日出（3200 K 暖色、三成亮）→ 08:00 全亮 → 17:00 → 18:30 日落（3000 K、三成亮）→ 19:30 月光。
+        /// 白平衡校正白天 0.8～0.85（接近中性），日出日落 0.45（保留暖色），夜間 0.15（保留藍色）。
+        /// </summary>
+        private static DayCycleProfile SaveDayCycle()
+        {
+            Directory.CreateDirectory(Path.GetDirectoryName(DayCyclePath));
+            var profile = AssetDatabase.LoadAssetAtPath<DayCycleProfile>(DayCyclePath);
+            if (profile == null)
+            {
+                profile = ScriptableObject.CreateInstance<DayCycleProfile>();
+                AssetDatabase.CreateAsset(profile, DayCyclePath);
+            }
+            var moon = new Color(0.3f, 0.5f, 1f);
+            profile.SetKeys(new[]
+            {
+                new DayCycleKey(0f, 0.07f, 12000f, moon, 0.15f),
+                new DayCycleKey(5.5f, 0.07f, 12000f, moon, 0.15f),
+                new DayCycleKey(6.5f, 0.3f, 3200f, Color.white, 0.45f),
+                new DayCycleKey(8f, 1f, 6000f, Color.white, 0.8f),
+                new DayCycleKey(12f, 1f, 7000f, Color.white, 0.85f),
+                new DayCycleKey(17f, 1f, 6500f, Color.white, 0.85f),
+                new DayCycleKey(18.5f, 0.3f, 3000f, Color.white, 0.45f),
+                new DayCycleKey(19.5f, 0.07f, 12000f, moon, 0.15f),
+            }, new Color(0.04f, 0.045f, 0.055f), new Color(0.006f, 0.008f, 0.014f));
+            EditorUtility.SetDirty(profile);
+            AssetDatabase.SaveAssets();
+            return profile;
         }
 
         /// <summary>
