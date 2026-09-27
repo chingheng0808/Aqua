@@ -85,6 +85,7 @@ namespace Aquarium.Editor.Setup
         {
             var shader = Shader.Find(UnderwaterAbsorptionPass.ShaderName);
             var volumetricShader = Shader.Find(UnderwaterVolumetricPass.ShaderName);
+            var causticsBakeShader = Shader.Find(WaterGlobalsPass.BakeShaderName);
             foreach (var existing in rendererData.rendererFeatures)
             {
                 if (existing is not UnderwaterAbsorptionFeature underwater) continue;
@@ -101,6 +102,12 @@ namespace Aquarium.Editor.Setup
                     changes.Add($"{rendererData.name}：體積光 shader 參照已設定");
                     changed = true;
                 }
+                if (underwater.CausticsBakeShader != causticsBakeShader)
+                {
+                    underwater.CausticsBakeShader = causticsBakeShader;
+                    changes.Add($"{rendererData.name}：焦散烘焙 shader 參照已設定");
+                    changed = true;
+                }
                 if (changed)
                 {
                     EditorUtility.SetDirty(underwater);
@@ -113,6 +120,7 @@ namespace Aquarium.Editor.Setup
             feature.name = nameof(UnderwaterAbsorptionFeature);
             feature.Shader = shader;
             feature.VolumetricShader = volumetricShader;
+            feature.CausticsBakeShader = causticsBakeShader;
             AssetDatabase.AddObjectToAsset(feature, rendererData);
             AssetDatabase.TryGetGUIDAndLocalFileIdentifier(feature, out _, out long localId);
 

@@ -15,6 +15,7 @@ MonoBehaviour:
   m_Active: 1
   shader: {fileID: 4800000, guid: 3c5bff5a1bb8c4514b15c2bd5488376d, type: 3}
   volumetricShader: {fileID: 4800000, guid: 2ae1e9be9780e4700a535fd8c7b5a2a1, type: 3}
+  causticsBakeShader: {fileID: 4800000, guid: 0b9a45f8ea7d8486496cefe3d0f92f50, type: 3}
   injectionPoint: 400
 --- !u!114 &11400000
 MonoBehaviour:

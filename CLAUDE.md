@@ -64,7 +64,7 @@
 - Editor 沒有焦點時 Play 模式不推進幀。透過 MCP 在 Play 中量測時可設 `Application.runInBackground = true`，但在 Editor 裡這會直接寫回 ProjectSettings.asset 的 `runInBackground`，量完要用 `PlayerSettings.runInBackground = false` 還原
 - 執行期切換 `BurstCompiler.Options.EnableBurstCompilation` 對已經排程過的 Job 無效（仍跑 Burst 版本），不能拿來做 Mono／Burst 的效能對照
 - Editor（Metal）中 FrameTimingManager 的 GPU 時間與 ProfilerRecorder 的 GPU recorder 都不可靠（常為 0 或大於幀間隔），以幀間隔判斷；開著 Frame Debugger 視窗會讓每幀多十幾毫秒。比較兩種設定時在同一次 Play 中每 60 幀交替切換量測，避免溫度與前後次差異
-- 程序化焦散（Caustics.hlsl）每次計算是 3 色 × 2 層 × 9 格 Voronoi，很貴；像素量大的物件（水草）要共用一次計算、關掉色散（見 PlantLighting.hlsl）
+- 程序化焦散逐像素計算是 3 色 × 2 層 × 9 格 Voronoi，很貴；表面焦散改由 WaterGlobalsPass 每幀烘焙成可平鋪的 RG 貼圖（CausticsBake.shader），`AquaCausticsModulation` 只取樣貼圖。光柱與體積光仍直接呼叫 `AquaCausticsPattern`（參數不同）
 
 ## 專案管理（Linear）
 - 使用 Linear 管理所有工作，團隊為「Aquarium」（代號 AQ），專案為「擬真水族箱模擬器」

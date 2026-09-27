@@ -32,12 +32,15 @@ namespace Aquarium.Rendering
     {
         [SerializeField] private Shader shader;
         [SerializeField] private Shader volumetricShader;
+        [Tooltip("焦散貼圖烘焙（AQ-73）；留空時以 Shader.Find 尋找")]
+        [SerializeField] private Shader causticsBakeShader;
 
         [Tooltip("必須在 CopyColor（AfterRenderingSkybox 之後）之前，水面折射取到的 opaque texture 才含有水色")]
         [SerializeField] private RenderPassEvent injectionPoint = RenderPassEvent.AfterRenderingSkybox;
 
         private Material material;
         private Material volumetricMaterial;
+        private Material causticsBakeMaterial;
         private UnderwaterAbsorptionPass pass;
         private UnderwaterVolumetricPass volumetricPass;
         private WaterGlobalsPass globalsPass;
@@ -57,6 +60,12 @@ namespace Aquarium.Rendering
             set => volumetricShader = value;
         }
 
+        internal Shader CausticsBakeShader
+        {
+            get => causticsBakeShader;
+            set => causticsBakeShader = value;
+        }
+
         public override void Create()
         {
             if (shader == null) shader = Shader.Find(UnderwaterAbsorptionPass.ShaderName);
@@ -68,9 +77,12 @@ namespace Aquarium.Rendering
             CoreUtils.Destroy(volumetricMaterial);
             material = shader != null ? CoreUtils.CreateEngineMaterial(shader) : null;
             volumetricMaterial = runtimeVolumetricShader != null ? CoreUtils.CreateEngineMaterial(runtimeVolumetricShader) : null;
+            var runtimeBakeShader = causticsBakeShader != null ? causticsBakeShader : Shader.Find(WaterGlobalsPass.BakeShaderName);
+            CoreUtils.Destroy(causticsBakeMaterial);
+            causticsBakeMaterial = runtimeBakeShader != null ? CoreUtils.CreateEngineMaterial(runtimeBakeShader) : null;
             pass = new UnderwaterAbsorptionPass(material) { renderPassEvent = injectionPoint };
             volumetricPass = new UnderwaterVolumetricPass(volumetricMaterial) { renderPassEvent = injectionPoint };
-            globalsPass = new WaterGlobalsPass { renderPassEvent = RenderPassEvent.BeforeRenderingOpaques };
+            globalsPass = new WaterGlobalsPass(causticsBakeMaterial) { renderPassEvent = RenderPassEvent.BeforeRenderingOpaques };
             surfacePass = new WaterSurfacePass { renderPassEvent = injectionPoint };
             particlesPass = new WaterParticlesPass("AquaWaterParticles", "Aquarium Water Particles") { renderPassEvent = injectionPoint };
             shaftsPass = new WaterParticlesPass("AquaLightShafts", "Aquarium Light Shafts") { renderPassEvent = injectionPoint };
@@ -93,8 +105,11 @@ namespace Aquarium.Rendering
         {
             CoreUtils.Destroy(material);
             CoreUtils.Destroy(volumetricMaterial);
+            CoreUtils.Destroy(causticsBakeMaterial);
             material = null;
             volumetricMaterial = null;
+            causticsBakeMaterial = null;
+            WaterGlobalsPass.ReleaseCausticsTexture();
         }
     }
 
@@ -337,6 +352,13 @@ namespace Aquarium.Rendering
     /// </summary>
     internal sealed class WaterGlobalsPass : ScriptableRenderPass
     {
+        internal static void ReleaseCausticsTexture()
+        {
+            causticsTexture?.Release();
+            causticsTexture = null;
+            bakedFrame = -1;
+        }
+
         private static readonly int BoundsMinId = Shader.PropertyToID("_AquaWaterBoundsMin");
         private static readonly int BoundsMaxId = Shader.PropertyToID("_AquaWaterBoundsMax");
         private static readonly int AbsorptionId = Shader.PropertyToID("_AquaWaterAbsorption");
@@ -345,9 +367,22 @@ namespace Aquarium.Rendering
         private static readonly int CausticsParams1Id = Shader.PropertyToID("_AquaCausticsParams1");
         private static readonly int VolumetricParamsId = Shader.PropertyToID("_AquaVolumetricParams");
         private static readonly int VolumetricParams1Id = Shader.PropertyToID("_AquaVolumetricParams1");
+        private static readonly int CausticsTextureId = Shader.PropertyToID("_AquaCausticsTexture");
+
+        public const string BakeShaderName = "Hidden/Aquarium/CausticsBake";
+        /// <summary>焦散貼圖邊長（像素）；一個週期 8 格（Caustics.hlsl 的 AQUA_CAUSTICS_TILE），每格 64 像素。</summary>
+        private const int CausticsTextureSize = 512;
+
+        // 所有攝影機共用一張焦散貼圖，每幀只烘焙一次（Scene 視窗等其他攝影機直接沿用）。
+        private static RTHandle causticsTexture;
+        private static int bakedFrame = -1;
+        private readonly Material bakeMaterial;
 
         private sealed class PassData
         {
+            public Material BakeMaterial;
+            public TextureHandle CausticsTexture;
+            public bool Bake;
             public Vector4 BoundsMin;
             public Vector4 BoundsMax;
             public Vector4 Absorption;
@@ -358,8 +393,9 @@ namespace Aquarium.Rendering
             public Vector4 VolumetricParams1;
         }
 
-        public WaterGlobalsPass()
+        public WaterGlobalsPass(Material causticsBakeMaterial)
         {
+            bakeMaterial = causticsBakeMaterial;
             profilingSampler = new ProfilingSampler("Aquarium Water Globals");
         }
 
@@ -382,6 +418,19 @@ namespace Aquarium.Rendering
                 data.VolumetricParams = settings != null ? settings.VolumetricParams : Vector4.zero;
                 data.VolumetricParams1 = settings != null ? settings.VolumetricParams1 : Vector4.zero;
 
+                // 焦散貼圖（AQ-73）：有焦散時每幀烘焙一次，之後的不透明與水下 shader 只取樣貼圖。
+                data.Bake = causticsActive && bakeMaterial != null && bakedFrame != Time.frameCount;
+                data.BakeMaterial = bakeMaterial;
+                if (causticsActive && bakeMaterial != null)
+                {
+                    if (causticsTexture == null)
+                        causticsTexture = RTHandles.Alloc(CausticsTextureSize, CausticsTextureSize, colorFormat: GraphicsFormat.R16G16_SFloat,
+                            filterMode: FilterMode.Bilinear, wrapMode: TextureWrapMode.Repeat, name: "_AquaCausticsTexture");
+                    data.CausticsTexture = renderGraph.ImportTexture(causticsTexture);
+                    builder.UseTexture(data.CausticsTexture, AccessFlags.ReadWrite);
+                    if (data.Bake) bakedFrame = Time.frameCount;
+                }
+
                 // 沒有任何輸出附件，必須明確禁止剔除，否則 Render Graph 會把這個 pass 丟掉。
                 builder.AllowPassCulling(false);
                 builder.AllowGlobalStateModification(true);
@@ -396,6 +445,13 @@ namespace Aquarium.Rendering
                     cmd.SetGlobalVector(CausticsParams1Id, d.CausticsParams1);
                     cmd.SetGlobalVector(VolumetricParamsId, d.VolumetricParams);
                     cmd.SetGlobalVector(VolumetricParams1Id, d.VolumetricParams1);
+                    if (!d.CausticsTexture.IsValid()) return;
+                    if (d.Bake)
+                    {
+                        cmd.SetRenderTarget(d.CausticsTexture);
+                        cmd.DrawProcedural(Matrix4x4.identity, d.BakeMaterial, 0, MeshTopology.Triangles, 3);
+                    }
+                    cmd.SetGlobalTexture(CausticsTextureId, d.CausticsTexture);
                 });
             }
         }

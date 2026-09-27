@@ -26,7 +26,8 @@ float2 AquaCausticsHash2(float2 p)
 }
 
 // 單層動態 Voronoi 的網紋亮度（0～1），細胞邊界最亮。
-float AquaCausticsLayer(float2 p, float time, float width, float sharpness)
+// period > 0 時細胞雜湊以 period 格為週期重複，圖案可以無縫平鋪（烘焙焦散貼圖用，AQ-73）。
+float AquaCausticsLayer(float2 p, float time, float width, float sharpness, float period)
 {
     float2 cell = floor(p);
     float2 f = frac(p);
@@ -39,7 +40,9 @@ float AquaCausticsLayer(float2 p, float time, float width, float sharpness)
         for (int x = -1; x <= 1; x++)
         {
             float2 g = float2(x, y);
-            float2 h = AquaCausticsHash2(cell + g);
+            float2 id = cell + g;
+            if (period > 0.0) id -= period * floor(id / period);
+            float2 h = AquaCausticsHash2(id);
             // 每個特徵點以各自的頻率與相位繞圈，細胞形狀才會持續扭動而非整片平移。
             float2 o = 0.5 + 0.45 * sin(time * (0.6 + 0.8 * h.yx) + 6.2831853 * h);
             float2 r = g + o - f;
@@ -64,8 +67,25 @@ float AquaCausticsPattern(float2 p, float time, float width, float sharpness)
 {
     // 第二層旋轉約 37° 並放大 1.31 倍，兩層網格不會對齊。
     const float2x2 rotation = float2x2(0.7986, -0.6018, 0.6018, 0.7986);
-    float a = AquaCausticsLayer(p + float2(0.31, 0.17) * time, time, width, sharpness);
-    float b = AquaCausticsLayer(mul(rotation, p) * 1.31 + float2(-0.23, 0.29) * time, time * 1.13, width, sharpness);
+    float a = AquaCausticsLayer(p + float2(0.31, 0.17) * time, time, width, sharpness, 0.0);
+    float b = AquaCausticsLayer(mul(rotation, p) * 1.31 + float2(-0.23, 0.29) * time, time * 1.13, width, sharpness, 0.0);
+    return min(a, b);
+}
+
+// 焦散貼圖（AQ-73）：WaterGlobalsPass 每幀把兩層「只含細胞扭動、不含捲動」的圖案烘焙成可平鋪的 RG 貼圖
+// （R = 第一層、G = 第二層，AQUA_CAUSTICS_TILE 格一個週期），捲動與第二層的旋轉縮放在取樣時套用，
+// 結果與 AquaCausticsPattern 相同，但每次只要兩次貼圖取樣，不必逐像素算 18 格 Voronoi。
+#define AQUA_CAUSTICS_TILE 8.0
+TEXTURE2D(_AquaCausticsTexture);
+SAMPLER(sampler_AquaCausticsTexture);
+
+float AquaCausticsPatternBaked(float2 p, float time)
+{
+    const float2x2 rotation = float2x2(0.7986, -0.6018, 0.6018, 0.7986);
+    float2 uvA = (p + float2(0.31, 0.17) * time) / AQUA_CAUSTICS_TILE;
+    float2 uvB = (mul(rotation, p) * 1.31 + float2(-0.23, 0.29) * time) / AQUA_CAUSTICS_TILE;
+    float a = SAMPLE_TEXTURE2D_LOD(_AquaCausticsTexture, sampler_AquaCausticsTexture, uvA, 0).r;
+    float b = SAMPLE_TEXTURE2D_LOD(_AquaCausticsTexture, sampler_AquaCausticsTexture, uvB, 0).g;
     return min(a, b);
 }
 
@@ -103,21 +123,19 @@ bool AquaCausticsSetup(half3 lightDirectionWS, float3 positionWS, out float2 p, 
 half3 AquaCausticsModulation(float2 p, float depth, bool dispersion)
 {
     float time = _Time.y * _AquaCausticsParams0.z;
-    float width = max(_AquaCausticsParams1.z, 1e-3);
-    float sharpness = _AquaCausticsParams1.y;
 
     float3 pattern;
     if (dispersion)
     {
         // 色散：R、B 往相反方向錯開，偏移隨水深增加（色散在光程上累積）。
         float2 offset = float2(0.7071, 0.7071) * (_AquaCausticsParams0.w * (0.5 + depth * 4.0) / max(_AquaCausticsParams0.y, 1e-4));
-        pattern.r = AquaCausticsPattern(p + offset, time, width, sharpness);
-        pattern.g = AquaCausticsPattern(p, time, width, sharpness);
-        pattern.b = AquaCausticsPattern(p - offset, time, width, sharpness);
+        pattern.r = AquaCausticsPatternBaked(p + offset, time);
+        pattern.g = AquaCausticsPatternBaked(p, time);
+        pattern.b = AquaCausticsPatternBaked(p - offset, time);
     }
     else
     {
-        pattern = AquaCausticsPattern(p, time, width, sharpness).xxx;
+        pattern = AquaCausticsPatternBaked(p, time).xxx;
     }
 
     // 0.35 底光 + 亮紋；係數讓整體平均接近 1（實測後校正）。
