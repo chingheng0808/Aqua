@@ -89,6 +89,10 @@ namespace Aquarium.Plants
         public int BatchCount => batches.Count;
         /// <summary>最近一次提交時，通過剔除而實際繪製的批次數。</summary>
         public int LastSubmittedBatches { get; private set; }
+        /// <summary>最近一幀提交（含資料變動時的重建）在主執行緒配置的位元組數。</summary>
+        public long LastFrameAllocatedBytes { get; private set; }
+        private int allocationFrame = -1;
+        private static readonly Unity.Profiling.ProfilerMarker SubmitMarker = new Unity.Profiling.ProfilerMarker("Aquarium.PlantField.Submit");
 
         public PlantInstance this[int index] => instances[index];
 
@@ -215,6 +219,19 @@ namespace Aquarium.Plants
         private void OnBeginCameraRendering(ScriptableRenderContext context, Camera camera)
         {
             if (camera.cameraType == CameraType.Preview || camera.cameraType == CameraType.Reflection) return;
+            // 量測（AQ-73）：同一幀多台攝影機的提交時間與配置量累加。
+            if (allocationFrame != Time.frameCount)
+            {
+                allocationFrame = Time.frameCount;
+                LastFrameAllocatedBytes = 0;
+            }
+            var before = GC.GetAllocatedBytesForCurrentThread();
+            using (SubmitMarker.Auto()) Submit(camera);
+            LastFrameAllocatedBytes += GC.GetAllocatedBytesForCurrentThread() - before;
+        }
+
+        private void Submit(Camera camera)
+        {
             if (dirty) Rebuild();
             if (buffer == null) return;
 

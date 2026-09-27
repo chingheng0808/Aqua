@@ -168,12 +168,12 @@ Shader "Aquarium/Plant"
                 inputData.normalizedScreenSpaceUV = GetNormalizedScreenSpaceUV(input.positionCS);
                 inputData.shadowMask = half4(1, 1, 1, 1);
 
-                half4 color = AquaFragmentPBR(inputData, surfaceData);
+                half3 transmitted;
+                half4 color = PlantFragmentLighting(inputData, surfaceData, _TransmissionPower, transmitted);
 
                 // 透射：葉片越薄（color.a 越小）透得越多，葉脈處較不透光。
                 half thickness = input.color.a;
                 half transmittance = (1.0 - thickness * _ThicknessInfluence) * (1.0 - vein * 0.7) * heightAO;
-                half3 transmitted = PlantTransmission(inputData, _TransmissionPower);
                 // 透過來的光保留葉片本身的色相（開根號提高亮度而不改色相），再帶一點葉綠素的黃綠。
                 half3 transmissionTint = sqrt(max(input.color.rgb, 0.0)) * _TransmissionColor.rgb;
                 color.rgb += transmitted * transmissionTint * (transmittance * _TransmissionStrength * 0.5);

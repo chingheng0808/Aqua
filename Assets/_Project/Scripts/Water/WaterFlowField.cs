@@ -49,6 +49,7 @@ namespace Aquarium.Water
         /// <summary>沒有流場時的全域預設貼圖（零流速）。</summary>
         private static Texture3D zeroTexture;
         private static readonly ProfilerMarker RebuildMarker = new ProfilerMarker("Aquarium.WaterFlow.Rebuild");
+        private static readonly ProfilerMarker UploadMarker = new ProfilerMarker("Aquarium.WaterFlow.Upload");
         private NativeArray<float3> previous;
         private NativeArray<float3> current;
         private NativeArray<FlowSourceData> sourceData;
@@ -191,9 +192,12 @@ namespace Aquarium.Water
         private void Upload(Texture3D texture, NativeArray<float3> data)
         {
             if (texture == null || !data.IsCreated) return;
-            for (var i = 0; i < data.Length; i++) uploadStaging[i] = new half4(new float4(data[i], 0f));
-            texture.SetPixelData(uploadStaging, 0);
-            texture.Apply(false, false);
+            using (UploadMarker.Auto())
+            {
+                for (var i = 0; i < data.Length; i++) uploadStaging[i] = new half4(new float4(data[i], 0f));
+                texture.SetPixelData(uploadStaging, 0);
+                texture.Apply(false, false);
+            }
         }
 
         private void PublishGlobals()

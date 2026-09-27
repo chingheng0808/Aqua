@@ -69,46 +69,74 @@ float AquaCausticsPattern(float2 p, float time, float width, float sharpness)
     return min(a, b);
 }
 
-// 某盞燈照到 positionWS 時的焦散調變（RGB 乘數）。水體外、燈從下方來、表面朝下時為 1。
-// 平均約為 1：亮紋 > 1、細胞內部 < 1，只重新分配光而不整體增亮。
-half3 AquaCausticsLightScale(half3 lightDirectionWS, float3 positionWS, half3 normalWS)
+// 焦散的投影（AQ-73 拆出，供水草共用一次計算）：把 positionWS 沿燈的方向推回水面，
+// 回傳圖案座標 p（以細胞為單位）、水深與不含表面法線的權重。水體外、燈從下方來或權重過小時回傳 false。
+bool AquaCausticsSetup(half3 lightDirectionWS, float3 positionWS, out float2 p, out float depth, out float baseWeight)
 {
+    p = 0.0;
+    depth = 0.0;
+    baseWeight = 0.0;
     float intensity = _AquaCausticsParams0.x;
     if (intensity <= 0.0)
-        return 1.0;
+        return false;
 
     // 只在水體內（含底面、容許一點誤差：底砂上緣剛好等於水體底面）。
     const float epsilon = 0.01;
     bool3 inside = positionWS >= _AquaWaterBoundsMin - epsilon && positionWS <= _AquaWaterBoundsMax + epsilon;
     if (!all(inside))
-        return 1.0;
+        return false;
 
-    float depth = max(_AquaWaterBoundsMax.y - positionWS.y, 0.0);
-    // 光從上方射入水面才有焦散；表面越朝上越明顯（側面會被垂直投影拉成長條）。
-    float weight = intensity * saturate(lightDirectionWS.y) * saturate(normalWS.y)
-                 * exp(-depth * _AquaCausticsParams1.x);
-    if (weight <= 1e-4)
-        return 1.0;
+    depth = max(_AquaWaterBoundsMax.y - positionWS.y, 0.0);
+    // 光從上方射入水面才有焦散。
+    baseWeight = intensity * saturate(lightDirectionWS.y) * exp(-depth * _AquaCausticsParams1.x);
+    if (baseWeight <= 1e-4)
+        return false;
 
     // 沿光線方向推回水面。lightDirectionWS 由表面指向燈，y 已保證 > 0。
     float2 surfaceXZ = positionWS.xz + lightDirectionWS.xz / max(lightDirectionWS.y, 0.2) * depth;
+    p = surfaceXZ / max(_AquaCausticsParams0.y, 1e-4);
+    return true;
+}
 
-    float scale = max(_AquaCausticsParams0.y, 1e-4);
-    float2 p = surfaceXZ / scale;
+// 焦散圖案換算成的光線乘數（尚未套用權重）。平均約為 1：亮紋 > 1、細胞內部 < 1。
+// dispersion 為 false 時三色共用一次圖案（水草用，計算量為三分之一，少了邊緣的色散）。
+half3 AquaCausticsModulation(float2 p, float depth, bool dispersion)
+{
     float time = _Time.y * _AquaCausticsParams0.z;
     float width = max(_AquaCausticsParams1.z, 1e-3);
     float sharpness = _AquaCausticsParams1.y;
-    // 色散：R、B 往相反方向錯開，偏移隨水深增加（色散在光程上累積）。
-    float2 dispersion = float2(0.7071, 0.7071) * (_AquaCausticsParams0.w * (0.5 + depth * 4.0) / scale);
 
     float3 pattern;
-    pattern.r = AquaCausticsPattern(p + dispersion, time, width, sharpness);
-    pattern.g = AquaCausticsPattern(p, time, width, sharpness);
-    pattern.b = AquaCausticsPattern(p - dispersion, time, width, sharpness);
+    if (dispersion)
+    {
+        // 色散：R、B 往相反方向錯開，偏移隨水深增加（色散在光程上累積）。
+        float2 offset = float2(0.7071, 0.7071) * (_AquaCausticsParams0.w * (0.5 + depth * 4.0) / max(_AquaCausticsParams0.y, 1e-4));
+        pattern.r = AquaCausticsPattern(p + offset, time, width, sharpness);
+        pattern.g = AquaCausticsPattern(p, time, width, sharpness);
+        pattern.b = AquaCausticsPattern(p - offset, time, width, sharpness);
+    }
+    else
+    {
+        pattern = AquaCausticsPattern(p, time, width, sharpness).xxx;
+    }
 
     // 0.35 底光 + 亮紋；係數讓整體平均接近 1（實測後校正）。
-    half3 modulated = 0.35 + pattern * 2.6;
-    return lerp(1.0, modulated, saturate(weight));
+    return 0.35 + pattern * 2.6;
+}
+
+// 某盞燈照到 positionWS 時的焦散調變（RGB 乘數）。水體外、燈從下方來、表面朝下時為 1。
+// 表面越朝上越明顯（側面會被垂直投影拉成長條）。
+half3 AquaCausticsLightScale(half3 lightDirectionWS, float3 positionWS, half3 normalWS)
+{
+    float2 p;
+    float depth;
+    float baseWeight;
+    if (!AquaCausticsSetup(lightDirectionWS, positionWS, p, depth, baseWeight))
+        return 1.0;
+    float weight = baseWeight * saturate(normalWS.y);
+    if (weight <= 1e-4)
+        return 1.0;
+    return lerp(1.0, AquaCausticsModulation(p, depth, true), saturate(weight));
 }
 
 #endif
