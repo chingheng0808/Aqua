@@ -122,7 +122,8 @@ namespace Aquarium.Editor.Setup
                     Require(jump < 1e-3f, $"交還 Brain 時跳鏡 {jump * 1000f:F1} mm");
                     aquascapeReport = $"造景模式進出：暫停 Brain、{steps} 步回到正面觀賞後交還，交接位移 {jump * 1000f:F2} mm";
                 }
-                Debug.Log($"[AQ-77] 攝影機模式驗證通過：過渡中途在兩台相機之間、結束後與相機一致（{string.Join("、", reports)}）；C 依序循環；{aquascapeReport}");
+                var gradingReport = ValidateGrading();
+                Debug.Log($"[AQ-77] 攝影機模式驗證通過：{gradingReport}；過渡中途在兩台相機之間、結束後與相機一致（{string.Join("、", reports)}）；C 依序循環；{aquascapeReport}");
             }
             catch (Exception exception)
             {
@@ -138,6 +139,45 @@ namespace Aquarium.Editor.Setup
                 rig.SetMode(savedMode);
                 cameraTransform.SetPositionAndRotation(savedPosition, savedRotation);
                 typeof(AquariumCameraRig).GetField("suspended", Flags).SetValue(rig, false);
+            }
+        }
+
+        /// <summary>
+        /// 色溫換算（AQ-78）：6500 K 接近中性、越暖越往負（畫面變冷來抵銷）、越冷越往正，且單調；
+        /// ShowcaseGrading 改燈具色溫後套用的 temperature 跟著變。
+        /// </summary>
+        private static string ValidateGrading()
+        {
+            var neutral = ShowcaseGrading.TemperatureFor(6500f);
+            Require(Mathf.Abs(neutral) < 3f, $"6500 K 應接近中性（temperature {neutral:F1}）");
+            var previous = float.NegativeInfinity;
+            for (var k = 2000f; k <= 16000f; k += 250f)
+            {
+                var t = ShowcaseGrading.TemperatureFor(k);
+                Require(t >= previous - 1e-4f, $"色溫換算不是單調遞增（{k} K：{t:F1}）");
+                previous = t;
+            }
+            var warm = ShowcaseGrading.TemperatureFor(3000f);
+            var cool = ShowcaseGrading.TemperatureFor(12000f);
+            Require(warm < -30f && cool > 20f, $"暖光與冷光的校正方向不對（3000 K {warm:F1}、12000 K {cool:F1}）");
+            var grading = Object.FindAnyObjectByType<ShowcaseGrading>();
+            if (grading == null) return $"色溫換算：3000 K → {warm:F0}、6500 K → {neutral:F0}、12000 K → {cool:F0}（場景沒有 ShowcaseGrading）";
+            var saved = grading.LampKelvin;
+            try
+            {
+                grading.LampKelvin = 5000f;
+                typeof(ShowcaseGrading).GetMethod("Apply", Flags).Invoke(grading, null);
+                var at5000 = grading.AppliedTemperature;
+                grading.LampKelvin = 8000f;
+                typeof(ShowcaseGrading).GetMethod("Apply", Flags).Invoke(grading, null);
+                var at8000 = grading.AppliedTemperature;
+                Require(at5000 < 0f && at8000 > 0f, $"改燈具色溫後白平衡沒有跟著校正（5000 K {at5000:F1}、8000 K {at8000:F1}）");
+                return $"色溫換算：3000 K → {warm:F0}、6500 K → {neutral:F0}、12000 K → {cool:F0}，場景白平衡 5000 K → {at5000:F0}、8000 K → {at8000:F0}";
+            }
+            finally
+            {
+                grading.LampKelvin = saved;
+                typeof(ShowcaseGrading).GetMethod("Apply", Flags).Invoke(grading, null);
             }
         }
 

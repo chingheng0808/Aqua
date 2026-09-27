@@ -6,19 +6,22 @@ using Aquarium.Viewing;
 using Unity.Cinemachine;
 using UnityEditor;
 using UnityEngine;
+using UnityEngine.Rendering;
+using UnityEngine.Rendering.Universal;
 using UnityEngine.SceneManagement;
 
 namespace Aquarium.Editor.Setup
 {
     /// <summary>
     /// 階段 6 的驗收場景（AQ-77）：以 Build Aquascape Scene 的流程重建 AquariumShowcase.unity，
-    /// 再加入觀賞攝影機（Cinemachine：正面觀賞、微距、跟拍）。內容與既有檔案只差 fileID 時保留原檔。
-    /// 後製、日夜週期在後續 issue 加進 <see cref="Build"/>。
+    /// 再加入觀賞攝影機（Cinemachine：正面觀賞、微距、跟拍）與後製（AQ-78）。內容與既有檔案只差 fileID 時保留原檔。
+    /// 日夜週期在後續 issue 加進 <see cref="Build"/>。
     /// </summary>
     public static class BuildShowcaseScene
     {
         internal const string ScenePath = "Assets/_Project/Scenes/AquariumShowcase.unity";
         internal const string NoisePath = "Assets/_Project/Data/Camera/CameraNoise_Breathing.asset";
+        internal const string ProfilePath = "Assets/_Project/Data/Rendering/Showcase_VolumeProfile.asset";
         private const string RootName = "Showcase";
         private const int FishCount = 14;
 
@@ -73,8 +76,84 @@ namespace Aquarium.Editor.Setup
                 Object.FindAnyObjectByType<AquascapeMode>());
             rig.SetMode(ViewMode.Front);
 
+            BuildPostProcessing(root.transform, camera);
+
             Debug.Log("[Aquarium] Build Showcase Scene：觀賞攝影機（正面觀賞、微距、跟拍）已建立；按 1／2／3／C 切換。");
             return root;
+        }
+
+        /// <summary>
+        /// 後製（AQ-78）：主攝影機開啟 Post Processing；兩個全域 Volume ——
+        /// 「Showcase Volume」是固定的後製資產，「Showcase Grading」由 ShowcaseGrading 在執行期建立白平衡與景深（不存檔）。
+        /// </summary>
+        private static void BuildPostProcessing(Transform root, Camera camera)
+        {
+            var cameraData = camera.GetUniversalAdditionalCameraData();
+            cameraData.renderPostProcessing = true;
+
+            var volumes = new GameObject("PostProcessing").transform;
+            volumes.SetParent(root, false);
+            var fixedVolume = new GameObject("Showcase Volume").AddComponent<Volume>();
+            fixedVolume.transform.SetParent(volumes, false);
+            fixedVolume.isGlobal = true;
+            fixedVolume.priority = 10f;
+            fixedVolume.sharedProfile = SaveProfile();
+            var grading = new GameObject("Showcase Grading").AddComponent<Volume>();
+            grading.transform.SetParent(volumes, false);
+            grading.isGlobal = true;
+            grading.priority = 11f;
+            grading.gameObject.AddComponent<ShowcaseGrading>();
+        }
+
+        /// <summary>
+        /// 固定的後製參數，覆寫既有資產並保留 GUID：
+        /// ACES Tonemapping（高光柔和地收進白色，燈具與水面反光不會硬切；中間調較暗，以曝光補償 +0.35 EV）、
+        /// 輕微 Bloom（門檻 0.9，只有燈具、水面高光與焦散亮點溢光）、細的底片顆粒、極輕的暗角。
+        /// </summary>
+        private static VolumeProfile SaveProfile()
+        {
+            Directory.CreateDirectory(Path.GetDirectoryName(ProfilePath));
+            var profile = AssetDatabase.LoadAssetAtPath<VolumeProfile>(ProfilePath);
+            if (profile == null)
+            {
+                profile = ScriptableObject.CreateInstance<VolumeProfile>();
+                AssetDatabase.CreateAsset(profile, ProfilePath);
+            }
+            T Get<T>() where T : VolumeComponent
+            {
+                if (profile.TryGet<T>(out var component)) return component;
+                component = profile.Add<T>(true);
+                component.name = typeof(T).Name;
+                AssetDatabase.AddObjectToAsset(component, profile);
+                return component;
+            }
+
+            var tonemapping = Get<Tonemapping>();
+            tonemapping.mode.Override(TonemappingMode.ACES);
+
+            var adjustments = Get<ColorAdjustments>();
+            adjustments.postExposure.Override(0.35f);
+            adjustments.contrast.Override(8f);
+            adjustments.saturation.Override(6f);
+
+            var bloom = Get<Bloom>();
+            bloom.threshold.Override(0.9f);
+            bloom.intensity.Override(0.6f);
+            bloom.scatter.Override(0.7f);
+
+            var grain = Get<FilmGrain>();
+            grain.type.Override(FilmGrainLookup.Thin1);
+            grain.intensity.Override(0.18f);
+            grain.response.Override(0.8f);
+
+            var vignette = Get<Vignette>();
+            vignette.intensity.Override(0.2f);
+            vignette.smoothness.Override(0.45f);
+
+            foreach (var component in profile.components) EditorUtility.SetDirty(component);
+            EditorUtility.SetDirty(profile);
+            AssetDatabase.SaveAssets();
+            return profile;
         }
 
         private static CinemachineCamera CreateCamera(string name, Transform parent, Vector3 position, Quaternion rotation, float fieldOfView, Camera reference)
