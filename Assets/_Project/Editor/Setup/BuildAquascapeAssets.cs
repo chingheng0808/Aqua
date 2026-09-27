@@ -38,7 +38,7 @@ namespace Aquarium.Editor.Setup
             Directory.CreateDirectory(MeshFolder);
             Directory.CreateDirectory(DataFolder);
             AssetDatabase.Refresh();
-            if (AssetDatabase.LoadAssetAtPath<PlantProfile>(BuildPlantSpecies.EleocharisPath) == null) BuildPlantSpecies.Run();
+            if (AssetDatabase.LoadAssetAtPath<PlantProfile>(BuildPlantSpecies.JavaMossPath) == null) BuildPlantSpecies.Run();
 
             // 頂點色是符合實物的反照率；目前場景的燈光在沒有色調映射時偏亮（中灰就會過曝成白），
             // 先以材質底色壓暗，與底砂的亮度一致。階段 6 加入色調映射後再調回。
@@ -77,6 +77,7 @@ namespace Aquarium.Editor.Setup
                 AssetDatabase.LoadAssetAtPath<PlantProfile>(BuildPlantSpecies.EleocharisPath),
                 AssetDatabase.LoadAssetAtPath<PlantProfile>(BuildPlantSpecies.RotalaPath),
                 AssetDatabase.LoadAssetAtPath<PlantProfile>(BuildPlantSpecies.VallisneriaPath),
+                AssetDatabase.LoadAssetAtPath<PlantProfile>(BuildPlantSpecies.JavaMossPath),
             });
             serialized.ApplyModifiedPropertiesWithoutUndo();
             EditorUtility.SetDirty(catalog);

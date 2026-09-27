@@ -23,6 +23,8 @@ namespace Aquarium.Aquascape
     {
         public readonly AquascapeOperationKind Kind;
         public readonly HardscapeObject Target;
+        /// <summary>造景物的識別碼（AQ-75）；重建時沿用，附生水草才找得到附著對象。</summary>
+        public readonly int TargetId;
         public readonly HardscapeProfile Profile;
         public readonly HardscapePose Before;
         public readonly HardscapePose After;
@@ -35,10 +37,11 @@ namespace Aquarium.Aquascape
 
         public AquascapeOperation(AquascapeOperationKind kind, HardscapeObject target, HardscapeProfile profile,
             HardscapePose before, HardscapePose after, PlantField field = null,
-            PlantInstance[] addedPlants = null, PlantInstance[] removedPlants = null)
+            PlantInstance[] addedPlants = null, PlantInstance[] removedPlants = null, int targetId = 0)
         {
             Kind = kind;
             Target = target;
+            TargetId = targetId != 0 ? targetId : target != null ? target.Id : 0;
             Profile = profile;
             Before = before;
             After = after;
@@ -49,7 +52,7 @@ namespace Aquarium.Aquascape
 
         /// <summary>同一筆紀錄改指向另一個物件（復原或重做重新建立造景物後使用）。</summary>
         public AquascapeOperation WithTarget(HardscapeObject target) =>
-            new AquascapeOperation(Kind, target, Profile, Before, After, Field, AddedPlants, RemovedPlants);
+            new AquascapeOperation(Kind, target, Profile, Before, After, Field, AddedPlants, RemovedPlants, TargetId);
     }
 
     /// <summary>
@@ -58,6 +61,7 @@ namespace Aquarium.Aquascape
     /// 拖曳、連續旋轉這類持續的操作用 <see cref="BeginGesture"/>／<see cref="EndGesture"/> 包起來，只發出一筆紀錄。
     /// 水草筆刷與橡皮擦（AQ-69）以 <see cref="BeginStroke"/>／<see cref="EndStroke"/> 包起來；
     /// 放置或移動造景物時，被它蓋住的水草一併刪除，記在同一筆操作裡。
+    /// 附生水草（AQ-75）跟著造景物移動；刪除造景物時附生在上面的水草一併刪除，記在同一筆操作裡。
     /// </summary>
     [DisallowMultipleComponent]
     public sealed class AquascapeOperations : MonoBehaviour
@@ -123,7 +127,11 @@ namespace Aquarium.Aquascape
             if (gestureTarget == item) gestureTarget = null;
             var pose = item.Pose;
             var profile = item.Profile;
-            Performed?.Invoke(new AquascapeOperation(AquascapeOperationKind.DeleteHardscape, item, profile, pose, pose));
+            var attached = RemoveAttached(item);
+            Performed?.Invoke(new AquascapeOperation(AquascapeOperationKind.DeleteHardscape, item, profile, pose, pose,
+                plants, null, attached));
+            // 先停用：立刻從 Active、魚的障礙物與流場衰減體中移除，Play 中 Destroy 延到幀尾也不影響。
+            item.gameObject.SetActive(false);
             if (Application.isPlaying) Destroy(item.gameObject); else DestroyImmediate(item.gameObject);
         }
 
@@ -149,11 +157,24 @@ namespace Aquarium.Aquascape
                 plants, null, covered));
         }
 
-        /// <summary>刪除根部落在造景物佔地範圍內的水草，回傳被刪除的資料。</summary>
+        /// <summary>刪除根部落在造景物佔地範圍內的底砂水草（附生水草不受影響），回傳被刪除的資料。</summary>
         public PlantInstance[] RemoveCovered(HardscapeObject item)
         {
             if (plants == null || item == null) return Array.Empty<PlantInstance>();
-            plants.QueryRadius(item.transform.position, item.FootprintRadius * coverScale, query);
+            plants.QueryRadius(item.transform.position, item.FootprintRadius * coverScale, query, null, substrateOnly: true);
+            return RemoveQueried();
+        }
+
+        /// <summary>刪除附生在造景物上的水草（AQ-75），回傳被刪除的資料。</summary>
+        public PlantInstance[] RemoveAttached(HardscapeObject item)
+        {
+            if (plants == null || item == null) return Array.Empty<PlantInstance>();
+            plants.QueryHosted(item.Id, query);
+            return RemoveQueried();
+        }
+
+        private PlantInstance[] RemoveQueried()
+        {
             if (query.Count == 0) return Array.Empty<PlantInstance>();
             var removed = new PlantInstance[query.Count];
             for (var i = 0; i < query.Count; i++) removed[i] = plants[query[i]];
@@ -173,7 +194,21 @@ namespace Aquarium.Aquascape
         public int AddPlant(PlantProfile profile, int variant, Vector3 position, float yaw, float scale, float tint)
         {
             if (plants == null || profile == null) return -1;
-            var index = plants.Add(profile, variant, position, yaw, scale, tint);
+            return Record(plants.Add(profile, variant, position, yaw, scale, tint));
+        }
+
+        /// <summary>在造景物表面種一株附生水草（AQ-75）：position、normal 為世界座標，轉成造景物的本地座標記錄。</summary>
+        public int AddAttachedPlant(PlantProfile profile, int variant, HardscapeObject host, Vector3 position, Vector3 normal,
+            float yaw, float scale, float tint)
+        {
+            if (plants == null || profile == null || host == null) return -1;
+            var hostTransform = host.transform;
+            return Record(plants.AddAttached(profile, variant, host.Id, hostTransform.localToWorldMatrix,
+                hostTransform.InverseTransformPoint(position), hostTransform.InverseTransformDirection(normal), yaw, scale, tint));
+        }
+
+        private int Record(int index)
+        {
             var instance = plants[index];
             if (inStroke) strokeAdded.Add(instance);
             else Performed?.Invoke(new AquascapeOperation(AquascapeOperationKind.PaintPlants, null, null, default, default,

@@ -14,6 +14,7 @@ MonoBehaviour:
   m_EditorClassIdentifier: Aquarium.Runtime::Aquarium.Plants.PlantProfile
   displayName: "\u82E6\u8349"
   kind: 1
+  epiphyte: 0
   variants:
   - {fileID: 4300000, guid: 5b367bd10431a4ea0bba266551b0e642, type: 2}
   - {fileID: 4300000, guid: 823c5ce2a3a284a47a9c659619c57afa, type: 2}

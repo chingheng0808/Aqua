@@ -15,12 +15,16 @@ namespace Aquarium.Editor.Setup
         internal const int StemVariantCount = 4;
         internal const int RibbonVariantCount = 3;
         internal const int CarpetVariantCount = 4;
+        internal const int MossVariantCount = 3;
         /// <summary>草皮每叢的三角形預算：要以 instancing 鋪上數千叢。</summary>
         private const int CarpetTriangleBudget = 200;
+        /// <summary>莫絲每團的三角形預算：一根沉木上會刷幾百團。</summary>
+        private const int MossTriangleBudget = 420;
 
         internal static string StemMeshPath(int variant) => $"{MeshFolder}/Plant_Rotala_{variant}.asset";
         internal static string RibbonMeshPath(int variant) => $"{MeshFolder}/Plant_Vallisneria_{variant}.asset";
         internal static string CarpetMeshPath(int variant) => $"{MeshFolder}/Plant_Eleocharis_{variant}.asset";
+        internal static string MossMeshPath(int variant) => $"{MeshFolder}/Plant_JavaMoss_{variant}.asset";
 
         [MenuItem("Aquarium/Setup/Generate Plant Meshes")]
         public static void Run()
@@ -47,6 +51,14 @@ namespace Aquarium.Editor.Setup
                 report.Add($"　{Path.GetFileName(CarpetMeshPath(v))}：{mesh.vertexCount} 頂點、{triangles} 三角形（預算 {CarpetTriangleBudget}）、高 {mesh.bounds.max.y * 100f:F1} cm");
                 if (triangles > CarpetTriangleBudget) Debug.LogError($"[Aquarium] 草皮網格 {CarpetMeshPath(v)} 超出三角形預算：{triangles} > {CarpetTriangleBudget}");
                 SaveMesh(mesh, CarpetMeshPath(v));
+            }
+            for (var v = 0; v < MossVariantCount; v++)
+            {
+                var mesh = BuildJavaMoss(v);
+                var triangles = mesh.triangles.Length / 3;
+                report.Add($"　{Path.GetFileName(MossMeshPath(v))}：{mesh.vertexCount} 頂點、{triangles} 三角形（預算 {MossTriangleBudget}）、高 {mesh.bounds.max.y * 100f:F1} cm");
+                if (triangles > MossTriangleBudget) Debug.LogError($"[Aquarium] 莫絲網格 {MossMeshPath(v)} 超出三角形預算：{triangles} > {MossTriangleBudget}");
+                SaveMesh(mesh, MossMeshPath(v));
             }
             AssetDatabase.SaveAssets();
             Debug.Log("[Aquarium] 水草網格已產生：\n" + string.Join("\n", report));
@@ -188,6 +200,60 @@ namespace Aquarium.Editor.Setup
                     lengthSegments: 4, widthSegments: 1, thickness: 0.7f);
             }
             return builder.Build($"Plant_Eleocharis_{variant}");
+        }
+
+        // ------------------------------------------------------------------
+        // 附生：莫絲（Taxiphyllum barbieri，AQ-75）
+        // ------------------------------------------------------------------
+
+        /// <summary>
+        /// 一團約 2.5～3.5 cm 寬、1 cm 高的莫絲：20 多根細絲從中心往外斜長並拱垂，每根再分出兩根側枝，
+        /// 整體像一小撮蓬鬆的絲團。原點在附著點，+Y 為表面法線；種在沉木側面時整團沿法線朝外。
+        /// </summary>
+        private static Mesh BuildJavaMoss(int variant)
+        {
+            var random = new System.Random(6000 + variant * 43);
+            var builder = new PlantMeshBuilder();
+            var filaments = 20 + variant * 2;
+            var reach = Mathf.Lerp(0.012f, 0.017f, variant / (float)(MossVariantCount - 1));
+            for (var i = 0; i < filaments; i++)
+            {
+                var azimuth = (i / (float)filaments + Range(random, -0.2f, 0.2f)) * Mathf.PI * 2f;
+                var outward = new Vector3(Mathf.Cos(azimuth), 0f, Mathf.Sin(azimuth));
+                var root = outward * Range(random, 0f, 0.004f) + Vector3.up * Range(random, 0f, 0.002f);
+                // 仰角 15～65 度：大多往外攤，少數往上翹，團塊中間較厚。
+                var elevation = Range(random, 15f, 65f) * Mathf.Deg2Rad;
+                var direction = outward * Mathf.Cos(elevation) + Vector3.up * Mathf.Sin(elevation);
+                var side = Quaternion.AngleAxis(Range(random, -60f, 60f), direction) * Vector3.Cross(Vector3.up, outward);
+                var length = reach * Range(random, 0.6f, 1f);
+                var (baseColor, tipColor) = MossColors((float)random.NextDouble());
+                var droop = Range(random, 0.15f, 0.35f);
+                builder.AddLeaf(root, direction, side, length, 0.0006f, MossFrond, cup: 0.1f, droop: droop,
+                    baseColor, tipColor, (float)random.NextDouble(), lengthSegments: 3, widthSegments: 1, thickness: 0.45f);
+                // 兩根側枝：從主絲的 40%、70% 處分出，往兩側偏 30～50 度。
+                for (var b = 0; b < 2; b++)
+                {
+                    var t = b == 0 ? 0.4f : 0.7f;
+                    var at = root + direction * (length * t) - Vector3.up * (droop * length * t * t);
+                    var turn = (b == 0 ? 1f : -1f) * Range(random, 30f, 50f);
+                    var branch = Quaternion.AngleAxis(turn, Vector3.up) * direction;
+                    builder.AddLeaf(at, branch, side, length * Range(random, 0.35f, 0.5f), 0.0005f, MossFrond, cup: 0.1f,
+                        droop: droop * 0.8f, baseColor, tipColor, (float)random.NextDouble(), lengthSegments: 2, widthSegments: 1,
+                        thickness: 0.4f);
+                }
+            }
+            return builder.Build($"Plant_JavaMoss_{variant}");
+        }
+
+        /// <summary>莫絲的細枝：基部略窄，往末端緩慢收細（小葉片排成的羽狀枝，遠看是一條細帶）。</summary>
+        private static float MossFrond(float t) => Mathf.Lerp(0.6f, 1f, Mathf.Clamp01(t / 0.2f)) * (1f - t * 0.55f);
+
+        /// <summary>莫絲是偏暗的深綠，新芽（末端）較亮、帶一點黃綠。</summary>
+        private static (Color baseColor, Color tipColor) MossColors(float jitter)
+        {
+            var dark = new Color(0.12f, 0.28f, 0.07f) * Mathf.Lerp(0.85f, 1.1f, jitter);
+            var tip = Color.Lerp(dark, new Color(0.3f, 0.5f, 0.12f), 0.65f);
+            return (dark, tip);
         }
 
         /// <summary>針狀葉：由基部往葉尖逐漸收尖。</summary>

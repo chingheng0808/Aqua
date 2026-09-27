@@ -53,7 +53,8 @@ namespace Aquarium.Editor.Setup
                 var camera = ValidateCamera(root.transform, bounds);
                 var tool = ValidatePlacementTool(catalog, school, root.transform);
                 var brush = ValidateBrush(catalog, school, root.transform);
-                Debug.Log($"[AQ-64] 造景驗證通過：{report}；{stack}；{fish}；{camera}；{tool}；{brush}");
+                var epiphyte = ValidateEpiphytes(catalog, school, root.transform);
+                Debug.Log($"[AQ-64] 造景驗證通過：{report}；{stack}；{fish}；{camera}；{tool}；{brush}；{epiphyte}");
             }
             catch (Exception exception)
             {
@@ -595,6 +596,135 @@ namespace Aquarium.Editor.Setup
             return $"存讀檔：{layout.hardscape.Count} 件造景物、{layout.plants.Count} 株水草（{bytes / 1024f:F0} KB）讀回逐項一致，缺少 Profile 略過、較新版本不載入";
         }
 
+        /// <summary>
+        /// 附生水草（AQ-75）：莫絲刷在沉木上（刷在底砂上不種），附著資料正確；移動、旋轉、縮放沉木時莫絲跟著移動、不被當成
+        /// 蓋住的水草刪除；刪除沉木時莫絲記在同一筆操作，復原後回到新的沉木上、重做再刪除；存讀檔保留附著關係。
+        /// </summary>
+        private static string ValidateEpiphytes(AquascapeCatalog catalog, FishSchool school, Transform parent)
+        {
+            var go = new GameObject("__AquascapeEpiphyte") { hideFlags = HideFlags.HideAndDontSave };
+            go.transform.SetParent(parent, false);
+            var field = new GameObject("EpiphytePlants") { hideFlags = HideFlags.HideAndDontSave }.AddComponent<PlantField>();
+            field.transform.SetParent(parent, false);
+            var hardscapeRoot = new GameObject("EpiphyteHardscape") { hideFlags = HideFlags.HideAndDontSave }.transform;
+            hardscapeRoot.SetParent(parent, false);
+            var mode = go.AddComponent<AquascapeMode>();
+            var operations = go.AddComponent<AquascapeOperations>();
+            operations.Configure(school, hardscapeRoot, field);
+            var brush = go.AddComponent<AquascapePlantBrush>();
+            brush.Configure(mode, operations, null, null);
+            var records = new List<AquascapeOperation>();
+            operations.Performed += records.Add;
+            var history = go.AddComponent<AquascapeHistory>();
+            history.Configure(mode, operations);
+            history.Bind();
+            mode.SetActive(true);
+
+            PlantProfile moss = null;
+            foreach (var plant in catalog.Plants) if (plant != null && plant.Epiphyte) { moss = plant; break; }
+            Require(moss != null, "造景目錄中沒有附生水草（請執行 Build Aquascape Assets）");
+            HardscapeProfile wood = null;
+            foreach (var profile in catalog.Hardscape) if (profile.Kind == HardscapeKind.Wood) { wood = profile; break; }
+            Ray Down(float x, float z) => new Ray(new Vector3(Origin.x + x, Origin.y + 2f, Origin.z + z), Vector3.down);
+            HardscapeObject.Raycast(Down(0.1f, 0f), 3f, null, out var ground, out var onSubstrate, out _);
+            var log = operations.PlaceHardscape(wood, ground.point, onSubstrate, 30f, Vector2.zero, 1f);
+            Physics.SyncTransforms();
+
+            // 找一條由上往下會打到沉木的射線，當作筆刷位置。
+            Ray? onWood = null;
+            for (var i = 0; i < 400 && onWood == null; i++)
+            {
+                var x = 0.1f + (i % 20 - 10) * 0.01f;
+                var z = (i / 20 - 10) * 0.01f;
+                if (HardscapeObject.Raycast(Down(x, z), 3f, null, out _, out _, out var hitObject) && hitObject == log) onWood = Down(x, z);
+            }
+            Require(onWood != null, "找不到會打到沉木的射線");
+            void Dab(Ray ray)
+            {
+                brush.Tick(new PlacementInput { Ray = ray, PrimaryDown = true, PrimaryHeld = true });
+                brush.Tick(new PlacementInput { Ray = ray, PrimaryUp = true });
+            }
+
+            mode.Select(moss);
+            mode.SetBrush(0.04f, 1f);
+            Dab(Down(-0.3f, -0.15f));
+            Require(field.Count == 0, $"附生水草不應種在底砂上（種下 {field.Count} 株）");
+            Dab(onWood.Value);
+            var count = field.Count;
+            Require(count >= 3, $"莫絲沒有刷在沉木上（{count} 株）");
+            float MaxAttachError()
+            {
+                var error = 0f;
+                for (var i = 0; i < field.Count; i++)
+                {
+                    var plant = field[i];
+                    var host = FindHost(hardscapeRoot, plant.host);
+                    if (host == null) return float.PositiveInfinity;
+                    error = Mathf.Max(error, (host.transform.TransformPoint(plant.localPosition) - plant.position).magnitude,
+                        (host.transform.TransformDirection(plant.localNormal) - plant.normal).magnitude);
+                }
+                return error;
+            }
+            for (var i = 0; i < count; i++) Require(field[i].host == log.Id, "莫絲的附著對象不是刷到的沉木");
+            Require(MaxAttachError() < 1e-4f, "莫絲的世界座標與附著位置不一致");
+            var painted = Snapshot(field, hardscapeRoot);
+
+            // 移動、旋轉、縮放沉木：莫絲跟著走，不被當成蓋住的水草刪除。
+            var start = field[0].position;
+            var pose = log.Pose;
+            pose.Contact += new Vector3(-0.12f, 0f, 0.03f);
+            pose.Yaw += 50f;
+            pose.Scale *= 1.2f;
+            HardscapeObject.Raycast(new Ray(pose.Contact + Vector3.up * 2f, Vector3.down), 3f, log, out var moved, out var movedOnSubstrate, out _);
+            pose.Contact = moved.point;
+            pose.OnSubstrate = movedOnSubstrate;
+            operations.Repose(log, pose);
+            Physics.SyncTransforms();
+            Require(field.Count == count, $"移動沉木後莫絲數量改變（{field.Count} / {count}）");
+            Require((field[0].position - start).magnitude > 0.05f && MaxAttachError() < 1e-4f, "移動沉木時莫絲沒有跟著移動");
+            var reposed = Snapshot(field, hardscapeRoot);
+
+            // 刪除沉木：莫絲一起刪除，記在同一筆操作。
+            operations.Delete(log);
+            Physics.SyncTransforms();
+            var delete = records[records.Count - 1];
+            Require(field.Count == 0 && delete.Kind == AquascapeOperationKind.DeleteHardscape && delete.RemovedPlants.Length == count,
+                $"刪除沉木時莫絲沒有一起刪除（剩 {field.Count} 株、紀錄 {delete.RemovedPlants.Length} 株）");
+
+            // 復原刪除：沉木重建、莫絲回到新沉木上；再復原移動：回到刷完時的狀態。
+            history.Undo();
+            Require(field.Count == count && MaxAttachError() < 1e-4f && Snapshot(field, hardscapeRoot) == reposed, "復原刪除後莫絲沒有回到沉木上");
+            history.Undo();
+            Require(Snapshot(field, hardscapeRoot) == painted, "復原移動後莫絲沒有回到原位");
+            history.Undo();
+            Require(field.Count == 0, "復原筆刷後莫絲沒有移除");
+            while (history.Redo()) { }
+            Require(field.Count == 0 && hardscapeRoot.childCount == 0, "全部重做後沉木與莫絲應已刪除");
+            history.Undo();
+            Require(Snapshot(field, hardscapeRoot) == reposed, "重做後再復原刪除，莫絲沒有回到沉木上");
+
+            // 存讀檔：附著關係與位置逐項一致。
+            var expected = Snapshot(field, hardscapeRoot);
+            var layout = AquascapeLayout.Capture(hardscapeRoot, field);
+            new AquascapeLayout().Apply(catalog, school, hardscapeRoot, field);
+            Require(field.Count == 0, "清空造景失敗");
+            var skipped = layout.Apply(catalog, school, hardscapeRoot, field);
+            var loaded = Snapshot(field, hardscapeRoot);
+            Require(skipped == 0 && loaded == expected, $"讀檔後附生水草不一致：\n{loaded}\n應為\n{expected}");
+            mode.SetActive(false);
+            return $"附生水草：莫絲只種在沉木上（{count} 株），移動／旋轉／縮放時跟著沉木、刪除時一起刪除並可復原，存讀檔保留附著關係";
+        }
+
+        private static HardscapeObject FindHost(Transform hardscapeRoot, int id)
+        {
+            foreach (Transform child in hardscapeRoot)
+            {
+                var item = child.GetComponent<HardscapeObject>();
+                if (item != null && item.Id == id && child.gameObject.activeSelf) return item;
+            }
+            return null;
+        }
+
         /// <summary>水草與造景物的排序快照，用於比對復原與重做的結果。</summary>
         private static string Snapshot(PlantField field, Transform hardscapeRoot)
         {
@@ -602,14 +732,15 @@ namespace Aquarium.Editor.Setup
             for (var i = 0; i < field.Count; i++)
             {
                 var plant = field[i];
-                lines.Add($"P {plant.species} {plant.variant} {plant.position.x:F5} {plant.position.y:F5} {plant.position.z:F5} {plant.yaw:F3} {plant.scale:F4} {plant.tint:F4}");
+                lines.Add($"P {plant.species} {plant.variant} {plant.position.x:F5} {plant.position.y:F5} {plant.position.z:F5} {plant.yaw:F3} {plant.scale:F4} {plant.tint:F4}" +
+                          $" {plant.host} {plant.localPosition.x:F5} {plant.localPosition.y:F5} {plant.localPosition.z:F5} {plant.normal.x:F3} {plant.normal.y:F3} {plant.normal.z:F3}");
             }
             foreach (Transform child in hardscapeRoot)
             {
                 var item = child.GetComponent<HardscapeObject>();
                 if (item == null) continue;
                 var pose = item.Pose;
-                lines.Add($"H {item.Profile.name} {pose.Contact.x:F5} {pose.Contact.y:F5} {pose.Contact.z:F5} {pose.OnSubstrate} {pose.Yaw:F3} {pose.Tilt.x:F3} {pose.Tilt.y:F3} {pose.Scale:F4} " +
+                lines.Add($"H {item.Id} {item.Profile.name} {pose.Contact.x:F5} {pose.Contact.y:F5} {pose.Contact.z:F5} {pose.OnSubstrate} {pose.Yaw:F3} {pose.Tilt.x:F3} {pose.Tilt.y:F3} {pose.Scale:F4} " +
                           $"{child.position.x:F5} {child.position.y:F5} {child.position.z:F5}");
             }
             lines.Sort(string.CompareOrdinal);

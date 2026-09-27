@@ -6,7 +6,7 @@ using UnityEngine;
 namespace Aquarium.Editor.Setup
 {
     /// <summary>
-    /// 產生／覆寫示範水草的 PlantProfile（AQ-57、AQ-58）：紅蝴蝶、苦草、牛毛氈。與 Build Fish Species 相同：每次重設所有欄位，
+    /// 產生／覆寫示範水草的 PlantProfile（AQ-57、AQ-58、AQ-75）：紅蝴蝶、苦草、牛毛氈、莫絲（附生）。與 Build Fish Species 相同：每次重設所有欄位，
     /// 自己調的數值請另存資產。網格不存在時先執行 Generate Plant Meshes。
     /// 三種水草共用 Art/Materials/Plant_Default.mat（Aquarium/Plant）；材質上的參數保留，重建只確認 shader。
     /// </summary>
@@ -16,6 +16,7 @@ namespace Aquarium.Editor.Setup
         internal const string RotalaPath = DataFolder + "/PlantProfile_Rotala.asset";
         internal const string VallisneriaPath = DataFolder + "/PlantProfile_Vallisneria.asset";
         internal const string EleocharisPath = DataFolder + "/PlantProfile_Eleocharis.asset";
+        internal const string JavaMossPath = DataFolder + "/PlantProfile_JavaMoss.asset";
         internal const string MaterialPath = "Assets/_Project/Art/Materials/Plant_Default.mat";
 
         [MenuItem("Aquarium/Setup/Build Plant Species")]
@@ -23,7 +24,8 @@ namespace Aquarium.Editor.Setup
         {
             if (AssetDatabase.LoadAssetAtPath<Mesh>(GeneratePlantMeshes.StemMeshPath(0)) == null ||
                 AssetDatabase.LoadAssetAtPath<Mesh>(GeneratePlantMeshes.RibbonMeshPath(0)) == null ||
-                AssetDatabase.LoadAssetAtPath<Mesh>(GeneratePlantMeshes.CarpetMeshPath(0)) == null)
+                AssetDatabase.LoadAssetAtPath<Mesh>(GeneratePlantMeshes.CarpetMeshPath(0)) == null ||
+                AssetDatabase.LoadAssetAtPath<Mesh>(GeneratePlantMeshes.MossMeshPath(0)) == null)
                 GeneratePlantMeshes.Run();
             Directory.CreateDirectory(DataFolder);
             AssetDatabase.Refresh();
@@ -87,9 +89,31 @@ namespace Aquarium.Editor.Setup
             serialized.ApplyModifiedPropertiesWithoutUndo();
             EditorUtility.SetDirty(eleocharis);
 
+            var moss = LoadOrCreate(JavaMossPath);
+            serialized = new SerializedObject(moss);
+            serialized.FindProperty("displayName").stringValue = "莫絲";
+            serialized.FindProperty("kind").enumValueIndex = (int)PlantKind.Moss;
+            // 附生：只種在沉木與石頭表面，跟著造景物移動（AQ-75）。
+            serialized.FindProperty("epiphyte").boolValue = true;
+            SetVariants(serialized, GeneratePlantMeshes.MossVariantCount, GeneratePlantMeshes.MossMeshPath);
+            serialized.FindProperty("scaleRange").vector2Value = new Vector2(0.7f, 1.15f);
+            serialized.FindProperty("tintA").colorValue = Color.white;
+            serialized.FindProperty("tintB").colorValue = new Color(0.82f, 0.92f, 0.72f);
+            // 一團約 3 cm 寬；間距取一半，團與團交疊成一整片。
+            serialized.FindProperty("minSpacing").floatValue = 0.011f;
+            serialized.FindProperty("stiffness").floatValue = 0.7f;
+            serialized.FindProperty("maxBendDegrees").floatValue = 18f;
+            serialized.FindProperty("flutter").floatValue = 0.35f;
+            // 貼在造景物上，投影幾乎看不到，數量又多。
+            serialized.FindProperty("castShadows").boolValue = false;
+            serialized.FindProperty("matureHeight").floatValue = 0.012f;
+            serialized.FindProperty("material").objectReferenceValue = material;
+            serialized.ApplyModifiedPropertiesWithoutUndo();
+            EditorUtility.SetDirty(moss);
+
             AssetDatabase.SaveAssets();
             Debug.Log($"[Aquarium] 示範水草已就緒：紅蝴蝶 {GeneratePlantMeshes.StemVariantCount}、苦草 {GeneratePlantMeshes.RibbonVariantCount}、" +
-                      $"牛毛氈 {GeneratePlantMeshes.CarpetVariantCount} 個變體，位於 {DataFolder}/");
+                      $"牛毛氈 {GeneratePlantMeshes.CarpetVariantCount}、莫絲 {GeneratePlantMeshes.MossVariantCount} 個變體，位於 {DataFolder}/");
         }
 
         private static Material LoadOrCreateMaterial()

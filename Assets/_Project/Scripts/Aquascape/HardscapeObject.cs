@@ -1,5 +1,6 @@
 using System.Collections.Generic;
 using Aquarium.Fish;
+using Aquarium.Plants;
 using Aquarium.Tank;
 using Aquarium.Water;
 using UnityEngine;
@@ -45,6 +46,8 @@ namespace Aquarium.Aquascape
         private static readonly RaycastHit[] hits = new RaycastHit[32];
         private static readonly List<HardscapeObject> active = new List<HardscapeObject>();
 
+        [Tooltip("穩定的識別碼（AQ-75）：附生水草以此記錄附著對象；復原、存讀檔重建時沿用")]
+        [SerializeField] private int id;
         [SerializeField] private HardscapeProfile profile;
         [SerializeField] private float scale = 1f;
         [SerializeField] private float yaw;
@@ -52,6 +55,7 @@ namespace Aquarium.Aquascape
         [SerializeField] private Vector3 contactPoint;
         [SerializeField] private bool onSubstrate = true;
 
+        public int Id => id;
         public HardscapeProfile Profile => profile;
         public float Scale => scale;
         public float Yaw => yaw;
@@ -65,14 +69,42 @@ namespace Aquarium.Aquascape
         public bool OnSubstrate => onSubstrate;
         public HardscapePose Pose => new HardscapePose(contactPoint, onSubstrate, yaw, tilt, scale);
 
-        /// <summary>建立造景物：網格、碰撞與避障代理。school 為 null 時使用場景中的 FishSchool。</summary>
-        public static HardscapeObject Create(HardscapeProfile profile, FishSchool school, Transform parent = null)
+        /// <summary>
+        /// 建立造景物：網格、碰撞與避障代理。school 為 null 時使用場景中的 FishSchool。
+        /// id 為 0 時自動取一個未使用的識別碼；重建既有物件（復原、讀檔）時傳入原本的識別碼。
+        /// </summary>
+        public static HardscapeObject Create(HardscapeProfile profile, FishSchool school, Transform parent = null, int id = 0)
         {
             var go = new GameObject(profile != null ? profile.name : "Hardscape");
             if (parent != null) go.transform.SetParent(parent, false);
             var hardscape = go.AddComponent<HardscapeObject>();
+            if (id != 0) hardscape.id = id;
+            hardscape.EnsureUniqueId();
             hardscape.Configure(profile, school);
             return hardscape;
+        }
+
+        /// <summary>識別碼為 0 或與其他啟用中的造景物重複時，改用目前最大值 + 1。</summary>
+        private void EnsureUniqueId()
+        {
+            var max = 0;
+            var duplicate = false;
+            foreach (var other in active)
+            {
+                if (other == null || other == this) continue;
+                max = Mathf.Max(max, other.id);
+                if (other.id == id) duplicate = true;
+            }
+            if (id <= 0 || duplicate) id = max + 1;
+        }
+
+        /// <summary>把附著在這個物件上的水草移到目前的姿態（AQ-75）。姿態改變時自動呼叫；外部重新加入附生水草後也可呼叫。</summary>
+        public void SyncAttachedPlants() => PlantField.MoveHosted(id, transform.localToWorldMatrix);
+
+        /// <summary>所有啟用中的造景物各呼叫一次 <see cref="SyncAttachedPlants"/>。</summary>
+        public static void SyncAllAttachedPlants()
+        {
+            foreach (var item in active) if (item != null) item.SyncAttachedPlants();
         }
 
         /// <summary>依 Profile 重建網格、碰撞與避障子物件。</summary>
@@ -126,6 +158,7 @@ namespace Aquarium.Aquascape
             var bury = onSubstrate ? profile.BuryFraction : StackedBuryFraction;
             transform.position = contact - Vector3.up * (bury * MeshHeight * scale);
             Physics.SyncTransforms();
+            SyncAttachedPlants();
             return scale;
         }
 
@@ -211,6 +244,7 @@ namespace Aquarium.Aquascape
         private void OnEnable()
         {
             if (!active.Contains(this)) active.Add(this);
+            EnsureUniqueId();
         }
 
         private void OnDisable() => active.Remove(this);

@@ -16,7 +16,8 @@ namespace Aquarium.Aquascape
     [Serializable]
     public sealed class AquascapeLayout
     {
-        public const int CurrentVersion = 1;
+        /// <summary>2：造景物識別碼與附生水草（AQ-75）。版本 1 的存檔照常讀取（沒有附生水草）。</summary>
+        public const int CurrentVersion = 2;
 
         public int version = CurrentVersion;
         public string savedAt;
@@ -29,6 +30,8 @@ namespace Aquarium.Aquascape
         {
             public string profile;
             public HardscapePose pose;
+            /// <summary>造景物識別碼（版本 2）；附生水草以此找附著對象。</summary>
+            public int id;
         }
 
         [Serializable]
@@ -41,6 +44,10 @@ namespace Aquarium.Aquascape
             public float yaw;
             public float scale;
             public float tint;
+            /// <summary>附著的造景物識別碼（版本 2）；0 = 種在底砂上。</summary>
+            public int host;
+            public Vector3 localPosition;
+            public Vector3 localNormal;
         }
 
         /// <summary>擷取目前的造景：hardscapeRoot 底下的造景物（不含擺放預覽）與 PlantField 的所有水草。</summary>
@@ -53,7 +60,7 @@ namespace Aquarium.Aquascape
                 {
                     var item = child.GetComponent<HardscapeObject>();
                     if (item == null || item.Profile == null || !child.gameObject.activeSelf) continue;
-                    layout.hardscape.Add(new HardscapeEntry { profile = item.Profile.name, pose = item.Pose });
+                    layout.hardscape.Add(new HardscapeEntry { profile = item.Profile.name, pose = item.Pose, id = item.Id });
                 }
             }
             if (field != null)
@@ -77,6 +84,9 @@ namespace Aquarium.Aquascape
                         yaw = plant.yaw,
                         scale = plant.scale,
                         tint = plant.tint,
+                        host = plant.host,
+                        localPosition = plant.localPosition,
+                        localNormal = plant.localNormal,
                     });
                 }
             }
@@ -101,6 +111,8 @@ namespace Aquarium.Aquascape
 
             var missing = new HashSet<string>();
             var skipped = 0;
+            // 存檔中的識別碼 → 重建的造景物（識別碼重複時會被改成新值，附生水草依這張表對應）。
+            var hosts = new Dictionary<int, HardscapeObject>();
             if (hardscapeRoot != null)
             {
                 for (var i = hardscapeRoot.childCount - 1; i >= 0; i--)
@@ -119,7 +131,9 @@ namespace Aquarium.Aquascape
                         if (missing.Add(entry.profile ?? string.Empty)) Debug.LogWarning($"[AQ-72] 造景存檔：找不到造景物 Profile「{entry.profile}」，略過。");
                         continue;
                     }
-                    HardscapeObject.Create(profile, school, hardscapeRoot).Apply(entry.pose);
+                    var item = HardscapeObject.Create(profile, school, hardscapeRoot, entry.id);
+                    item.Apply(entry.pose);
+                    hosts[entry.id] = item;
                 }
                 Physics.SyncTransforms();
             }
@@ -137,7 +151,15 @@ namespace Aquarium.Aquascape
                 {
                     var profile = plant.species >= 0 && plant.species < species.Length ? species[plant.species] : null;
                     if (profile == null) { skipped++; continue; }
-                    field.Add(profile, plant.variant, plant.position, plant.yaw, plant.scale, plant.tint);
+                    if (plant.host == 0)
+                    {
+                        field.Add(profile, plant.variant, plant.position, plant.yaw, plant.scale, plant.tint);
+                        continue;
+                    }
+                    // 附生水草：附著對象不存在（Profile 缺少而略過）時一併略過。
+                    if (!hosts.TryGetValue(plant.host, out var host) || host == null) { skipped++; continue; }
+                    field.AddAttached(profile, plant.variant, host.Id, host.transform.localToWorldMatrix,
+                        plant.localPosition, plant.localNormal, plant.yaw, plant.scale, plant.tint);
                 }
             }
             return skipped;

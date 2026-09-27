@@ -21,6 +21,17 @@ namespace Aquarium.Plants
         public float scale;
         /// <summary>色調內插：0 = TintA、1 = TintB。</summary>
         public float tint;
+
+        /// <summary>附生（AQ-75）：附著的造景物 ID；0 = 種在底砂上。</summary>
+        public int host;
+        /// <summary>附生時根部在造景物本地座標的位置；世界座標 <see cref="position"/> 由造景物姿態推得。</summary>
+        public Vector3 localPosition;
+        /// <summary>附生時生長方向（表面法線）在造景物本地座標的方向。</summary>
+        public Vector3 localNormal;
+        /// <summary>生長方向（世界座標）；零向量視為朝上（底砂上的水草與舊資料）。</summary>
+        public Vector3 normal;
+
+        public bool IsAttached => host != 0;
     }
 
     /// <summary>
@@ -79,6 +90,7 @@ namespace Aquarium.Plants
         private static readonly int PlantStyleId = Shader.PropertyToID("_PlantStyle");
         private static readonly int SwayParamsId = Shader.PropertyToID("_SwayParams");
 
+        private static readonly List<PlantField> enabledFields = new List<PlantField>();
         private readonly List<Batch> batches = new List<Batch>();
         private GraphicsBuffer buffer;
         private bool dirty = true;
@@ -119,6 +131,52 @@ namespace Aquarium.Plants
             return instances.Count - 1;
         }
 
+        /// <summary>
+        /// 新增一株附生水草（AQ-75）：根部與生長方向以造景物本地座標記錄，世界座標由 hostLocalToWorld 推得。
+        /// 回傳索引。
+        /// </summary>
+        public int AddAttached(PlantProfile profile, int variant, int hostId, Matrix4x4 hostLocalToWorld,
+            Vector3 localPosition, Vector3 localNormal, float yaw, float scale, float tint)
+        {
+            var index = Add(profile, variant, hostLocalToWorld.MultiplyPoint3x4(localPosition), yaw, scale, tint);
+            var instance = instances[index];
+            instance.host = hostId;
+            instance.localPosition = localPosition;
+            instance.localNormal = localNormal.normalized;
+            instance.normal = hostLocalToWorld.MultiplyVector(localNormal).normalized;
+            instances[index] = instance;
+            return index;
+        }
+
+        /// <summary>造景物的姿態改變後呼叫：重算所有啟用中 PlantField 裡附著在它上面的水草的世界座標。</summary>
+        public static void MoveHosted(int hostId, Matrix4x4 localToWorld)
+        {
+            if (hostId == 0) return;
+            foreach (var field in enabledFields) field.MoveHostedLocal(hostId, localToWorld);
+        }
+
+        private void MoveHostedLocal(int hostId, Matrix4x4 localToWorld)
+        {
+            for (var i = 0; i < instances.Count; i++)
+            {
+                var instance = instances[i];
+                if (instance.host != hostId) continue;
+                instance.position = localToWorld.MultiplyPoint3x4(instance.localPosition);
+                instance.normal = localToWorld.MultiplyVector(instance.localNormal).normalized;
+                instances[i] = instance;
+                dirty = true;
+            }
+        }
+
+        /// <summary>找出附著在指定造景物上的水草，結果寫入 results（先清空）。</summary>
+        public int QueryHosted(int hostId, List<int> results)
+        {
+            results.Clear();
+            if (hostId == 0) return 0;
+            for (var i = 0; i < instances.Count; i++) if (instances[i].host == hostId) results.Add(i);
+            return results.Count;
+        }
+
         /// <summary>刪除一株。以最後一株補位（順序會變），索引在呼叫後失效。</summary>
         public void RemoveAt(int index)
         {
@@ -145,8 +203,11 @@ namespace Aquarium.Plants
             dirty = true;
         }
 
-        /// <summary>找出根部在 XZ 平面距離 center 不超過 radius 的水草，結果寫入 results（先清空）。</summary>
-        public int QueryRadius(Vector3 center, float radius, List<int> results, PlantProfile only = null)
+        /// <summary>
+        /// 找出根部在 XZ 平面距離 center 不超過 radius 的水草，結果寫入 results（先清空）。
+        /// substrateOnly 為 true 時略過附生在造景物上的水草。
+        /// </summary>
+        public int QueryRadius(Vector3 center, float radius, List<int> results, PlantProfile only = null, bool substrateOnly = false)
         {
             results.Clear();
             var onlyIndex = only != null ? species.IndexOf(only) : -1;
@@ -156,6 +217,7 @@ namespace Aquarium.Plants
             {
                 var instance = instances[i];
                 if (onlyIndex >= 0 && instance.species != onlyIndex) continue;
+                if (substrateOnly && instance.host != 0) continue;
                 var dx = instance.position.x - center.x;
                 var dz = instance.position.z - center.z;
                 if (dx * dx + dz * dz <= radiusSq) results.Add(i);
@@ -163,14 +225,34 @@ namespace Aquarium.Plants
             return results.Count;
         }
 
-        /// <summary>找出與資料完全相同（物種、變體、位置）的水草索引；找不到回傳 -1。復原與重做用。</summary>
+        /// <summary>找出根部在三維空間距離 center 不超過 radius 的水草（附生水草的間距與擦除用），結果寫入 results（先清空）。</summary>
+        public int QuerySphere(Vector3 center, float radius, List<int> results, PlantProfile only = null)
+        {
+            results.Clear();
+            var onlyIndex = only != null ? species.IndexOf(only) : -1;
+            if (only != null && onlyIndex < 0) return 0;
+            var radiusSq = radius * radius;
+            for (var i = 0; i < instances.Count; i++)
+            {
+                var instance = instances[i];
+                if (onlyIndex >= 0 && instance.species != onlyIndex) continue;
+                if ((instance.position - center).sqrMagnitude <= radiusSq) results.Add(i);
+            }
+            return results.Count;
+        }
+
+        /// <summary>
+        /// 找出與資料完全相同（物種、變體、位置）的水草索引；找不到回傳 -1。復原與重做用。
+        /// 附生水草比對附著的造景物與本地座標，不受造景物之後移動的影響。
+        /// </summary>
         public int FindIndex(PlantInstance instance)
         {
             for (var i = instances.Count - 1; i >= 0; i--)
             {
                 var other = instances[i];
-                if (other.species == instance.species && other.variant == instance.variant &&
-                    (other.position - instance.position).sqrMagnitude < 1e-12f) return i;
+                if (other.species != instance.species || other.variant != instance.variant || other.host != instance.host) continue;
+                var delta = instance.host != 0 ? other.localPosition - instance.localPosition : other.position - instance.position;
+                if (delta.sqrMagnitude < 1e-12f) return i;
             }
             return -1;
         }
@@ -198,11 +280,13 @@ namespace Aquarium.Plants
         private void OnEnable()
         {
             dirty = true;
+            if (!enabledFields.Contains(this)) enabledFields.Add(this);
             RenderPipelineManager.beginCameraRendering += OnBeginCameraRendering;
         }
 
         private void OnDisable()
         {
+            enabledFields.Remove(this);
             RenderPipelineManager.beginCameraRendering -= OnBeginCameraRendering;
             ReleaseBuffer();
         }
@@ -316,7 +400,10 @@ namespace Aquarium.Plants
                 current.Count++;
 
                 var scale = Mathf.Max(0.01f, instance.scale);
-                var matrix = Matrix4x4.TRS(instance.position, Quaternion.Euler(0f, instance.yaw, 0f), Vector3.one * scale);
+                // 附生水草（AQ-75）沿表面法線生長：先繞自身 Y 軸轉 yaw，再把 +Y 轉到法線方向。
+                var up = instance.normal.sqrMagnitude > 1e-6f ? instance.normal.normalized : Vector3.up;
+                var rotation = Quaternion.FromToRotation(Vector3.up, up) * Quaternion.Euler(0f, instance.yaw, 0f);
+                var matrix = Matrix4x4.TRS(instance.position, rotation, Vector3.one * scale);
                 data[k] = new GpuInstance
                 {
                     ObjectToWorld = matrix,
@@ -325,7 +412,7 @@ namespace Aquarium.Plants
                 // 範圍含網格尺寸，並預留水流彎曲的空間（網格最高處可以往任一方向倒下）。
                 var meshBounds = mesh.bounds;
                 var reach = Mathf.Max(meshBounds.extents.x, meshBounds.extents.z, meshBounds.size.y) * scale;
-                current.Bounds.Encapsulate(new Bounds(instance.position + Vector3.up * (meshBounds.center.y * scale),
+                current.Bounds.Encapsulate(new Bounds(instance.position + up * (meshBounds.center.y * scale),
                     new Vector3(reach * 2f, meshBounds.size.y * scale + reach, reach * 2f)));
             }
 

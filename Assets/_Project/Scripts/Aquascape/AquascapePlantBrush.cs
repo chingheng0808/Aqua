@@ -12,6 +12,8 @@ namespace Aquarium.Aquascape
     /// 底砂上顯示貼合起伏的預覽圈。左鍵刷：每落一筆以 dart throwing 撒點，遵守各水草的最小間距
     /// （不同水草之間取兩者平均），可以混種；射線先打到造景物、或落在造景物佔地範圍內的點不種。
     /// Ctrl＋拖曳擦除同一種水草，Ctrl＋Shift 擦除所有水草。滾輪調半徑（1～10 cm），Shift＋滾輪調密度。
+    /// 附生水草（AQ-75，例如莫絲）只種在造景物表面：在游標所在表面的切平面上撒點、沿法線投射回同一個造景物，
+    /// 以三維距離檢查間距；游標在造景物上時橡皮擦也改用三維距離。
     /// </summary>
     [DisallowMultipleComponent]
     public sealed class AquascapePlantBrush : MonoBehaviour
@@ -27,6 +29,8 @@ namespace Aquarium.Aquascape
         [Tooltip("每筆最多嘗試的撒點次數")]
         [Min(1)] [SerializeField] private int maxAttemptsPerDab = 200;
         [SerializeField] private int seed = 69;
+        [Tooltip("附生水草不種在朝下超過這個程度的表面（法線 y 分量的下限）")]
+        [Range(-1f, 1f)] [SerializeField] private float minEpiphyteNormalY = -0.35f;
 
         private readonly List<int> query = new List<int>();
         private System.Random random;
@@ -112,8 +116,9 @@ namespace Aquarium.Aquascape
             }
 
             RaycastHit hit = default;
-            var hasHit = !input.OverUI && HardscapeObject.Raycast(input.Ray, 10f, null, out hit, out _, out _);
-            UpdateRing(hasHit, hasHit ? hit.point : Vector3.zero, input.Ctrl);
+            HardscapeObject hitObject = null;
+            var hasHit = !input.OverUI && HardscapeObject.Raycast(input.Ray, 10f, null, out hit, out _, out hitObject);
+            UpdateRing(hasHit, hasHit ? hit.point : Vector3.zero, hitObject != null ? hit.normal : Vector3.up, hitObject != null, input.Ctrl);
 
             if (input.PrimaryDown && hasHit && !painting)
             {
@@ -124,7 +129,8 @@ namespace Aquarium.Aquascape
             if (painting && input.PrimaryHeld && hasHit &&
                 (!hasLastDab || (hit.point - lastDab).sqrMagnitude > Sq(mode.BrushRadius * dabSpacing)))
             {
-                if (input.Ctrl) Erase(hit.point, mode.BrushRadius, input.Shift ? null : profile);
+                if (input.Ctrl) Erase(hit.point, mode.BrushRadius, input.Shift ? null : profile, onHardscape: hitObject != null);
+                else if (profile.Epiphyte) { if (hitObject != null) PaintAttached(profile, hitObject, hit.point, hit.normal, mode.BrushRadius, mode.BrushDensity); }
                 else Paint(profile, hit.point, mode.BrushRadius, mode.BrushDensity);
                 lastDab = hit.point;
                 hasLastDab = true;
@@ -136,7 +142,7 @@ namespace Aquarium.Aquascape
             }
             mode.SetToolStatus(input.Ctrl
                 ? $"橡皮擦（{(input.Shift ? "所有水草" : profile.DisplayName)}）｜半徑 {mode.BrushRadius * 100f:F1} cm｜放開 Ctrl 回到筆刷"
-                : $"筆刷：{profile.DisplayName}｜半徑 {mode.BrushRadius * 100f:F1} cm、密度 {mode.BrushDensity:P0}｜滾輪調半徑、Shift＋滾輪調密度｜Ctrl 擦除（＋Shift 全部）");
+                : $"筆刷：{profile.DisplayName}{(profile.Epiphyte ? "（附生：刷在石頭或沉木上）" : string.Empty)}｜半徑 {mode.BrushRadius * 100f:F1} cm、密度 {mode.BrushDensity:P0}｜滾輪調半徑、Shift＋滾輪調密度｜Ctrl 擦除（＋Shift 全部）");
         }
 
         /// <summary>在圓內撒點：只種在底砂上，避開造景物，並與既有水草保持間距。回傳種下的數量。</summary>
@@ -167,10 +173,49 @@ namespace Aquarium.Aquascape
             return planted;
         }
 
-        /// <summary>擦除圓內的水草；only 為 null 時擦除所有物種。回傳擦除的數量。</summary>
-        public int Erase(Vector3 center, float radius, PlantProfile only)
+        /// <summary>
+        /// 在造景物表面撒點種附生水草（AQ-75）：在 center 的切平面圓內取點，沿 -normal 投射回同一個造景物，
+        /// 太朝下的表面不種，並以三維距離與既有水草保持間距。回傳種下的數量。
+        /// </summary>
+        public int PaintAttached(PlantProfile profile, HardscapeObject host, Vector3 center, Vector3 normal, float radius, float density)
         {
-            operations.Plants.QueryRadius(center, radius, query, only);
+            var field = operations.Plants;
+            var spacing = profile.MinSpacing;
+            var target = Mathf.Max(1, Mathf.RoundToInt(density * radius * radius / (spacing * spacing * 0.25f) * 0.5f));
+            var attempts = Mathf.Min(maxAttemptsPerDab, target * 3);
+            normal = normal.sqrMagnitude > 1e-6f ? normal.normalized : Vector3.up;
+            var tangent = Vector3.Cross(normal, Mathf.Abs(normal.y) < 0.9f ? Vector3.up : Vector3.right).normalized;
+            var bitangent = Vector3.Cross(normal, tangent);
+            var planted = 0;
+            for (var i = 0; i < attempts && planted < target; i++)
+            {
+                var angle = (float)random.NextDouble() * Mathf.PI * 2f;
+                var distance = radius * Mathf.Sqrt((float)random.NextDouble());
+                var p = center + (tangent * Mathf.Cos(angle) + bitangent * Mathf.Sin(angle)) * distance;
+                var variant = random.Next(Mathf.Max(1, profile.VariantCount));
+                var yaw = (float)random.NextDouble() * 360f;
+                var scale = Mathf.Lerp(profile.ScaleRange.x, profile.ScaleRange.y, (float)random.NextDouble());
+                var tint = (float)random.NextDouble();
+                // 從表面外側往內投射；曲面上離切平面較遠的點也打得到。
+                var ray = new Ray(p + normal * radius, -normal);
+                if (!HardscapeObject.Raycast(ray, radius * 3f, null, out var surface, out _, out var surfaceObject) || surfaceObject != host)
+                    continue;
+                if (surface.normal.y < minEpiphyteNormalY) continue;
+                if (!HasRoomAttached(field, surface.point, spacing)) continue;
+                operations.AddAttachedPlant(profile, variant, host, surface.point, surface.normal, yaw, scale, tint);
+                planted++;
+            }
+            return planted;
+        }
+
+        /// <summary>
+        /// 擦除範圍內的水草；only 為 null 時擦除所有物種。onHardscape 為 true（游標在造景物上）時以三維距離判斷，
+        /// 否則以 XZ 平面距離。回傳擦除的數量。
+        /// </summary>
+        public int Erase(Vector3 center, float radius, PlantProfile only, bool onHardscape = false)
+        {
+            if (onHardscape) operations.Plants.QuerySphere(center, radius, query, only);
+            else operations.Plants.QueryRadius(center, radius, query, only);
             var count = query.Count;
             if (count > 0) operations.RemovePlants(query);
             return count;
@@ -188,10 +233,24 @@ namespace Aquarium.Aquascape
             return false;
         }
 
+        /// <summary>附生水草的間距：以三維距離比對，要求值同樣取兩者最小間距的平均。</summary>
+        private bool HasRoomAttached(PlantField field, Vector3 point, float spacing)
+        {
+            field.QuerySphere(point, Mathf.Max(spacing, 0.03f), query);
+            foreach (var index in query)
+            {
+                var other = field[index];
+                var otherProfile = other.species >= 0 && other.species < field.Species.Count ? field.Species[other.species] : null;
+                var required = (spacing + (otherProfile != null ? otherProfile.MinSpacing : spacing)) * 0.5f;
+                if ((other.position - point).sqrMagnitude < required * required) return false;
+            }
+            return true;
+        }
+
         private bool HasRoom(PlantField field, Vector3 point, float spacing)
         {
-            // 查詢半徑取可能的最大需求（最大間距 3 cm），再逐株以兩者間距的平均比對。
-            field.QueryRadius(point, Mathf.Max(spacing, 0.03f), query);
+            // 查詢半徑取可能的最大需求（最大間距 3 cm），再逐株以兩者間距的平均比對。附生水草不佔底砂的位置。
+            field.QueryRadius(point, Mathf.Max(spacing, 0.03f), query, null, substrateOnly: true);
             foreach (var index in query)
             {
                 var other = field[index];
@@ -213,7 +272,7 @@ namespace Aquarium.Aquascape
             return steps;
         }
 
-        private void UpdateRing(bool visible, Vector3 center, bool erasing)
+        private void UpdateRing(bool visible, Vector3 center, Vector3 normal, bool onHardscape, bool erasing)
         {
             if (!visible)
             {
@@ -234,6 +293,18 @@ namespace Aquarium.Aquascape
             }
             ring.enabled = true;
             ring.startColor = ring.endColor = erasing ? new Color(1f, 0.55f, 0.45f) : Color.white;
+            if (onHardscape)
+            {
+                // 游標在造景物上：圈畫在表面的切平面上，略往外浮。
+                var tangent = Vector3.Cross(normal, Mathf.Abs(normal.y) < 0.9f ? Vector3.up : Vector3.right).normalized;
+                var bitangent = Vector3.Cross(normal, tangent);
+                for (var i = 0; i < 48; i++)
+                {
+                    var angle = i / 48f * Mathf.PI * 2f;
+                    ring.SetPosition(i, center + normal * 0.003f + (tangent * Mathf.Cos(angle) + bitangent * Mathf.Sin(angle)) * mode.BrushRadius);
+                }
+                return;
+            }
             var substrate = SubstrateHeightfield.Find(center);
             for (var i = 0; i < 48; i++)
             {

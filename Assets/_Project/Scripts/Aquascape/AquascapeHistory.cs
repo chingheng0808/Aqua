@@ -128,7 +128,10 @@ namespace Aquarium.Aquascape
                     RestorePlants(operation.Field, operation.RemovedPlants);
                     return operation;
                 case AquascapeOperationKind.DeleteHardscape:
-                    return Recreate(operation, operation.Before);
+                    // 重建造景物（沿用識別碼）後放回附生在上面的水草（AQ-75）。
+                    var recreated = Recreate(operation, operation.Before);
+                    RestorePlants(operation.Field, operation.RemovedPlants);
+                    return recreated;
                 case AquascapeOperationKind.PaintPlants:
                     RemovePlants(operation.Field, operation.AddedPlants);
                     return operation;
@@ -151,6 +154,7 @@ namespace Aquarium.Aquascape
                     RemovePlants(operation.Field, operation.RemovedPlants);
                     return operation;
                 case AquascapeOperationKind.DeleteHardscape:
+                    RemovePlants(operation.Field, operation.RemovedPlants);
                     DestroyTarget(operation.Target);
                     return operation;
                 case AquascapeOperationKind.PaintPlants:
@@ -167,7 +171,7 @@ namespace Aquarium.Aquascape
         private AquascapeOperation Recreate(AquascapeOperation operation, HardscapePose pose)
         {
             var old = operation.Target;
-            var item = HardscapeObject.Create(operation.Profile, operations.School, operations.HardscapeRoot);
+            var item = HardscapeObject.Create(operation.Profile, operations.School, operations.HardscapeRoot, operation.TargetId);
             item.Apply(pose);
             Physics.SyncTransforms();
             Remap(undo, old, item);
@@ -184,6 +188,8 @@ namespace Aquarium.Aquascape
         private static void DestroyTarget(HardscapeObject target)
         {
             if (target == null) return;
+            // 先停用：同一幀內重建時識別碼不會與待刪除的物件重複。
+            target.gameObject.SetActive(false);
             if (Application.isPlaying) Destroy(target.gameObject); else DestroyImmediate(target.gameObject);
             Physics.SyncTransforms();
         }
@@ -191,7 +197,14 @@ namespace Aquarium.Aquascape
         private static void RestorePlants(PlantField field, PlantInstance[] plants)
         {
             if (field == null) return;
-            foreach (var plant in plants) field.Restore(plant);
+            var attached = false;
+            foreach (var plant in plants)
+            {
+                field.Restore(plant);
+                attached |= plant.IsAttached;
+            }
+            // 附生水草依附著對象目前的姿態重算世界座標。
+            if (attached) HardscapeObject.SyncAllAttachedPlants();
         }
 
         private static readonly List<int> indices = new List<int>();

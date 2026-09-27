@@ -37,10 +37,11 @@ namespace Aquarium.Editor.Setup
         /// <summary>在場景中建立 Aquascape 根物件與示範水草。</summary>
         internal static GameObject Build(Scene scene)
         {
-            if (AssetDatabase.LoadAssetAtPath<PlantProfile>(BuildPlantSpecies.EleocharisPath) == null) BuildPlantSpecies.Run();
+            if (AssetDatabase.LoadAssetAtPath<PlantProfile>(BuildPlantSpecies.JavaMossPath) == null) BuildPlantSpecies.Run();
             var rotala = AssetDatabase.LoadAssetAtPath<PlantProfile>(BuildPlantSpecies.RotalaPath);
             var vallisneria = AssetDatabase.LoadAssetAtPath<PlantProfile>(BuildPlantSpecies.VallisneriaPath);
             var eleocharis = AssetDatabase.LoadAssetAtPath<PlantProfile>(BuildPlantSpecies.EleocharisPath);
+            var moss = AssetDatabase.LoadAssetAtPath<PlantProfile>(BuildPlantSpecies.JavaMossPath);
             var substrate = Object.FindAnyObjectByType<SubstrateHeightfield>();
             if (substrate == null)
             {
@@ -75,10 +76,14 @@ namespace Aquarium.Editor.Setup
             layout.Scatter(eleocharis, 9000, 5901, new Rect(-half.x + 0.01f, -half.y + 0.01f, half.x * 2f - 0.02f, 0.17f),
                 p => Mathf.Clamp01((-0.05f + 0.035f * Mathf.Sin(p.x * 11f + 1.3f) - p.y) / 0.03f));
 
+            // 附生（AQ-75）：兩根杜鵑根的上緣長一層莫絲。
+            foreach (var item in hardscape)
+                if (item.Profile != null && item.Profile.Kind == HardscapeKind.Wood) MossOn(field, moss, item, 6100 + item.Id, 1500);
+
             BuildModeUI(root.transform, hardscape.Count > 0 ? hardscape[0].transform.parent : root.transform, field);
 
             Debug.Log($"[Aquarium] Build Aquascape Scene：造景物 {hardscape.Count} 個；示範水草 {field.Count} 株（紅蝴蝶 {Count(field, rotala)}、" +
-                      $"苦草 {Count(field, vallisneria)}、牛毛氈 {Count(field, eleocharis)}）");
+                      $"苦草 {Count(field, vallisneria)}、牛毛氈 {Count(field, eleocharis)}、莫絲 {Count(field, moss)}）");
             return root;
         }
 
@@ -114,6 +119,39 @@ namespace Aquarium.Editor.Setup
             Place(BuildAquascapeAssets.WoodProfilePath(1), new Vector2(-0.24f, 0.14f), 40f, new Vector2(10f, -6f), 0.9f);
             Place(BuildAquascapeAssets.RockProfilePath(1), new Vector2(0.335f, 0.12f), 75f, new Vector2(10f, 0f), 0.6f);
             return placed;
+        }
+
+        /// <summary>
+        /// 在造景物朝上的表面撒莫絲（AQ-75）：佔地範圍內隨機取點由上往下投射，只接受打到這個物件、
+        /// 表面朝上（法線 y ≥ 0.25）且與已種下的莫絲保持最小間距（三維）的點。固定種子，重跑結果一致。
+        /// </summary>
+        private static void MossOn(PlantField field, PlantProfile moss, HardscapeObject item, int seed, int attempts)
+        {
+            if (moss == null) return;
+            var random = new System.Random(seed);
+            var center = item.transform.position;
+            var radius = item.FootprintRadius;
+            var placed = new List<Vector3>();
+            for (var i = 0; i < attempts; i++)
+            {
+                var angle = (float)random.NextDouble() * Mathf.PI * 2f;
+                var distance = radius * Mathf.Sqrt((float)random.NextDouble());
+                var variant = random.Next(moss.VariantCount);
+                var yaw = (float)random.NextDouble() * 360f;
+                var scale = Mathf.Lerp(moss.ScaleRange.x, moss.ScaleRange.y, (float)random.NextDouble());
+                var tint = (float)random.NextDouble();
+                var origin = new Vector3(center.x + Mathf.Cos(angle) * distance, center.y + 2f, center.z + Mathf.Sin(angle) * distance);
+                if (!HardscapeObject.Raycast(new Ray(origin, Vector3.down), 3f, null, out var hit, out _, out var hitObject) ||
+                    hitObject != item || hit.normal.y < 0.25f) continue;
+                var tooClose = false;
+                foreach (var other in placed)
+                    if ((other - hit.point).sqrMagnitude < moss.MinSpacing * moss.MinSpacing) { tooClose = true; break; }
+                if (tooClose) continue;
+                placed.Add(hit.point);
+                var host = item.transform;
+                field.AddAttached(moss, variant, item.Id, host.localToWorldMatrix, host.InverseTransformPoint(hit.point),
+                    host.InverseTransformDirection(hit.normal), yaw, scale, tint);
+            }
         }
 
         /// <summary>造景模式（AQ-66）：UIDocument（模式按鈕、調色盤、狀態列）與 AquascapeMode。</summary>

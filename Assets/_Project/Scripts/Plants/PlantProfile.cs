@@ -11,6 +11,8 @@ namespace Aquarium.Plants
         Ribbon,
         /// <summary>前景草皮：低矮成叢，大量鋪設（例：牛毛氈）。</summary>
         Carpet,
+        /// <summary>莫絲：細絲狀的低矮團塊，通常附生在沉木與石頭上（AQ-75）。</summary>
+        Moss,
     }
 
     /// <summary>
@@ -27,6 +29,8 @@ namespace Aquarium.Plants
         [Header("基本")]
         [SerializeField] private string displayName = "水草";
         [SerializeField] private PlantKind kind = PlantKind.Stem;
+        [Tooltip("附生水草（AQ-75）：筆刷只種在造景物表面、沿表面法線生長，並跟著造景物移動")]
+        [SerializeField] private bool epiphyte;
 
         [Header("外觀")]
         [Tooltip("程序產生的變體網格；每株隨機選一個")]
@@ -60,6 +64,7 @@ namespace Aquarium.Plants
 
         public string DisplayName => displayName;
         public PlantKind Kind => kind;
+        public bool Epiphyte => epiphyte;
         public Mesh[] Variants => variants;
         public Material Material => material;
         public Vector2 ScaleRange => scaleRange;
