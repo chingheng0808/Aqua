@@ -18,6 +18,7 @@ namespace Aquarium.Editor.Setup
     {
         internal const string ScenePath = "Assets/_Project/Scenes/AquariumAquascape.unity";
         private const string RootName = "Aquascape";
+        internal const string FishPushShaderPath = "Assets/_Project/Shaders/FishPush.compute";
         private const int FishCount = 14;
 
         /// <summary>水草撒點的空間格：邊長要大於最大的間距。</summary>
@@ -79,6 +80,11 @@ namespace Aquarium.Editor.Setup
             // 附生（AQ-75）：兩根杜鵑根的上緣長一層莫絲。
             foreach (var item in hardscape)
                 if (item.Profile != null && item.Profile.Kind == HardscapeKind.Wood) MossOn(field, moss, item, 6100 + item.Id, 1500);
+
+            // 魚游過時推開水草；茂密水草對魚群是軟障礙（AQ-74）。
+            var school = Object.FindAnyObjectByType<FishSchool>();
+            plantsObject.AddComponent<PlantFishPush>().Configure(AssetDatabase.LoadAssetAtPath<ComputeShader>(FishPushShaderPath), school);
+            if (school != null) school.SetPlants(field);
 
             BuildModeUI(root.transform, hardscape.Count > 0 ? hardscape[0].transform.parent : root.transform, field);
 

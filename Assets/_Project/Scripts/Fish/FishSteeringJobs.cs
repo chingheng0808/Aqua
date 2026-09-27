@@ -1,3 +1,4 @@
+using Aquarium.Plants;
 using Aquarium.Tank;
 using Unity.Burst;
 using Unity.Collections;
@@ -44,6 +45,7 @@ namespace Aquarium.Fish
         [ReadOnly] public NativeArray<float> Speeds;
         [ReadOnly] public NativeArray<FishSteeringParams> Parameters;
         [ReadOnly] public NativeArray<FishObstacleData> Obstacles;
+        public PlantCoverSampler Cover;
         [ReadOnly] public NativeArray<int> CellStart;
         [ReadOnly] public NativeArray<int> CellFish;
 
@@ -59,7 +61,7 @@ namespace Aquarium.Fish
         {
             FishSteering.SteerOne(index, Count, Positions, Forwards, Speeds, Parameters, NavStates,
                 DesiredForwards, SpeedLimits, NeighborCounts, NeighborIndices, NeighborSqrDistances,
-                Water, DeltaTime, Obstacles, ObstacleCount, UseGrid, Grid, CellStart, CellFish);
+                Water, DeltaTime, Obstacles, ObstacleCount, UseGrid, Grid, CellStart, CellFish, Cover);
         }
     }
 }

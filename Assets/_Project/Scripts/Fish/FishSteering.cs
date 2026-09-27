@@ -1,3 +1,4 @@
+using Aquarium.Plants;
 using Aquarium.Tank;
 using Unity.Collections;
 using Unity.Mathematics;
@@ -299,7 +300,8 @@ namespace Aquarium.Fish
             NativeArray<float> neighborSqrDistances,
             in FishWaterVolume water,
             float deltaTime, NativeArray<FishObstacleData> obstacles, int obstacleCount,
-            bool useGrid, in FishNeighborGrid grid, NativeArray<int> cellStart, NativeArray<int> cellFish)
+            bool useGrid, in FishNeighborGrid grid, NativeArray<int> cellStart, NativeArray<int> cellFish,
+            in PlantCoverSampler cover = default)
         {
             var p = parameters[i];
             var position = positions[i];
@@ -393,6 +395,7 @@ namespace Aquarium.Fish
             var obstacleForce = AvoidObstacles(position, forward, projectedSpeed, p, nav.NoiseSeed,
                 obstacles, obstacleCount, deltaTime, ref direction, out var obstacleLimit);
             direction += obstacleForce;
+            var plantLimit = PlantCover(cover, position, p, ref direction);
             // 缸壁最後處理，障礙物的切線也不能把魚推進玻璃。
             var urgency = math.saturate(math.length(wall));
             var wallNormal = math.normalizesafe(wall);
@@ -421,7 +424,25 @@ namespace Aquarium.Fish
 
             navStates[i] = nav;
             desiredForwards[i] = math.normalizesafe(direction);
-            speedLimits[i] = math.min(neighborSpeedLimit, math.min(obstacleLimit, SpeedLimit(position, forward, postureMin, postureMax, p, deltaTime)));
+            speedLimits[i] = math.min(math.min(neighborSpeedLimit, plantLimit),
+                math.min(obstacleLimit, SpeedLimit(position, forward, postureMin, postureMax, p, deltaTime)));
+        }
+
+        /// <summary>
+        /// 茂密水草是軟障礙物（AQ-74）：魚在冠層以下時，依密度與沒入冠層的深度（一個體長內漸強）
+        /// 往密度下降的方向與上方偏移，並把速度上限壓到爆發速度的 SpeedFactor 倍；冠層以上不受影響。回傳速度上限。
+        /// </summary>
+        private static float PlantCover(in PlantCoverSampler cover, float3 position, in FishSteeringParams p, ref float3 direction)
+        {
+            if (!cover.Valid || cover.AvoidWeight <= 0f) return float.PositiveInfinity;
+            var sample = cover.Sample(position.xz);
+            var submerged = math.saturate((sample.y - position.y) / math.max(p.BodyLength, 1e-3f));
+            var weight = sample.x * submerged;
+            if (weight <= 1e-3f) return float.PositiveInfinity;
+            var gradient = cover.Gradient(position.xz);
+            var away = math.normalizesafe(new float3(-gradient.x, 0f, -gradient.y));
+            direction += (away * 0.6f + Up * 0.5f) * (weight * cover.AvoidWeight);
+            return p.BurstSpeed * math.lerp(1f, cover.SpeedFactor, weight);
         }
 
         private static readonly float3 Up = new float3(0f, 1f, 0f);

@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using Aquarium.Plants;
 using Aquarium.Tank;
 using Unity.Collections;
 using Unity.Jobs;
@@ -150,6 +151,14 @@ namespace Aquarium.Fish
         [Tooltip("速度向量的長度倍率，魚很小所以預設放大")]
         [Min(0.01f)] [SerializeField] private float velocityGizmoScale = 2f;
 
+        [Header("水草軟障礙（AQ-74）")]
+        [Tooltip("水草清單；未指定時沒有軟障礙（不自動搜尋，驗證用的暫時魚群才不會受場景水草影響）")]
+        [SerializeField] private PlantField plants;
+        [Tooltip("在茂密水草冠層以下時，往稀疏處與冠層上方偏移的權重；0 = 關閉")]
+        [Min(0f)] [SerializeField] private float plantAvoidWeight = 1.6f;
+        [Tooltip("完全在茂密水草中時，速度上限是爆發速度的幾倍")]
+        [Range(0.1f, 1f)] [SerializeField] private float plantSpeedFactor = 0.45f;
+
         [Header("效能")]
         [Tooltip("魚數達 FishNeighborGrid.MinFishCount 條以上時以空間網格查詢鄰居（AQ-24），以下走全配對（較快）。關閉則一律全配對，只用於對照驗證與效能比較")]
         [SerializeField] private bool useSpatialGrid = true;
@@ -205,6 +214,8 @@ namespace Aquarium.Fish
         [System.NonSerialized] private NativeArray<float3> flowPlaceholder;
         // 沒有高度場時交給 Job 的佔位高度，理由同上。
         [System.NonSerialized] private NativeArray<float> floorPlaceholder;
+        // 沒有水草時交給 steer Job 的空覆蓋格（Job 內的 NativeArray 必須已配置）。
+        [System.NonSerialized] private NativeArray<float2> coverPlaceholder;
 
         // 鄰居暫存區：每條魚一段、段長 FishSteering.NeighborStride。
         // Job 結束後保留內容，除錯繪製用它畫出「實際納入計算的鄰居」。
@@ -458,6 +469,26 @@ namespace Aquarium.Fish
             }
         }
 
+        /// <summary>指定作為軟障礙的水草清單（AQ-74）；null = 關閉。</summary>
+        public void SetPlants(PlantField plantField) => plants = plantField;
+
+        /// <summary>
+        /// 魚推開水草用（AQ-74）：寫入每條魚這一幀開始時的位置與體長（xyz, w）、前進方向與速度（xyz, w），
+        /// 回傳寫入的條數（不超過陣列長度）。會先等排程中的 Job 完成。
+        /// </summary>
+        public int WriteBodies(NativeArray<float4> positionLength, NativeArray<float4> forwardSpeed)
+        {
+            CompletePending();
+            if (!positions.IsCreated || !parameters.IsCreated) return 0;
+            var n = math.min(count, math.min(positionLength.Length, forwardSpeed.Length));
+            for (var i = 0; i < n; i++)
+            {
+                positionLength[i] = new float4(positions[i], parameters[i].BodyLength);
+                forwardSpeed[i] = new float4(forwards[i], speeds[i]);
+            }
+            return n;
+        }
+
         /// <summary>完整推進一步並立即取回結果。Editor 驗證以固定步長重現整群的移動。</summary>
         internal void Simulate(float deltaTime)
         {
@@ -521,6 +552,13 @@ namespace Aquarium.Fish
             var floor = hasSteering && substrate != null ? substrate.CreateSampler() : default;
             if (!floor.Valid) floor = new HeightfieldSampler { Heights = floorPlaceholder };
             var water = hasSteering ? new FishWaterVolume(swimBounds.WorldBounds, floor) : new FishWaterVolume(default, floor);
+            // 水草覆蓋格（AQ-74）：茂密水草是軟障礙物。
+            var plantField = hasSteering && plantAvoidWeight > 0f ? plants : null;
+            var cover = plantField != null ? plantField.CreateCoverSampler() : default;
+            var coverValid = cover.Valid;
+            if (!coverValid) cover = new PlantCoverSampler { Cells = coverPlaceholder };
+            cover.AvoidWeight = plantAvoidWeight;
+            cover.SpeedFactor = plantSpeedFactor;
             if (hasSteering)
             {
                 BakeObstacles();
@@ -552,6 +590,7 @@ namespace Aquarium.Fish
                     Speeds = speeds,
                     Parameters = parameters,
                     Obstacles = obstacleData,
+                    Cover = cover,
                     CellStart = cellStart,
                     CellFish = cellFish,
                     NavStates = navStates,
@@ -590,6 +629,7 @@ namespace Aquarium.Fish
                 States = currentStates,
             }.ScheduleReadOnly(transformAccess, 16, pendingHandle);
             if (flow.Valid) flowField.AddReader(pendingHandle);
+            if (coverValid) plantField.AddCoverReader(pendingHandle);
             if (floor.Valid) substrate.AddReader(pendingHandle);
             JobHandle.ScheduleBatchedJobs();
             LastSteerMilliseconds = ElapsedMilliseconds(steerStart);
@@ -738,7 +778,7 @@ namespace Aquarium.Fish
                    positions.IsCreated && positions.Length == capacity &&
                    currentParams.IsCreated && currentParams.Length == capacity &&
                    currentStates.IsCreated && currentStates.Length == capacity && flowPlaceholder.IsCreated &&
-                   floorPlaceholder.IsCreated &&
+                   floorPlaceholder.IsCreated && coverPlaceholder.IsCreated &&
                    startles.IsCreated &&
                    neighborIndices.IsCreated && neighborIndices.Length == capacity * FishSteering.NeighborStride &&
                    cellFish.IsCreated && cellStart.IsCreated && obstacleData.IsCreated &&
@@ -770,6 +810,7 @@ namespace Aquarium.Fish
             Dispose(ref currentStates);
             Dispose(ref flowPlaceholder);
             Dispose(ref floorPlaceholder);
+            Dispose(ref coverPlaceholder);
             Dispose(ref clamped);
             Dispose(ref startles);
             Dispose(ref navStates);
@@ -809,6 +850,7 @@ namespace Aquarium.Fish
             Resize(ref currentStates, newCapacity, keep);
             if (!flowPlaceholder.IsCreated) Resize(ref flowPlaceholder, 8, 0);
             if (!floorPlaceholder.IsCreated) Resize(ref floorPlaceholder, 4, 0);
+            if (!coverPlaceholder.IsCreated) Resize(ref coverPlaceholder, 1, 0);
             Resize(ref clamped, newCapacity, keep);
             if (!startles.IsCreated) Resize(ref startles, StartleCapacity, 0);
             Resize(ref navStates, newCapacity, keep);

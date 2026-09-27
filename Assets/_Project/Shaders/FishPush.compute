@@ -1,0 +1,46 @@
+// 魚推開水草的擾動場（AQ-74）。每幀一次：先把上一幀的值依恢復時間衰減，再和每條魚在這一格的推力取較強者。
+// 魚以沿身體方向的線段（體長）近似，推力方向為格子離開線段的方向，加上少量順著游動方向的拖曳；
+// 強度隨距離平方衰減，靜止的魚也有基本推力，游得越快越強。結果寫到另一張貼圖（ping-pong）。
+
+#pragma kernel UpdatePush
+
+Texture3D<float4> _Previous;
+RWTexture3D<float4> _Result;
+StructuredBuffer<float4> _FishPositionLength; // xyz = 位置，w = 體長
+StructuredBuffer<float4> _FishForwardSpeed;   // xyz = 前進方向，w = 速度（m/s）
+
+uint _FishCount;
+uint4 _GridSize;
+float4 _GridMin;      // xyz = 範圍最小角
+float4 _GridCellSize; // xyz = 每格大小
+float4 _PushParams;   // x = 衰減倍率（每幀），y = 推力半徑（體長倍數），z = 參考速度（m/s），w = 順流拖曳比例
+
+[numthreads(4, 4, 4)]
+void UpdatePush(uint3 id : SV_DispatchThreadID)
+{
+    if (any(id >= _GridSize.xyz)) return;
+    float3 cell = _GridMin.xyz + (float3(id) + 0.5) * _GridCellSize.xyz;
+    float3 best = _Previous[id].xyz * _PushParams.x;
+    float bestLength = length(best);
+    for (uint i = 0; i < _FishCount; i++)
+    {
+        float4 body = _FishPositionLength[i];
+        float4 motion = _FishForwardSpeed[i];
+        float halfLength = body.w * 0.5;
+        float along = clamp(dot(cell - body.xyz, motion.xyz), -halfLength, halfLength);
+        float3 offset = cell - (body.xyz + motion.xyz * along);
+        float distance = length(offset);
+        float falloff = saturate(1.0 - distance / max(body.w * _PushParams.y, 1e-4));
+        if (falloff <= 0.0) continue;
+        float strength = falloff * falloff * saturate(0.35 + motion.w / max(_PushParams.z, 1e-4));
+        float3 direction = distance > 1e-5 ? offset / distance : float3(0.0, 1.0, 0.0);
+        float3 push = (direction + motion.xyz * _PushParams.w) * strength;
+        float pushLength = length(push);
+        if (pushLength > bestLength)
+        {
+            best = push;
+            bestLength = pushLength;
+        }
+    }
+    _Result[id] = float4(best, bestLength);
+}

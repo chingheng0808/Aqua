@@ -18,7 +18,8 @@ namespace Aquarium.Editor.Setup
     /// </summary>
     internal static class SceneFileStability
     {
-        private static readonly Regex FileId = new Regex(@"fileID: -?\d+", RegexOptions.Compiled);
+        // fileID: 0 是 null 引用，不能與實際物件的 fileID 視為相同（null → 有引用是真正的內容變更）。
+        private static readonly Regex FileId = new Regex(@"fileID: -?[1-9]\d*", RegexOptions.Compiled);
         private static readonly Regex Anchor = new Regex(@"^(--- !u!\d+) &-?\d+", RegexOptions.Compiled | RegexOptions.Multiline);
 
         /// <summary>儲存場景；內容與既有檔案只差 fileID 時保留既有檔案。回傳是否有實際內容變更。</summary>

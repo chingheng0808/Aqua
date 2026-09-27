@@ -39,6 +39,7 @@ Shader "Aquarium/Plant"
         #include "PlantInstancing.hlsl"
         #include "WaterFlow.hlsl"
         #include "PlantSway.hlsl"
+        #include "FishPush.hlsl"
 
         CBUFFER_START(UnityPerMaterial)
             half4 _BaseColor;
@@ -68,10 +69,22 @@ Shader "Aquarium/Plant"
         }
 
         // 以頂點的靜止位置取樣水流，再以根部為中心彎曲；葉尖與根部的流速可以不同。
+        // 魚推開葉片（AQ-74）：同樣以靜止位置取樣擾動場，水平推力轉成繞根部的額外彎曲；
+        // 根部附近不動，約兩成高度以上完全跟著推力，推開後隨擾動場衰減自然回彈。
         void PlantSwayWS(PlantInstance instance, float height01, inout float3 positionWS, inout float3 normalWS)
         {
+            float3 rootWS = PlantRootWS(instance);
             float3 flow = SampleWaterFlow(positionWS);
-            PlantApplySway(PlantRootWS(instance), height01, instance.data.y, _Time.y, flow, _SwayParams, positionWS, normalWS);
+            float3 push = SampleFishPush(positionWS);
+            PlantApplySway(rootWS, height01, instance.data.y, _Time.y, flow, _SwayParams, positionWS, normalWS);
+            float pushLength = length(push.xz);
+            if (pushLength > 1e-4)
+            {
+                float3 axis = cross(float3(0.0, 1.0, 0.0), float3(push.x, 0.0, push.z) / pushLength);
+                float angle = _AquaFishPushMin.w * saturate(pushLength) * smoothstep(0.0, 0.2, saturate(height01));
+                positionWS = rootWS + PlantRotate(positionWS - rootWS, axis, angle);
+                normalWS = PlantRotate(normalWS, axis, angle);
+            }
         }
         ENDHLSL
 

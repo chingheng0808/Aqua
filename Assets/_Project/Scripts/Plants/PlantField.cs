@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using Unity.Collections;
+using Unity.Jobs;
 using Unity.Mathematics;
 using UnityEngine;
 using UnityEngine.Rendering;
@@ -59,6 +60,14 @@ namespace Aquarium.Plants
         [Tooltip("水流達到這個速度時，水草彎到該物種的最大角度（m/s）")]
         [Min(0.005f)] [SerializeField] private float swayReferenceSpeed = PlantSway.DefaultReferenceSpeed;
 
+        [Header("魚的軟障礙（AQ-74）")]
+        [Tooltip("水草覆蓋格的邊長（公尺）")]
+        [Min(0.005f)] [SerializeField] private float coverCellSize = 0.02f;
+        [Tooltip("每株有莖草（每叢）對所在格密度的貢獻")]
+        [Min(0f)] [SerializeField] private float stemCoverWeight = 0.35f;
+        [Tooltip("每株帶狀葉對所在格密度的貢獻")]
+        [Min(0f)] [SerializeField] private float ribbonCoverWeight = 0.25f;
+
         [Header("除錯")]
         [Tooltip("選取時在每株根部畫標記")]
         [SerializeField] private bool drawRoots = true;
@@ -94,6 +103,11 @@ namespace Aquarium.Plants
         private readonly List<Batch> batches = new List<Batch>();
         private GraphicsBuffer buffer;
         private bool dirty = true;
+        private bool coverDirty = true;
+        private NativeArray<float2> cover;
+        private float2 coverMin;
+        private int2 coverSize;
+        private JobHandle coverReaders;
 
         public IReadOnlyList<PlantProfile> Species => species;
         public int Count => instances.Count;
@@ -127,7 +141,7 @@ namespace Aquarium.Plants
                 scale = scale,
                 tint = Mathf.Clamp01(tint),
             });
-            dirty = true;
+            SetDirty();
             return instances.Count - 1;
         }
 
@@ -164,7 +178,7 @@ namespace Aquarium.Plants
                 instance.position = localToWorld.MultiplyPoint3x4(instance.localPosition);
                 instance.normal = localToWorld.MultiplyVector(instance.localNormal).normalized;
                 instances[i] = instance;
-                dirty = true;
+                SetDirty();
             }
         }
 
@@ -183,7 +197,7 @@ namespace Aquarium.Plants
             var last = instances.Count - 1;
             instances[index] = instances[last];
             instances.RemoveAt(last);
-            dirty = true;
+            SetDirty();
         }
 
         /// <summary>一次刪除多株；索引可以任意順序，重複的會忽略。</summary>
@@ -200,7 +214,7 @@ namespace Aquarium.Plants
         public void Clear()
         {
             instances.Clear();
-            dirty = true;
+            SetDirty();
         }
 
         /// <summary>
@@ -262,7 +276,7 @@ namespace Aquarium.Plants
         {
             if (instance.species < 0 || instance.species >= species.Count) return -1;
             instances.Add(instance);
-            dirty = true;
+            SetDirty();
             return instances.Count - 1;
         }
 
@@ -275,11 +289,113 @@ namespace Aquarium.Plants
         }
 
         /// <summary>資料在外部被直接修改（例如 Inspector）後呼叫，下一次繪製前重建批次。</summary>
-        public void MarkDirty() => dirty = true;
+        public void MarkDirty() => SetDirty();
+
+        private void SetDirty()
+        {
+            dirty = true;
+            coverDirty = true;
+        }
+
+        /// <summary>
+        /// 建立水草覆蓋格的取樣器（AQ-74）；資料變動後第一次呼叫時重建。取樣器交給 Job 後要以
+        /// <see cref="AddCoverReader"/> 登記，重建或釋放前會先等它完成。
+        /// </summary>
+        public PlantCoverSampler CreateCoverSampler()
+        {
+            if (coverDirty) RebuildCover();
+            return new PlantCoverSampler { Cells = cover, Min = coverMin, CellSize = coverCellSize, Size = coverSize };
+        }
+
+        public void AddCoverReader(JobHandle handle) => coverReaders = JobHandle.CombineDependencies(coverReaders, handle);
+
+        /// <summary>
+        /// 依有莖草與帶狀葉的佔地重建覆蓋格：每株在佔地半徑（至少 1.5 格）內的格子加上物種權重、冠層取最高的葉尖，
+        /// 再做一次 3×3 平均讓邊緣平滑。草皮與莫絲很矮、附生水草不在底砂上，不列入。
+        /// </summary>
+        private void RebuildCover()
+        {
+            coverDirty = false;
+            coverReaders.Complete();
+            coverReaders = default;
+            if (cover.IsCreated) cover.Dispose();
+            coverSize = int2.zero;
+
+            var min = new float2(float.PositiveInfinity);
+            var max = new float2(float.NegativeInfinity);
+            foreach (var instance in instances)
+            {
+                if (CoverWeight(instance) <= 0f) continue;
+                var xz = new float2(instance.position.x, instance.position.z);
+                min = math.min(min, xz);
+                max = math.max(max, xz);
+            }
+            if (min.x > max.x) return;
+            var margin = 0.05f;
+            coverMin = min - margin;
+            coverSize = (int2)math.ceil((max - min + margin * 2f) / coverCellSize);
+            var cells = new NativeArray<float2>(coverSize.x * coverSize.y, Allocator.Temp);
+            for (var i = 0; i < cells.Length; i++) cells[i] = new float2(0f, float.NegativeInfinity);
+            foreach (var instance in instances)
+            {
+                var weight = CoverWeight(instance);
+                if (weight <= 0f) continue;
+                var profile = species[instance.species];
+                var mesh = profile.Variants[Mathf.Clamp(instance.variant, 0, profile.VariantCount - 1)];
+                var scale = Mathf.Max(0.01f, instance.scale);
+                var bounds = mesh.bounds;
+                var radius = Mathf.Max(Mathf.Max(bounds.extents.x, bounds.extents.z) * scale, coverCellSize * 1.5f);
+                var top = instance.position.y + bounds.max.y * scale;
+                var center = new float2(instance.position.x, instance.position.z);
+                var lo = math.max((int2)math.floor((center - radius - coverMin) / coverCellSize), 0);
+                var hi = math.min((int2)math.floor((center + radius - coverMin) / coverCellSize), coverSize - 1);
+                for (var z = lo.y; z <= hi.y; z++)
+                for (var x = lo.x; x <= hi.x; x++)
+                {
+                    var cellCenter = coverMin + (new float2(x, z) + 0.5f) * coverCellSize;
+                    if (math.distancesq(cellCenter, center) > radius * radius) continue;
+                    var cell = cells[z * coverSize.x + x];
+                    cells[z * coverSize.x + x] = new float2(cell.x + weight, math.max(cell.y, top));
+                }
+            }
+            cover = new NativeArray<float2>(cells.Length, Allocator.Persistent);
+            for (var z = 0; z < coverSize.y; z++)
+            for (var x = 0; x < coverSize.x; x++)
+            {
+                var sum = 0f;
+                var top = float.NegativeInfinity;
+                for (var dz = -1; dz <= 1; dz++)
+                for (var dx = -1; dx <= 1; dx++)
+                {
+                    var cx = x + dx;
+                    var cz = z + dz;
+                    if (cx < 0 || cz < 0 || cx >= coverSize.x || cz >= coverSize.y) continue;
+                    var cell = cells[cz * coverSize.x + cx];
+                    sum += cell.x;
+                    if (dx == 0 && dz == 0) top = cell.y;
+                }
+                cover[z * coverSize.x + x] = new float2(Mathf.Clamp01(sum / 9f), top);
+            }
+            cells.Dispose();
+        }
+
+        private float CoverWeight(PlantInstance instance)
+        {
+            if (instance.host != 0 || instance.species < 0 || instance.species >= species.Count) return 0f;
+            var profile = species[instance.species];
+            if (profile == null || profile.VariantCount == 0) return 0f;
+            if (profile.Variants[Mathf.Clamp(instance.variant, 0, profile.VariantCount - 1)] == null) return 0f;
+            switch (profile.Kind)
+            {
+                case PlantKind.Stem: return stemCoverWeight;
+                case PlantKind.Ribbon: return ribbonCoverWeight;
+                default: return 0f;
+            }
+        }
 
         private void OnEnable()
         {
-            dirty = true;
+            SetDirty();
             if (!enabledFields.Contains(this)) enabledFields.Add(this);
             RenderPipelineManager.beginCameraRendering += OnBeginCameraRendering;
         }
@@ -289,9 +405,13 @@ namespace Aquarium.Plants
             enabledFields.Remove(this);
             RenderPipelineManager.beginCameraRendering -= OnBeginCameraRendering;
             ReleaseBuffer();
+            coverReaders.Complete();
+            coverReaders = default;
+            if (cover.IsCreated) cover.Dispose();
+            coverDirty = true;
         }
 
-        private void OnValidate() => dirty = true;
+        private void OnValidate() => SetDirty();
 
         private void ReleaseBuffer()
         {
