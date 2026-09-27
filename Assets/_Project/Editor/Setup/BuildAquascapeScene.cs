@@ -51,6 +51,7 @@ namespace Aquarium.Editor.Setup
             var root = new GameObject(RootName);
             SceneManager.MoveGameObjectToScene(root, scene);
             var hardscape = BuildHardscape(root.transform);
+            BuildModeUI(root.transform);
             var plantsObject = new GameObject("Plants");
             plantsObject.transform.SetParent(root.transform, false);
             var field = plantsObject.AddComponent<PlantField>();
@@ -112,6 +113,20 @@ namespace Aquarium.Editor.Setup
             Place(BuildAquascapeAssets.WoodProfilePath(1), new Vector2(-0.24f, 0.14f), 40f, new Vector2(10f, -6f), 0.9f);
             Place(BuildAquascapeAssets.RockProfilePath(1), new Vector2(0.335f, 0.12f), 75f, new Vector2(10f, 0f), 0.6f);
             return placed;
+        }
+
+        /// <summary>造景模式（AQ-66）：UIDocument（模式按鈕、調色盤、狀態列）與 AquascapeMode。</summary>
+        private static void BuildModeUI(Transform root)
+        {
+            var go = new GameObject("AquascapeMode");
+            go.transform.SetParent(root, false);
+            var document = go.AddComponent<UnityEngine.UIElements.UIDocument>();
+            document.panelSettings = BuildAquascapeAssets.SavePanelSettings();
+            document.visualTreeAsset = AssetDatabase.LoadAssetAtPath<UnityEngine.UIElements.VisualTreeAsset>(BuildAquascapeAssets.VisualTreePath);
+            go.AddComponent<AquascapeMode>().Configure(
+                AssetDatabase.LoadAssetAtPath<UnityEngine.InputSystem.InputActionAsset>(BuildAquascapeAssets.InputActionsPath),
+                AssetDatabase.LoadAssetAtPath<AquascapeCatalog>(BuildAquascapeAssets.CatalogPath),
+                document);
         }
 
         private static int Count(PlantField field, PlantProfile profile)

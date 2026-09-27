@@ -1,0 +1,12 @@
+<ui:UXML xmlns:ui="UnityEngine.UIElements">
+    <!-- 造景模式的 UI 外殼（AQ-66）：模式按鈕、調色盤、狀態列。內容由 AquascapeMode 依 AquascapeCatalog 填入。 -->
+    <Style src="AquascapeUI.uss" />
+    <ui:VisualElement name="aq-root" class="aq-root" picking-mode="Ignore">
+        <ui:Button name="aq-mode-button" class="aq-mode-button" text="造景模式（Tab）" />
+        <ui:VisualElement name="aq-palette" class="aq-palette">
+            <ui:Label text="調色盤" class="aq-palette-title" />
+            <ui:ScrollView name="aq-palette-scroll" class="aq-palette-scroll" />
+        </ui:VisualElement>
+        <ui:Label name="aq-status" class="aq-status" text="" />
+    </ui:VisualElement>
+</ui:UXML>

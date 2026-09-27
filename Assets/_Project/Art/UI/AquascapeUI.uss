@@ -1,0 +1,99 @@
+/* 造景模式 UI（AQ-66）。深色半透明面板，不搶魚缸的畫面。 */
+.aq-root {
+    position: absolute;
+    left: 0;
+    top: 0;
+    right: 0;
+    bottom: 0;
+}
+
+.aq-mode-button {
+    position: absolute;
+    right: 16px;
+    top: 16px;
+    padding: 6px 14px;
+    font-size: 14px;
+    color: rgb(235, 240, 238);
+    background-color: rgba(20, 30, 32, 0.72);
+    border-width: 1px;
+    border-color: rgba(255, 255, 255, 0.18);
+    border-radius: 6px;
+}
+
+.aq-mode-button:hover {
+    background-color: rgba(40, 60, 62, 0.85);
+}
+
+.aq-mode-button.aq-active {
+    background-color: rgba(46, 110, 96, 0.9);
+    border-color: rgba(150, 230, 200, 0.6);
+}
+
+.aq-palette {
+    position: absolute;
+    left: 16px;
+    top: 16px;
+    bottom: 56px;
+    width: 200px;
+    padding: 10px;
+    background-color: rgba(20, 30, 32, 0.78);
+    border-width: 1px;
+    border-color: rgba(255, 255, 255, 0.12);
+    border-radius: 8px;
+    display: none;
+}
+
+.aq-palette.aq-visible {
+    display: flex;
+}
+
+.aq-palette-title {
+    font-size: 15px;
+    -unity-font-style: bold;
+    color: rgb(235, 240, 238);
+    margin-bottom: 6px;
+}
+
+.aq-palette-scroll {
+    flex-grow: 1;
+}
+
+.aq-group-title {
+    font-size: 12px;
+    color: rgb(150, 190, 180);
+    margin-top: 8px;
+    margin-bottom: 2px;
+}
+
+.aq-palette-item {
+    margin: 2px 0;
+    padding: 5px 8px;
+    font-size: 13px;
+    -unity-text-align: middle-left;
+    color: rgb(225, 232, 230);
+    background-color: rgba(255, 255, 255, 0.05);
+    border-width: 1px;
+    border-color: rgba(255, 255, 255, 0.08);
+    border-radius: 4px;
+}
+
+.aq-palette-item:hover {
+    background-color: rgba(255, 255, 255, 0.12);
+}
+
+.aq-palette-item.aq-selected {
+    background-color: rgba(46, 110, 96, 0.9);
+    border-color: rgba(150, 230, 200, 0.7);
+}
+
+.aq-status {
+    position: absolute;
+    left: 16px;
+    right: 16px;
+    bottom: 16px;
+    padding: 6px 12px;
+    font-size: 13px;
+    color: rgb(225, 232, 230);
+    background-color: rgba(20, 30, 32, 0.72);
+    border-radius: 6px;
+}

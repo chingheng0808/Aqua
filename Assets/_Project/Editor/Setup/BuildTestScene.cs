@@ -118,7 +118,8 @@ namespace Aquarium.Editor.Setup
             BuildVolume();
             ConfigureEnvironment();
             var school = UnityEngine.Object.FindAnyObjectByType<Aquarium.Fish.FishSchool>();
-            school.gameObject.AddComponent<TankTapInput>().Configure(Camera.main, school);
+            var inputActions = AssetDatabase.LoadAssetAtPath<UnityEngine.InputSystem.InputActionAsset>(BuildAquascapeAssets.InputActionsPath);
+            school.gameObject.AddComponent<TankTapInput>().Configure(Camera.main, school, inputActions);
 
             afterBuild?.Invoke(scene);
 

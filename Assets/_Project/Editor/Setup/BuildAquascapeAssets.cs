@@ -5,6 +5,7 @@ using Aquarium.Plants;
 using Unity.Mathematics;
 using UnityEditor;
 using UnityEngine;
+using UnityEngine.UIElements;
 
 namespace Aquarium.Editor.Setup
 {
@@ -19,6 +20,11 @@ namespace Aquarium.Editor.Setup
         private const string MaterialFolder = "Assets/_Project/Art/Materials";
         internal const string DataFolder = "Assets/_Project/Data/Aquascape";
         internal const string CatalogPath = DataFolder + "/AquascapeCatalog.asset";
+        internal const string UIFolder = "Assets/_Project/Art/UI";
+        internal const string PanelSettingsPath = UIFolder + "/AquascapePanelSettings.asset";
+        internal const string VisualTreePath = UIFolder + "/AquascapeUI.uxml";
+        internal const string ThemePath = UIFolder + "/AquariumRuntimeTheme.tss";
+        internal const string InputActionsPath = "Assets/_Project/Data/Input/AquariumControls.inputactions";
         internal const int RockCount = 4;
         internal const int WoodCount = 3;
 
@@ -73,6 +79,7 @@ namespace Aquarium.Editor.Setup
             });
             serialized.ApplyModifiedPropertiesWithoutUndo();
             EditorUtility.SetDirty(catalog);
+            SavePanelSettings();
             AssetDatabase.SaveAssets();
             Debug.Log("[Aquarium] 造景資產已產生（" + CatalogPath + "）：\n" + string.Join("\n", report));
         }
@@ -315,6 +322,24 @@ namespace Aquarium.Editor.Setup
             EditorUtility.SetDirty(existing);
             Object.DestroyImmediate(mesh);
             return existing;
+        }
+
+        /// <summary>造景 UI 的 PanelSettings（AQ-66）：以 1920×1080 為參考解析度縮放，使用專案的執行期主題。</summary>
+        internal static PanelSettings SavePanelSettings()
+        {
+            var settings = AssetDatabase.LoadAssetAtPath<PanelSettings>(PanelSettingsPath);
+            if (settings == null)
+            {
+                settings = ScriptableObject.CreateInstance<PanelSettings>();
+                AssetDatabase.CreateAsset(settings, PanelSettingsPath);
+            }
+            settings.themeStyleSheet = AssetDatabase.LoadAssetAtPath<ThemeStyleSheet>(ThemePath);
+            settings.scaleMode = PanelScaleMode.ScaleWithScreenSize;
+            settings.referenceResolution = new Vector2Int(1920, 1080);
+            settings.screenMatchMode = PanelScreenMatchMode.MatchWidthOrHeight;
+            settings.match = 0.5f;
+            EditorUtility.SetDirty(settings);
+            return settings;
         }
 
         private static Material SaveMaterial(string name, Color color, float smoothness)
