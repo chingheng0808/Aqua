@@ -138,8 +138,12 @@ namespace Aquarium.Editor.Setup
         private static string ValidateScene()
         {
             var field = UnityEngine.Object.FindAnyObjectByType<PlantField>();
-            if (field == null || WaterFlowField.Find(field.Count > 0 ? field[0].position : Vector3.zero) == null)
+            var flowField = field != null && field.Count > 0 ? WaterFlowField.Find(field[0].position) : null;
+            if (flowField == null)
                 return "目前場景沒有水草或流場，略過場景檢查（請在 AquariumAquascape 執行）";
+
+            // 停止 Play 後 ExecuteAlways 的 Update 可能尚未執行；驗證不可依賴下一次編輯器更新才烘焙流場。
+            flowField.RebuildImmediate();
 
             var checkedCount = 0;
             var maxAngle = 0f;
