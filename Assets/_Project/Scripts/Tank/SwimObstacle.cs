@@ -25,6 +25,14 @@ namespace Aquarium.Tank
             if (isActiveAndEnabled && school != null) school.RegisterObstacle(this);
         }
 
+        /// <summary>設定為本地座標中的盒子（造景物的避障代理，AQ-64）；尺寸會再乘上物件縮放。</summary>
+        public void ConfigureBox(FishSchool target, Vector3 localCenter, Vector3 localSize)
+        {
+            center = localCenter;
+            size = localSize;
+            Configure(target, SwimObstacleShape.Box);
+        }
+
         internal FishObstacleData Bake()
         {
             var scale = transform.lossyScale;

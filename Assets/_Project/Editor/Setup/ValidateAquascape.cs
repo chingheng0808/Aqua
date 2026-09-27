@@ -1,0 +1,259 @@
+using System;
+using System.Collections.Generic;
+using System.Reflection;
+using Aquarium.Aquascape;
+using Aquarium.Fish;
+using Aquarium.Tank;
+using UnityEditor;
+using UnityEngine;
+using Object = UnityEngine.Object;
+
+namespace Aquarium.Editor.Setup
+{
+    /// <summary>
+    /// 造景物的固定步長驗證（AQ-64，之後的造景 issue 會再加檢查項）。
+    /// 在遠離實際魚缸的位置建立暫時的底砂與魚群，不更動場景與資產：
+    /// ① 每種造景物：縮放與傾斜夾制、貼合與埋入深度、不浮空也不整顆陷入、避障盒涵蓋網格、註冊與取消註冊
+    /// ② 疊放：射線打到沉木時放在沉木上，只沉一點點
+    /// ③ 魚群在石頭與沉木之間游 60 秒：魚中心不進入任何避障盒、零硬夾回
+    /// </summary>
+    public static class ValidateAquascape
+    {
+        private const BindingFlags Flags = BindingFlags.NonPublic | BindingFlags.Instance;
+        private static readonly Vector3 Origin = new Vector3(200f, 50f, 200f);
+
+        [MenuItem("Aquarium/Validation/Validate Aquascape")]
+        public static void Run()
+        {
+            if (EditorApplication.isPlayingOrWillChangePlaymode)
+            {
+                Debug.LogWarning("[Aquarium] 請先停止 Play 再執行造景驗證。");
+                return;
+            }
+            var randomState = UnityEngine.Random.state;
+            GameObject root = null;
+            FishSchool school = null;
+            try
+            {
+                var catalog = AssetDatabase.LoadAssetAtPath<AquascapeCatalog>(BuildAquascapeAssets.CatalogPath);
+                Require(catalog != null && catalog.Hardscape.Count > 0, "請先執行 Build Aquascape Assets");
+                root = new GameObject("__AquascapeValidation") { hideFlags = HideFlags.HideAndDontSave };
+                root.transform.position = Origin;
+                var substrate = CreateSubstrate(root.transform);
+                var bounds = root.AddComponent<SwimBounds>();
+                bounds.Configure(new Vector3(0.9f, 0.45f, 0.45f), 0.008f, substrate.MinHeight, 0.03f);
+                school = root.AddComponent<FishSchool>();
+                school.Configure(bounds, substrate);
+                Physics.SyncTransforms();
+
+                var report = ValidatePlacement(catalog, school, root.transform);
+                var stack = ValidateStacking(catalog, school, root.transform);
+                var fish = ValidateFishAvoidance(catalog, school, root.transform, bounds);
+                Debug.Log($"[AQ-64] 造景驗證通過：{report}；{stack}；{fish}");
+            }
+            catch (Exception exception)
+            {
+                Debug.LogException(exception);
+            }
+            finally
+            {
+                if (school != null) school.ReleaseBuffers();
+                if (root != null) Object.DestroyImmediate(root);
+                Physics.SyncTransforms();
+                UnityEngine.Random.state = randomState;
+            }
+        }
+
+        private static SubstrateHeightfield CreateSubstrate(Transform parent)
+        {
+            var go = new GameObject("Substrate", typeof(MeshFilter), typeof(MeshRenderer), typeof(MeshCollider)) { hideFlags = HideFlags.HideAndDontSave };
+            go.transform.SetParent(parent, false);
+            go.transform.localPosition = new Vector3(0f, 0.008f, 0f);
+            var substrate = go.AddComponent<SubstrateHeightfield>();
+            substrate.Configure(new Vector2(0.884f, 0.434f));
+            return substrate;
+        }
+
+        private static string ValidatePlacement(AquascapeCatalog catalog, FishSchool school, Transform parent)
+        {
+            var maxBuryError = 0f;
+            var minCoverage = 1f;
+            for (var i = 0; i < catalog.Hardscape.Count; i++)
+            {
+                var profile = catalog.Hardscape[i];
+                var item = HardscapeObject.Create(profile, school, parent);
+                item.gameObject.hideFlags = HideFlags.HideAndDontSave;
+                var xz = new Vector2(Origin.x - 0.3f + i * 0.1f, Origin.z + (i % 2 == 0 ? 0.08f : -0.06f));
+                Require(HardscapeObject.Raycast(new Ray(new Vector3(xz.x, Origin.y + 2f, xz.y), Vector3.down), 3f, item,
+                    out var hit, out var onSubstrate, out _), $"{profile.name}：射線沒有打到底砂");
+                Require(onSubstrate, $"{profile.name}：射線應該先打到底砂");
+
+                // 夾制：縮放 0.5～2、傾斜 ≤ 最大傾斜角。
+                Require(Mathf.Approximately(item.Place(hit.point, true, 30f, Vector2.zero, 5f), profile.ScaleRange.y), "縮放沒有夾在上限");
+                Require(Mathf.Approximately(item.Place(hit.point, true, 30f, Vector2.zero, 0.1f), profile.ScaleRange.x), "縮放沒有夾在下限");
+                item.Place(hit.point, true, 30f, new Vector2(60f, 0f), 1f);
+                Require(Mathf.Abs(item.Tilt.magnitude - profile.MaxTilt) < 1e-3f, "傾斜沒有夾在上限");
+
+                var scale = item.Place(hit.point, true, 17f + i * 40f, new Vector2(8f, -5f), 1.2f);
+                var height = item.MeshHeight * scale;
+                var expectedY = hit.point.y - profile.BuryFraction * height;
+                maxBuryError = Mathf.Max(maxBuryError, Mathf.Abs(item.transform.position.y - expectedY));
+                Require(Mathf.Abs(item.transform.position.y - expectedY) < 1e-4f, $"{profile.name}：埋入深度錯誤");
+
+                // 不浮空（有一部分在底砂下）、不整顆陷入（頂部高出底砂超過一半高度）。
+                var vertices = profile.Mesh.vertices;
+                float below = float.PositiveInfinity, above = float.NegativeInfinity;
+                var world = new Vector3[vertices.Length];
+                for (var v = 0; v < vertices.Length; v++)
+                {
+                    world[v] = item.transform.TransformPoint(vertices[v]);
+                    var gap = world[v].y - substrate(world[v]);
+                    below = Mathf.Min(below, gap);
+                    above = Mathf.Max(above, gap);
+                }
+                Require(below < 0f, $"{profile.name}：浮在底砂上（最低點高出 {below * 1000f:F1} mm）");
+                Require(above > height * 0.5f, $"{profile.name}：整顆陷入底砂");
+
+                // 避障盒涵蓋網格：頂點落在任一盒子（放寬 2 mm）內的比例。
+                var obstacles = item.GetComponentsInChildren<SwimObstacle>();
+                Require(obstacles.Length == profile.ObstacleBoxes.Length, $"{profile.name}：避障代理數量與 Profile 不符");
+                var data = new List<FishObstacleData>();
+                foreach (var obstacle in obstacles) data.Add(obstacle.Bake());
+                var inside = 0;
+                foreach (var point in world)
+                {
+                    foreach (var box in data)
+                    {
+                        if (box.Distance(point, out _) > 0.002f + 0.25f * Mathf.Min(box.HalfSize.x, box.HalfSize.y)) continue;
+                        inside++;
+                        break;
+                    }
+                }
+                var coverage = inside / (float)world.Length;
+                minCoverage = Mathf.Min(minCoverage, coverage);
+                Require(coverage > 0.97f, $"{profile.name}：避障盒只涵蓋 {coverage:P1} 的網格頂點");
+                foreach (var obstacle in obstacles) Require(obstacle.School == school, $"{profile.name}：避障代理沒有註冊到魚群");
+            }
+
+            // 取消註冊：刪除一個物件後，魚群清單中仍然存在的代理少了它的數量（已刪除的會在烘焙時移出）。
+            var before = LiveObstacles(school);
+            var last = parent.GetComponentsInChildren<HardscapeObject>()[0];
+            var removed = last.GetComponentsInChildren<SwimObstacle>().Length;
+            Object.DestroyImmediate(last.gameObject);
+            var after = LiveObstacles(school);
+            Require(before - after == removed, $"刪除造景物後魚群的避障代理數量不對（{before} → {after}，應減少 {removed}）");
+            return $"{catalog.Hardscape.Count} 種造景物貼合誤差 {maxBuryError * 1000f:F3} mm、避障盒最少涵蓋 {minCoverage:P1} 的頂點、夾制與註冊正常";
+
+            float substrate(Vector3 p) => SubstrateHeightfield.Find(p).SampleSurfaceY(p);
+        }
+
+        private static int LiveObstacles(FishSchool school)
+        {
+            var count = (int)typeof(FishSchool).GetField("obstacleCount", Flags).GetValue(school);
+            var list = (SwimObstacle[])typeof(FishSchool).GetField("obstacles", Flags).GetValue(school);
+            var live = 0;
+            for (var i = 0; i < count; i++) if (list[i] != null) live++;
+            return live;
+        }
+
+        private static string ValidateStacking(AquascapeCatalog catalog, FishSchool school, Transform parent)
+        {
+            HardscapeProfile wood = null, rock = null;
+            foreach (var profile in catalog.Hardscape)
+            {
+                if (profile.Kind == HardscapeKind.Wood && wood == null) wood = profile;
+                if (profile.Kind == HardscapeKind.Rock && rock == null) rock = profile;
+            }
+            var center = new Vector2(Origin.x + 0.2f, Origin.z);
+            var woodObject = HardscapeObject.Create(wood, school, parent);
+            HardscapeObject.Raycast(new Ray(new Vector3(center.x, Origin.y + 2f, center.y), Vector3.down), 3f, woodObject, out var ground, out _, out _);
+            woodObject.Place(ground.point, true, 0f, Vector2.zero, 1f);
+
+            // 在沉木附近找一條會先打到沉木的垂直射線。
+            for (var dz = -0.04f; dz <= 0.04f; dz += 0.004f)
+            for (var dx = -0.04f; dx <= 0.04f; dx += 0.004f)
+            {
+                var ray = new Ray(new Vector3(center.x + dx, Origin.y + 2f, center.y + dz), Vector3.down);
+                if (!HardscapeObject.Raycast(ray, 3f, null, out var hit, out var onSubstrate, out var hitObject) || hitObject != woodObject) continue;
+                var stone = HardscapeObject.Create(rock, school, parent);
+                var scale = stone.Place(hit.point, onSubstrate, 0f, Vector2.zero, 0.5f);
+                var expected = hit.point.y - HardscapeObject.StackedBuryFraction * stone.MeshHeight * scale;
+                Require(!onSubstrate, "打到沉木時被當成底砂");
+                Require(Mathf.Abs(stone.transform.position.y - expected) < 1e-4f, "疊放高度錯誤");
+                Require(stone.transform.position.y > ground.point.y, "疊放的石頭沒有在沉木上方");
+                // 疊放的石頭本身不應成為射線命中的干擾：忽略自己後仍打到沉木。
+                Require(HardscapeObject.Raycast(ray, 3f, stone, out _, out _, out var again) && again == woodObject, "忽略自己的射線沒有打到下面的沉木");
+                return $"疊放：石頭落在沉木上（高出底砂 {(stone.transform.position.y - ground.point.y) * 100f:F1} cm）";
+            }
+            throw new InvalidOperationException("[AQ-64] 找不到會打到沉木的射線");
+        }
+
+        private static string ValidateFishAvoidance(AquascapeCatalog catalog, FishSchool school, Transform parent, SwimBounds bounds)
+        {
+            // 在缸中央放一顆大石頭與一根沉木，讓魚必須繞行。
+            HardscapeProfile wood = null, rock = null;
+            foreach (var profile in catalog.Hardscape)
+            {
+                if (profile.Kind == HardscapeKind.Wood) wood = profile;
+                if (profile.Kind == HardscapeKind.Rock) rock = profile;
+            }
+            foreach (var (profile, x, scale) in new[] { (rock, -0.08f, 1.6f), (wood, 0.1f, 1.2f) })
+            {
+                var item = HardscapeObject.Create(profile, school, parent);
+                HardscapeObject.Raycast(new Ray(new Vector3(Origin.x + x, Origin.y + 2f, Origin.z), Vector3.down), 3f, item, out var hit, out var onSubstrate, out _);
+                item.Place(hit.point, onSubstrate, 35f, Vector2.zero, scale);
+            }
+            var obstacles = parent.GetComponentsInChildren<SwimObstacle>();
+
+            UnityEngine.Random.InitState(6464);
+            var material = AssetDatabase.LoadAssetAtPath<Material>(SetupFishMotorTest.MaterialPath);
+            var profiles = new List<FishProfile>();
+            var motors = new List<FishMotor>();
+            for (var i = 0; i < 6; i++)
+            {
+                var profile = Object.Instantiate(AssetDatabase.LoadAssetAtPath<FishProfile>($"Assets/_Project/Data/FishProfile_Test_{i % 3 + 1:00}.asset"));
+                profiles.Add(profile);
+                var fish = new GameObject("Probe" + i) { hideFlags = HideFlags.HideAndDontSave };
+                fish.transform.SetParent(parent);
+                fish.transform.position = bounds.WorldBounds.center + new Vector3((i - 2.5f) * 0.12f, 0.08f, (i % 2 - 0.5f) * 0.12f);
+                fish.transform.rotation = Quaternion.Euler(0f, 40f + i * 83f, 0f);
+                fish.AddComponent<MeshRenderer>().sharedMaterial = material;
+                var motor = fish.AddComponent<FishMotor>();
+                typeof(FishMotor).GetField("profile", Flags).SetValue(motor, profile);
+                typeof(FishMotor).GetField("currentResponse", Flags).SetValue(motor, 0f);
+                var agent = fish.AddComponent<FishAgent>();
+                agent.Configure(school, 700 + i * 31);
+                typeof(FishMotor).GetMethod("Awake", Flags).Invoke(motor, null);
+                school.Register(agent);
+                motors.Add(motor);
+            }
+            try
+            {
+                var clampsBefore = school.HardClampCount;
+                var closest = float.PositiveInfinity;
+                for (var frame = 0; frame < 60 * 60; frame++)
+                {
+                    school.Simulate(1f / 60f);
+                    foreach (var motor in motors)
+                    foreach (var obstacle in obstacles)
+                    {
+                        var distance = obstacle.Bake().Distance(motor.transform.position, out _);
+                        closest = Mathf.Min(closest, distance);
+                        Require(distance > 0f, $"魚中心進入造景物的避障盒（第 {frame} 幀，深入 {-distance * 1000f:F1} mm）");
+                    }
+                }
+                Require(school.HardClampCount == clampsBefore, "魚群在造景物之間游動時觸發硬夾回");
+                return $"魚群 6 條 60 秒：魚中心與避障盒最近 {closest * 1000f:F1} mm、零硬夾回";
+            }
+            finally
+            {
+                foreach (var profile in profiles) Object.DestroyImmediate(profile);
+            }
+        }
+
+        private static void Require(bool condition, string message)
+        {
+            if (!condition) throw new InvalidOperationException("[AQ-64] " + message);
+        }
+    }
+}

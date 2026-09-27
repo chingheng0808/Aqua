@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using Aquarium.Aquascape;
 using Aquarium.Fish;
 using Aquarium.Plants;
 using Aquarium.Tank;
@@ -11,7 +12,7 @@ namespace Aquarium.Editor.Setup
     /// <summary>
     /// 階段 5 的驗收場景（AQ-60）：以 Build Atmosphere Scene 的流程（流場、氣泡、微粒、光柱）為基礎，
     /// 加入固定種子擺放的示範水草。後景苦草、中景紅蝴蝶群、前景牛毛氈草皮。
-    /// 內容與既有檔案只差 fileID 時保留原檔。石頭與沉木在造景物元件完成後加入。
+    /// 內容與既有檔案只差 fileID 時保留原檔。石頭與沉木（AQ-64）先擺，水草再避開它們。
     /// </summary>
     public static class BuildAquascapeScene
     {
@@ -49,12 +50,18 @@ namespace Aquarium.Editor.Setup
 
             var root = new GameObject(RootName);
             SceneManager.MoveGameObjectToScene(root, scene);
+            var hardscape = BuildHardscape(root.transform);
             var plantsObject = new GameObject("Plants");
             plantsObject.transform.SetParent(root.transform, false);
             var field = plantsObject.AddComponent<PlantField>();
 
             var half = substrate.Size * 0.5f;
             var keepOut = CollectKeepOut();
+            foreach (var item in hardscape)
+            {
+                var p = item.transform.position;
+                keepOut.Add(new Vector3(p.x, item.FootprintRadius * 1.15f, p.z));
+            }
             var layout = new Layout(field, substrate, keepOut);
 
             // 後景：苦草沿後玻璃成帶，兩側較密、中央較疏，營造景深。
@@ -68,9 +75,43 @@ namespace Aquarium.Editor.Setup
             layout.Scatter(eleocharis, 9000, 5901, new Rect(-half.x + 0.01f, -half.y + 0.01f, half.x * 2f - 0.02f, 0.17f),
                 p => Mathf.Clamp01((-0.05f + 0.035f * Mathf.Sin(p.x * 11f + 1.3f) - p.y) / 0.03f));
 
-            Debug.Log($"[Aquarium] Build Aquascape Scene：示範水草 {field.Count} 株（紅蝴蝶 {Count(field, rotala)}、" +
+            Debug.Log($"[Aquarium] Build Aquascape Scene：造景物 {hardscape.Count} 個；示範水草 {field.Count} 株（紅蝴蝶 {Count(field, rotala)}、" +
                       $"苦草 {Count(field, vallisneria)}、牛毛氈 {Count(field, eleocharis)}）");
             return root;
+        }
+
+        /// <summary>
+        /// 示範造景（固定參數）：中間偏左的主石與兩顆配石成一組，兩根杜鵑根靠後景左右，
+        /// 最後一顆小石頭以射線落在右側沉木的根部，示範疊放。
+        /// </summary>
+        private static List<HardscapeObject> BuildHardscape(Transform root)
+        {
+            if (AssetDatabase.LoadAssetAtPath<AquascapeCatalog>(BuildAquascapeAssets.CatalogPath) == null) BuildAquascapeAssets.Run();
+            var school = Object.FindAnyObjectByType<FishSchool>();
+            var parent = new GameObject("Hardscape").transform;
+            parent.SetParent(root, false);
+            var placed = new List<HardscapeObject>();
+            Physics.SyncTransforms();
+            void Place(string path, Vector2 xz, float yaw, Vector2 tilt, float scale)
+            {
+                var profile = AssetDatabase.LoadAssetAtPath<HardscapeProfile>(path);
+                var item = HardscapeObject.Create(profile, school, parent);
+                var ray = new Ray(new Vector3(xz.x, 2f, xz.y), Vector3.down);
+                if (!HardscapeObject.Raycast(ray, 3f, item, out var hit, out var onSubstrate, out _))
+                {
+                    Debug.LogError($"[Aquarium] Build Aquascape Scene：{profile.name} 在 {xz} 找不到可放置的表面");
+                    return;
+                }
+                item.Place(hit.point, onSubstrate, yaw, tilt, scale);
+                placed.Add(item);
+            }
+            Place(BuildAquascapeAssets.RockProfilePath(2), new Vector2(-0.09f, 0.02f), 20f, new Vector2(6f, -10f), 1.3f);
+            Place(BuildAquascapeAssets.RockProfilePath(3), new Vector2(0.01f, -0.03f), 110f, new Vector2(0f, 8f), 0.9f);
+            Place(BuildAquascapeAssets.RockProfilePath(0), new Vector2(-0.18f, -0.05f), 250f, Vector2.zero, 0.8f);
+            Place(BuildAquascapeAssets.WoodProfilePath(2), new Vector2(0.33f, 0.13f), 200f, new Vector2(-8f, 12f), 1f);
+            Place(BuildAquascapeAssets.WoodProfilePath(1), new Vector2(-0.24f, 0.14f), 40f, new Vector2(10f, -6f), 0.9f);
+            Place(BuildAquascapeAssets.RockProfilePath(1), new Vector2(0.335f, 0.12f), 75f, new Vector2(10f, 0f), 0.6f);
+            return placed;
         }
 
         private static int Count(PlantField field, PlantProfile profile)
