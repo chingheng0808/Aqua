@@ -12,9 +12,12 @@ namespace Aquarium.Editor.Setup
     /// <summary>
     /// 造景滿載效能量測（AQ-73）：Play 中執行，先把場景補到階段 5 的滿載配置
     /// （4 顆石頭、2 根沉木、300 株有莖草、100 株苦草、3,000 叢草皮、100 條魚；只改執行期，不動場景檔與存檔），
-    /// 暫時解除幀率上限，暖機 120 幀後量測 600 幀。
+    /// 暖機 120 幀後分兩段量測：
+    /// 1. 不限幀率 600 幀：看餘裕（平均幀間隔）。這段在 60 Hz 螢幕上會出現剛好 16.7／33 ms 的幀，
+    ///    是幀率高於螢幕更新率時等待可用畫面緩衝造成的，不代表掉幀。
+    /// 2. 鎖 60 fps 600 幀（玩家實際的設定）：超過 20 ms 的幀才算掉幀，驗收以這段為準。
     ///
-    /// 輸出：實際幀間隔（平均／p95／最差、超過 16.6 ms 的幀數）、FrameTimingManager 的 CPU 主執行緒／Render 執行緒／GPU 時間、
+    /// 輸出：兩段的幀間隔（平均／p95／最差、掉幀數）、FrameTimingManager 的 CPU 主執行緒／Render 執行緒／GPU 時間、
     /// 各系統 marker（FishSchool、水草提交、流場烘焙與上傳）的主執行緒時間，以及水草與魚群自己的 GC 配置和 Editor 全幀 GC。
     /// Editor 須在前景，並關閉 Frame Debugger 視窗（開著會讓每幀多出十幾毫秒）；結果隨機器、溫度與負載而異。
     /// Metal 上 GPU recorder 與 FrameTiming 的 GPU 時間在 Editor 裡都不可靠，要比較兩種設定請在同一次 Play 中交替切換量測。
@@ -23,7 +26,9 @@ namespace Aquarium.Editor.Setup
     public static class ProfileAquascape
     {
         public const int TargetStem = 300, TargetRibbon = 100, TargetCarpet = 3000, TargetFish = 100;
-        private const int WarmupFrames = 120, MeasureFrames = 600;
+        private const int WarmupFrames = 120, MeasureFrames = 600, LockedWarmupFrames = 60, LockedFrameRate = 60;
+        /// <summary>鎖 60 fps 時，幀間隔超過這個值（一次以上的螢幕更新）才算掉幀。</summary>
+        private const float DroppedFrameMs = 20f;
         private const string Tag = "[AQ-73]";
 
         private static readonly string[] Markers =
@@ -42,9 +47,13 @@ namespace Aquarium.Editor.Setup
         private static double mainTotal, cpuMainTotal, cpuRenderTotal, gpuTotal;
         private static int gpuSamples;
         private static readonly List<float> intervals = new List<float>();
+        private static readonly List<float> lockedIntervals = new List<float>();
+        private static bool locked;
         private static long ownGc, globalGc;
         public static bool Running { get; private set; }
         public static string LastReport { get; private set; }
+        /// <summary>最近一次量測中鎖 60 fps 時的掉幀數。</summary>
+        public static int LastDroppedFrames { get; private set; }
 
         static ProfileAquascape()
         {
@@ -74,6 +83,8 @@ namespace Aquarium.Editor.Setup
             gpuSamples = 0;
             ownGc = globalGc = 0;
             intervals.Clear();
+            lockedIntervals.Clear();
+            locked = false;
             frames = -WarmupFrames;
             lastFrame = -1;
             // 量測期間不限制幀率（等同 Aquarium/Dev/Frame Limit/不限制），結束後還原。
@@ -81,7 +92,7 @@ namespace Aquarium.Editor.Setup
             Application.targetFrameRate = -1;
             Running = true;
             EditorApplication.update += Sample;
-            Debug.Log($"{Tag} 開始量測：{added}；暖機 {WarmupFrames} 幀後量測 {MeasureFrames} 幀，請讓 Editor 保持在前景。");
+            Debug.Log($"{Tag} 開始量測：{added}；暖機 {WarmupFrames} 幀後量測不限幀率與鎖 {LockedFrameRate} fps 各 {MeasureFrames} 幀（約 20 秒），請讓 Editor 保持在前景。");
         }
 
         /// <summary>把場景補到滿載配置（固定種子）；回傳補上的數量說明。</summary>
@@ -154,6 +165,14 @@ namespace Aquarium.Editor.Setup
             lastFrame = Time.frameCount;
             FrameTimingManager.CaptureFrameTimings();
             if (frames++ < 0) return;
+            if (locked)
+            {
+                lockedIntervals.Add(Time.unscaledDeltaTime * 1000f);
+                if (lockedIntervals.Count < MeasureFrames) return;
+                Report();
+                Stop();
+                return;
+            }
 
             for (var i = 0; i < Markers.Length; i++) markerTotals[i] += markerRecorders[i].LastValue * 1e-6;
             mainTotal += mainRecorder.LastValue * 1e-6;
@@ -167,26 +186,36 @@ namespace Aquarium.Editor.Setup
                 if (timings[0].gpuFrameTime > 0) { gpuTotal += timings[0].gpuFrameTime; gpuSamples++; }
             }
             if (frames < MeasureFrames) return;
-            Report();
-            Stop();
+            // 第二段：鎖 60 fps，暖機後量測掉幀。
+            locked = true;
+            Application.targetFrameRate = LockedFrameRate;
+            frames = -LockedWarmupFrames;
+        }
+
+        private static string Summary(List<float> values, float threshold, out int over)
+        {
+            var sorted = new List<float>(values);
+            sorted.Sort();
+            double sum = 0;
+            over = 0;
+            foreach (var value in sorted) { sum += value; if (value > threshold) over++; }
+            var p95 = sorted[Mathf.Min(sorted.Count - 1, (int)(sorted.Count * 0.95f))];
+            return $"平均 {sum / sorted.Count:F2} ms（{1000.0 / (sum / sorted.Count):F0} fps）、p95 {p95:F2} ms、最差 {sorted[sorted.Count - 1]:F2} ms";
         }
 
         private static void Report()
         {
-            var n = (double)frames;
-            var sorted = new List<float>(intervals);
-            sorted.Sort();
-            double sum = 0;
-            var over = 0;
-            foreach (var value in sorted) { sum += value; if (value > 16.6f) over++; }
-            var p95 = sorted[Mathf.Min(sorted.Count - 1, (int)(sorted.Count * 0.95f))];
-            var worst = sorted[sorted.Count - 1];
+            var n = (double)intervals.Count;
+            var free = Summary(intervals, 16.7f, out var freeOver);
+            var capped = Summary(lockedIntervals, DroppedFrameMs, out var dropped);
+            LastDroppedFrames = dropped;
             var markers = "";
             for (var i = 0; i < Markers.Length; i++)
                 markers += $"{Markers[i].Replace("Aquarium.", "")} {(markerRecorders[i].Valid ? (markerTotals[i] / n).ToString("F3") : "無效")} ms、";
             LastReport =
-                $"{SystemInfo.processorType}／{SystemInfo.graphicsDeviceName}；{Screen.width}×{Screen.height}；水草 {plants.Count} 株（{plants.LastSubmittedBatches} 批）、魚 {school.Count} 條、造景物 {HardscapeObject.Active.Count} 件；{MeasureFrames} 幀\n" +
-                $"幀間隔：平均 {sum / sorted.Count:F2} ms（{1000.0 / (sum / sorted.Count):F0} fps）、p95 {p95:F2} ms、最差 {worst:F2} ms、超過 16.6 ms 的幀 {over}\n" +
+                $"{SystemInfo.processorType}／{SystemInfo.graphicsDeviceName}；{Screen.width}×{Screen.height}；水草 {plants.Count} 株（{plants.LastSubmittedBatches} 批）、魚 {school.Count} 條、造景物 {HardscapeObject.Active.Count} 件；各 {MeasureFrames} 幀（系統時間與 GC 取不限幀率段）\n" +
+                $"不限幀率：{free}、≥ 16.7 ms 的幀 {freeOver}（多為等待畫面緩衝，非掉幀）\n" +
+                $"鎖 60 fps（驗收）：{capped}、掉幀（> {DroppedFrameMs:F0} ms）{dropped}／{lockedIntervals.Count}\n" +
                 $"FrameTiming：CPU 主執行緒 {cpuMainTotal / n:F2} ms、Render 執行緒 {cpuRenderTotal / n:F2} ms、GPU {(gpuSamples > 0 ? (gpuTotal / gpuSamples).ToString("F2") + " ms" : "無資料")}（Editor 中的 GPU 值不可靠，以幀間隔為準）；Main Thread marker {mainTotal / n:F2} ms\n" +
                 $"系統主執行緒（每幀平均）：{markers.TrimEnd('、')}\n" +
                 $"GC：FishSchool＋PlantField {ownGc} B（{ownGc / n:F1} B/幀）；Editor 全幀 {globalGc / n:F1} B/幀";
