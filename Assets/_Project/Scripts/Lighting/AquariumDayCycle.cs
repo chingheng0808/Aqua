@@ -135,8 +135,8 @@ namespace Aquarium.Lighting
 
         private void Update()
         {
+            // 編輯模式只在 OnEnable 與 Inspector 變更（OnValidate）時套用，避免每次更新都改寫 RenderSettings 讓場景一直變成未存檔。
             if (Application.isPlaying && !paused) Advance(Time.deltaTime);
-            else Apply();
             UpdateClock();
         }
 
