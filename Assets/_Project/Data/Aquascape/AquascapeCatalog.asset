@@ -1,0 +1,26 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: f7d41bdf1f4954e59b0c0344fba5d82e, type: 3}
+  m_Name: AquascapeCatalog
+  m_EditorClassIdentifier: Aquarium.Runtime::Aquarium.Aquascape.AquascapeCatalog
+  hardscape:
+  - {fileID: 11400000, guid: 02096b36c379d4b92bb4c4e8ad38a337, type: 2}
+  - {fileID: 11400000, guid: 8e7281a52962a4d92bc96f0e601de280, type: 2}
+  - {fileID: 11400000, guid: 003a287b9ff294ee6b7487d9d43e2327, type: 2}
+  - {fileID: 11400000, guid: aeb93077400be4abb8d4dab6e72c2fad, type: 2}
+  - {fileID: 11400000, guid: 5eaeb7292564f4002be94d36926fc88f, type: 2}
+  - {fileID: 11400000, guid: b0aceaa3d434340b6ab6f969496a27df, type: 2}
+  - {fileID: 11400000, guid: 6702d8cf134064428a78c26b6ca56d0f, type: 2}
+  plants:
+  - {fileID: 11400000, guid: 3386463e5abe249849bee6a2c625282a, type: 2}
+  - {fileID: 11400000, guid: 48f5bc0274cc74e26ae6070e3a750a8e, type: 2}
+  - {fileID: 11400000, guid: efe7763ce7ef24666b472bb17b8b1c86, type: 2}

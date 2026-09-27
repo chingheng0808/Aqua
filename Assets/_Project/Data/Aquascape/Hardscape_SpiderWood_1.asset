@@ -1,0 +1,58 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 89dc248f38cf64f7db8e6ce292ceb9ac, type: 3}
+  m_Name: Hardscape_SpiderWood_1
+  m_EditorClassIdentifier: Aquarium.Runtime::Aquarium.Aquascape.HardscapeProfile
+  displayName: "\u675C\u9D51\u6839 2"
+  kind: 1
+  mesh: {fileID: 4300000, guid: f5190f4af04e441239b70fa360f4db75, type: 2}
+  material: {fileID: 2100000, guid: b0a6403abaf7842f68112f6989307131, type: 2}
+  buryFraction: 0.1
+  scaleRange: {x: 0.5, y: 2}
+  maxTilt: 35
+  obstacleBoxes:
+  - center: {x: -0.021231022, y: 0.051760506, z: 0.004986002}
+    rotation: {x: -0.41599372, y: -0.52634585, z: -0.32961714, w: 0.6642754}
+    halfSize: {x: 0.011, y: 0.011, z: 0.049950656}
+  - center: {x: -0.03973058, y: 0.1316198, z: 0.0237847}
+    rotation: {x: -0.55682343, y: 0.08077925, z: 0.05452799, w: 0.8248934}
+    halfSize: {x: 0.0051975, y: 0.0051975, z: 0.037652705}
+  - center: {x: -0.027289404, y: 0.19131061, z: 0.0501182}
+    rotation: {x: -0.45429957, y: 0.28408092, z: 0.15551096, w: 0.8298954}
+    halfSize: {x: 0.0024558185, y: 0.0024558185, z: 0.029403975}
+  - center: {x: -0.044417977, y: 0.17312855, z: 0.035605587}
+    rotation: {x: -0.54027694, y: -0.31401137, z: -0.22713307, w: 0.74693257}
+    halfSize: {x: 0.0024558185, y: 0.0024558185, z: 0.031675026}
+  - center: {x: -0.047603585, y: 0.099186175, z: 0.016603079}
+    rotation: {x: -0.395549, y: -0.48627964, z: -0.26215273, w: 0.73372275}
+    halfSize: {x: 0.0051975, y: 0.0051975, z: 0.038835995}
+  - center: {x: -0.06582524, y: 0.15617877, z: 0.038901884}
+    rotation: {x: -0.5008974, y: 0.044285286, z: 0.02567431, w: 0.86399156}
+    halfSize: {x: 0.0024558185, y: 0.0024558185, z: 0.028287997}
+  - center: {x: -0.074676305, y: 0.13433746, z: 0.020414563}
+    rotation: {x: -0.30254835, y: -0.6523446, z: -0.31993777, w: 0.61688805}
+    halfSize: {x: 0.0024558185, y: 0.0024558185, z: 0.032107405}
+  - center: {x: -0.059116554, y: 0.1273951, z: 0.003590344}
+    rotation: {x: 0.28265068, y: 0.7141339, z: 0.41099638, w: -0.49112463}
+    halfSize: {x: 0.0051975, y: 0.0051975, z: 0.035501547}
+  - center: {x: -0.07706797, y: 0.18652402, z: 0.004983489}
+    rotation: {x: -0.41656122, y: -0.44127393, z: -0.5525191, w: 0.57138145}
+    halfSize: {x: 0.0024558185, y: 0.0024558185, z: 0.02950499}
+  - center: {x: -0.07951976, y: 0.15925041, z: -0.0084922}
+    rotation: {x: 0.21883577, y: 0.7793029, z: 0.38359597, w: -0.44458073}
+    halfSize: {x: 0.0024558185, y: 0.0024558185, z: 0.027796187}
+  - center: {x: 0.008304194, y: 0.01959767, z: -0.0193343}
+    rotation: {x: -0.0542819, y: 0.9432702, z: 0.26392853, w: 0.19400136}
+    halfSize: {x: 0.008, y: 0.008, z: 0.024616811}
+  - center: {x: -0.020963943, y: 0.016950032, z: 0.008640442}
+    rotation: {x: -0.17325486, y: -0.5440747, z: -0.11598541, w: 0.8127194}
+    halfSize: {x: 0.008, y: 0.008, z: 0.02483379}
