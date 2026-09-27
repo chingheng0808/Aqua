@@ -6,6 +6,26 @@ using UnityEngine;
 
 namespace Aquarium.Aquascape
 {
+    /// <summary>造景物的完整姿態，供造景操作記錄前後狀態（復原、存檔）。</summary>
+    [System.Serializable]
+    public struct HardscapePose
+    {
+        public Vector3 Contact;
+        public bool OnSubstrate;
+        public float Yaw;
+        public Vector2 Tilt;
+        public float Scale;
+
+        public HardscapePose(Vector3 contact, bool onSubstrate, float yaw, Vector2 tilt, float scale)
+        {
+            Contact = contact;
+            OnSubstrate = onSubstrate;
+            Yaw = yaw;
+            Tilt = tilt;
+            Scale = scale;
+        }
+    }
+
     /// <summary>
     /// 放在缸裡的一個造景物（石頭或沉木，AQ-64）：網格、MeshCollider（供射線與疊放）與魚的避障代理。
     ///
@@ -27,6 +47,8 @@ namespace Aquarium.Aquascape
         [SerializeField] private float scale = 1f;
         [SerializeField] private float yaw;
         [SerializeField] private Vector2 tilt;
+        [SerializeField] private Vector3 contactPoint;
+        [SerializeField] private bool onSubstrate = true;
 
         public HardscapeProfile Profile => profile;
         public float Scale => scale;
@@ -36,6 +58,10 @@ namespace Aquarium.Aquascape
         /// <summary>未縮放的網格高度（公尺）。</summary>
         public float MeshHeight => profile != null && profile.Mesh != null ? profile.Mesh.bounds.size.y : 0f;
         public static IReadOnlyList<HardscapeObject> Active => active;
+        /// <summary>最近一次放置時的接觸點與表面種類；旋轉、縮放時以此重新放置。</summary>
+        public Vector3 ContactPoint => contactPoint;
+        public bool OnSubstrate => onSubstrate;
+        public HardscapePose Pose => new HardscapePose(contactPoint, onSubstrate, yaw, tilt, scale);
 
         /// <summary>建立造景物：網格、碰撞與避障代理。school 為 null 時使用場景中的 FishSchool。</summary>
         public static HardscapeObject Create(HardscapeProfile profile, FishSchool school, Transform parent = null)
@@ -85,19 +111,57 @@ namespace Aquarium.Aquascape
         /// 底部中心對齊接觸點後往下沉 —— 放在底砂上沉入 Profile 的埋入比例，疊在造景物上只沉一點點。
         /// 不對齊表面法線（石頭斜躺在坡上會很假）。回傳實際採用的縮放。
         /// </summary>
-        public float Place(Vector3 contactPoint, bool onSubstrate, float yawDegrees, Vector2 tiltDegrees, float requestedScale)
+        public float Place(Vector3 contact, bool placedOnSubstrate, float yawDegrees, Vector2 tiltDegrees, float requestedScale)
         {
             if (profile == null) return scale;
+            contactPoint = contact;
+            onSubstrate = placedOnSubstrate;
             scale = Mathf.Clamp(requestedScale, profile.ScaleRange.x, profile.ScaleRange.y);
             yaw = yawDegrees;
             tilt = ClampTilt(tiltDegrees, profile.MaxTilt);
             transform.rotation = Quaternion.Euler(tilt.x, yaw, tilt.y);
             ApplyTransformScale();
             var bury = onSubstrate ? profile.BuryFraction : StackedBuryFraction;
-            transform.position = contactPoint - Vector3.up * (bury * MeshHeight * scale);
+            transform.position = contact - Vector3.up * (bury * MeshHeight * scale);
             Physics.SyncTransforms();
             return scale;
         }
+
+        /// <summary>套用完整姿態（接觸點、表面種類、yaw、傾斜、縮放）。</summary>
+        public void Apply(HardscapePose pose) => Place(pose.Contact, pose.OnSubstrate, pose.Yaw, pose.Tilt, pose.Scale);
+
+        /// <summary>保持接觸點，只改變 yaw、傾斜與縮放。</summary>
+        public void Repose(float yawDegrees, Vector2 tiltDegrees, float requestedScale) =>
+            Place(contactPoint, onSubstrate, yawDegrees, tiltDegrees, requestedScale);
+
+        /// <summary>選取或預覽時的邊緣光（0 = 無）與色調；以 MaterialPropertyBlock 設定，不改動共用材質。</summary>
+        public void SetHighlight(float amount, Color rim, Color tint)
+        {
+            var renderer = GetComponent<MeshRenderer>();
+            if (renderer == null) return;
+            highlightBlock ??= new MaterialPropertyBlock();
+            renderer.GetPropertyBlock(highlightBlock);
+            highlightBlock.SetFloat(HighlightId, amount);
+            highlightBlock.SetColor(HighlightColorId, rim);
+            highlightBlock.SetColor(TintId, tint);
+            renderer.SetPropertyBlock(highlightBlock);
+        }
+
+        /// <summary>預覽物件：關閉碰撞、魚的避障與流場衰減，只留外觀。</summary>
+        public void MakePreview()
+        {
+            var meshCollider = GetComponent<MeshCollider>();
+            if (meshCollider != null) meshCollider.enabled = false;
+            foreach (var obstacle in GetComponentsInChildren<SwimObstacle>()) obstacle.enabled = false;
+            foreach (var flow in GetComponentsInChildren<WaterFlowObstacle>()) flow.enabled = false;
+            var renderer = GetComponent<MeshRenderer>();
+            if (renderer != null) renderer.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+        }
+
+        private static readonly int HighlightId = Shader.PropertyToID("_Highlight");
+        private static readonly int HighlightColorId = Shader.PropertyToID("_HighlightColor");
+        private static readonly int TintId = Shader.PropertyToID("_Tint");
+        private MaterialPropertyBlock highlightBlock;
 
         /// <summary>傾斜向量的長度（度）不超過上限，方向保留。</summary>
         public static Vector2 ClampTilt(Vector2 tiltDegrees, float maxTilt) =>

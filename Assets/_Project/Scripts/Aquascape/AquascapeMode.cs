@@ -134,8 +134,10 @@ namespace Aquarium.Aquascape
             var panel = document != null && document.rootVisualElement != null ? document.rootVisualElement.panel : null;
             if (panel == null) return false;
             var panelPosition = RuntimePanelUtils.ScreenToPanel(panel, new Vector2(screenPosition.x, Screen.height - screenPosition.y));
+            // 文件的根容器（TemplateContainer）與 aq-root 鋪滿整個畫面，點在它們上面不算 UI。
             var picked = panel.Pick(panelPosition);
-            return picked != null && picked.pickingMode == PickingMode.Position && picked.name != "aq-root";
+            var root = document.rootVisualElement;
+            return picked != null && picked != root && picked != root.parent && picked.name != "aq-root";
         }
 
         private void RefreshStatus()

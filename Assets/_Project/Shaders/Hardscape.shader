@@ -12,6 +12,11 @@ Shader "Aquarium/Hardscape"
         _Metallic("Metallic", Range(0, 1)) = 0
         _OcclusionStrength("Occlusion Strength", Range(0, 1)) = 1
         _OcclusionMap("Occlusion", 2D) = "white" {}
+
+        [Header(Selection AQ68)]
+        _Highlight("Highlight (rim)", Range(0, 1)) = 0
+        _HighlightColor("Highlight Color", Color) = (0.55, 0.95, 0.8, 1)
+        _Tint("Tint", Color) = (1, 1, 1, 1)
     }
 
     SubShader
@@ -33,6 +38,9 @@ Shader "Aquarium/Hardscape"
             half _Smoothness;
             half _Metallic;
             half _OcclusionStrength;
+            half _Highlight;
+            half4 _HighlightColor;
+            half4 _Tint;
         CBUFFER_END
 
         TEXTURE2D(_BaseMap);
@@ -116,7 +124,7 @@ Shader "Aquarium/Hardscape"
             {
                 UNITY_SETUP_INSTANCE_ID(input);
 
-                half4 albedo = SAMPLE_TEXTURE2D(_BaseMap, sampler_BaseMap, input.uv) * _BaseColor * input.color;
+                half4 albedo = SAMPLE_TEXTURE2D(_BaseMap, sampler_BaseMap, input.uv) * _BaseColor * input.color * _Tint;
                 half occlusion = SAMPLE_TEXTURE2D(_OcclusionMap, sampler_OcclusionMap, input.uv).g;
 
                 SurfaceData surfaceData = (SurfaceData)0;
@@ -144,6 +152,9 @@ Shader "Aquarium/Hardscape"
                 inputData.shadowMask = half4(1, 1, 1, 1);
 
                 half4 color = AquaFragmentPBR(inputData, surfaceData);
+                // 選取與預覽的邊緣光（AQ-68）：輪廓處越亮，不做後製描邊。
+                half rim = pow(1.0h - saturate(dot(inputData.normalWS, inputData.viewDirectionWS)), 3.0h);
+                color.rgb += _HighlightColor.rgb * (rim * _Highlight);
                 color.rgb = MixFog(color.rgb, inputData.fogCoord);
                 return color;
             }

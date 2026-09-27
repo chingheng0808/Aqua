@@ -25,6 +25,7 @@ namespace Aquarium.Editor.Setup
         internal const string VisualTreePath = UIFolder + "/AquascapeUI.uxml";
         internal const string ThemePath = UIFolder + "/AquariumRuntimeTheme.tss";
         internal const string InputActionsPath = "Assets/_Project/Data/Input/AquariumControls.inputactions";
+        internal const string SelectionRingPath = MaterialFolder + "/Aquascape_SelectionRing.mat";
         internal const int RockCount = 4;
         internal const int WoodCount = 3;
 
@@ -80,6 +81,7 @@ namespace Aquarium.Editor.Setup
             serialized.ApplyModifiedPropertiesWithoutUndo();
             EditorUtility.SetDirty(catalog);
             SavePanelSettings();
+            SaveSelectionRingMaterial();
             AssetDatabase.SaveAssets();
             Debug.Log("[Aquarium] 造景資產已產生（" + CatalogPath + "）：\n" + string.Join("\n", report));
         }
@@ -340,6 +342,22 @@ namespace Aquarium.Editor.Setup
             settings.match = 0.5f;
             EditorUtility.SetDirty(settings);
             return settings;
+        }
+
+        /// <summary>選取物件在底砂上的投影圈（AQ-68）：不受光的淡綠色線。</summary>
+        internal static Material SaveSelectionRingMaterial()
+        {
+            var shader = Shader.Find("Universal Render Pipeline/Unlit");
+            var material = AssetDatabase.LoadAssetAtPath<Material>(SelectionRingPath);
+            if (material == null)
+            {
+                material = new Material(shader) { name = "Aquascape_SelectionRing" };
+                AssetDatabase.CreateAsset(material, SelectionRingPath);
+            }
+            material.shader = shader;
+            material.SetColor("_BaseColor", new Color(0.55f, 1f, 0.8f));
+            EditorUtility.SetDirty(material);
+            return material;
         }
 
         private static Material SaveMaterial(string name, Color color, float smoothness)

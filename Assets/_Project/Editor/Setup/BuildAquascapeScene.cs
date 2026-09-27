@@ -51,7 +51,7 @@ namespace Aquarium.Editor.Setup
             var root = new GameObject(RootName);
             SceneManager.MoveGameObjectToScene(root, scene);
             var hardscape = BuildHardscape(root.transform);
-            BuildModeUI(root.transform);
+            BuildModeUI(root.transform, hardscape.Count > 0 ? hardscape[0].transform.parent : root.transform);
             var plantsObject = new GameObject("Plants");
             plantsObject.transform.SetParent(root.transform, false);
             var field = plantsObject.AddComponent<PlantField>();
@@ -116,7 +116,7 @@ namespace Aquarium.Editor.Setup
         }
 
         /// <summary>造景模式（AQ-66）：UIDocument（模式按鈕、調色盤、狀態列）與 AquascapeMode。</summary>
-        private static void BuildModeUI(Transform root)
+        private static void BuildModeUI(Transform root, Transform hardscapeRoot)
         {
             var go = new GameObject("AquascapeMode");
             go.transform.SetParent(root, false);
@@ -131,6 +131,10 @@ namespace Aquarium.Editor.Setup
             // 造景攝影機（AQ-67）：掛在主攝影機上，只在造景模式作用。
             var camera = Camera.main;
             if (camera != null) camera.gameObject.AddComponent<AquascapeCamera>().Configure(mode, Object.FindAnyObjectByType<SwimBounds>());
+            // 造景操作與擺放工具（AQ-68）。
+            var operations = go.AddComponent<AquascapeOperations>();
+            operations.Configure(Object.FindAnyObjectByType<FishSchool>(), hardscapeRoot);
+            go.AddComponent<AquascapePlacementTool>().Configure(mode, operations, camera, BuildAquascapeAssets.SaveSelectionRingMaterial());
         }
 
         private static int Count(PlantField field, PlantProfile profile)

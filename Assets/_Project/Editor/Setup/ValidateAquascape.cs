@@ -50,7 +50,8 @@ namespace Aquarium.Editor.Setup
                 var stack = ValidateStacking(catalog, school, root.transform);
                 var fish = ValidateFishAvoidance(catalog, school, root.transform, bounds);
                 var camera = ValidateCamera(root.transform, bounds);
-                Debug.Log($"[AQ-64] 造景驗證通過：{report}；{stack}；{fish}；{camera}");
+                var tool = ValidatePlacementTool(catalog, school, root.transform);
+                Debug.Log($"[AQ-64] 造景驗證通過：{report}；{stack}；{fish}；{camera}；{tool}");
             }
             catch (Exception exception)
             {
@@ -303,6 +304,98 @@ namespace Aquarium.Editor.Setup
             Require((go.transform.position - viewPosition).magnitude < 1e-4f && Quaternion.Angle(go.transform.rotation, Quaternion.identity) < 0.05f,
                 "回到的觀賞視角與原本不同");
             return $"攝影機隨機操作 600 步都在前玻璃外與底砂以上（最大 yaw {maxYaw:F1}°），離開後 {steps} 步回到觀賞視角";
+        }
+
+        /// <summary>
+        /// 擺放工具與造景操作（AQ-68）：以合成輸入驅動 Tick，依序測試預覽放置、點選、拖曳移動（一次手勢一筆紀錄）、
+        /// 滾輪旋轉、Alt＋滾輪縮放、Shift 拖曳傾斜（夾在上限）、疊放、Delete 刪除，以及魚的避障代理跟著移動。
+        /// </summary>
+        private static string ValidatePlacementTool(AquascapeCatalog catalog, FishSchool school, Transform parent)
+        {
+            var go = new GameObject("__AquascapeTool") { hideFlags = HideFlags.HideAndDontSave };
+            go.transform.SetParent(parent, false);
+            var hardscapeRoot = new GameObject("Hardscape") { hideFlags = HideFlags.HideAndDontSave }.transform;
+            hardscapeRoot.SetParent(parent, false);
+            var mode = go.AddComponent<AquascapeMode>();
+            var operations = go.AddComponent<AquascapeOperations>();
+            operations.Configure(school, hardscapeRoot);
+            var tool = go.AddComponent<AquascapePlacementTool>();
+            tool.Configure(mode, operations, null, null);
+            tool.Bind();
+            var records = new List<AquascapeOperation>();
+            operations.Performed += records.Add;
+            mode.SetActive(true);
+
+            HardscapeProfile rock = null, wood = null;
+            foreach (var profile in catalog.Hardscape)
+            {
+                if (profile.Kind == HardscapeKind.Rock && rock == null) rock = profile;
+                if (profile.Kind == HardscapeKind.Wood && wood == null) wood = profile;
+            }
+            Ray Down(float x, float z) => new Ray(new Vector3(Origin.x + x, Origin.y + 2f, Origin.z + z), Vector3.down);
+            void Tick(PlacementInput input) { tool.Tick(input); Physics.SyncTransforms(); }
+
+            // 預覽與放置：選取沉木 → 預覽跟著游標 → 左鍵放下。
+            mode.Select(wood);
+            Require(tool.Preview != null, "選取沉木後沒有出現預覽");
+            Tick(new PlacementInput { Ray = Down(-0.2f, 0.05f) });
+            Require(tool.Preview.gameObject.activeSelf, "預覽沒有顯示在游標位置");
+            Tick(new PlacementInput { Ray = Down(-0.2f, 0.05f), PrimaryDown = true, PrimaryHeld = true });
+            Require(records.Count == 1 && records[0].Kind == AquascapeOperationKind.PlaceHardscape, "左鍵沒有放置造景物");
+            var woodObject = records[0].Target;
+            Require(woodObject.OnSubstrate, "沉木應放在底砂上");
+            // 疊放：預覽換成石頭，射線打在沉木上時放在沉木上。
+            mode.Select(rock);
+            HardscapeObject stacked = null;
+            for (var dz = -0.04f; dz <= 0.04f && stacked == null; dz += 0.004f)
+            for (var dx = -0.04f; dx <= 0.04f && stacked == null; dx += 0.004f)
+            {
+                if (!HardscapeObject.Raycast(Down(-0.2f + dx, 0.05f + dz), 3f, null, out _, out _, out var hitObject) || hitObject != woodObject) continue;
+                Tick(new PlacementInput { Ray = Down(-0.2f + dx, 0.05f + dz), PrimaryDown = true, PrimaryHeld = true });
+                stacked = records[records.Count - 1].Target;
+            }
+            Require(stacked != null && !stacked.OnSubstrate, "石頭沒有疊在沉木上");
+            mode.Select(null);
+            Require(tool.Preview == null, "取消選取後預覽沒有移除");
+
+            // 放一顆石頭在空地，再點選、拖曳移動。
+            mode.Select(rock);
+            Tick(new PlacementInput { Ray = Down(0.15f, -0.15f), PrimaryDown = true, PrimaryHeld = true });
+            var stone = records[records.Count - 1].Target;
+            mode.Select(null);
+            var count = records.Count;
+            Tick(new PlacementInput { Ray = new Ray(stone.GetComponent<MeshRenderer>().bounds.center + Vector3.up, Vector3.down), PrimaryDown = true, PrimaryHeld = true });
+            Require(tool.Selected == stone, "點擊沒有選取造景物");
+            var obstacleBefore = stone.GetComponentInChildren<SwimObstacle>().Bake().Center;
+            for (var i = 1; i <= 10; i++) Tick(new PlacementInput { Ray = Down(0.15f + i * 0.01f, -0.15f), PrimaryHeld = true });
+            Tick(new PlacementInput { Ray = Down(0.25f, -0.15f), PrimaryUp = true });
+            Require(records.Count == count + 1 && records[count].Kind == AquascapeOperationKind.ReposeHardscape, $"一次拖曳應只記錄一筆操作（{records.Count - count} 筆）");
+            Require(Mathf.Abs(stone.ContactPoint.x - (Origin.x + 0.25f)) < 1e-3f, "拖曳後沒有移到游標位置");
+            Require(stone.OnSubstrate, "拖曳到空地時應貼合底砂");
+            var expectedY = stone.ContactPoint.y - stone.Profile.BuryFraction * stone.MeshHeight * stone.Scale;
+            Require(Mathf.Abs(stone.transform.position.y - expectedY) < 1e-4f, "移動後沒有重新貼合底砂");
+            Require(((Vector3)(stone.GetComponentInChildren<SwimObstacle>().Bake().Center - obstacleBefore)).magnitude > 0.05f, "魚的避障代理沒有跟著移動");
+
+            // 滾輪旋轉、Alt＋滾輪縮放、Shift 拖曳傾斜。
+            var yaw = stone.Yaw;
+            Tick(new PlacementInput { Ray = Down(0.25f, -0.15f), Scroll = 1f });
+            Require(Mathf.Abs(stone.Yaw - yaw - 15f) < 1e-3f, "滾輪沒有轉動 15°");
+            var scale = stone.Scale;
+            Tick(new PlacementInput { Ray = Down(0.25f, -0.15f), Scroll = 2f, Alt = true });
+            Require(Mathf.Abs(stone.Scale - Mathf.Clamp(scale * 1.05f * 1.05f, 0.5f, 2f)) < 1e-4f, "Alt＋滾輪沒有縮放");
+            for (var i = 0; i < 30; i++) Tick(new PlacementInput { Ray = Down(0.25f, -0.15f), Scroll = 3f, Alt = true });
+            Require(Mathf.Abs(stone.Scale - 2f) < 1e-4f, "縮放沒有夾在上限 2 倍");
+            Tick(new PlacementInput { Ray = new Ray(stone.GetComponent<MeshRenderer>().bounds.center + Vector3.up, Vector3.down), PrimaryDown = true, PrimaryHeld = true });
+            for (var i = 0; i < 20; i++) Tick(new PlacementInput { Ray = Down(0.25f, -0.15f), PrimaryHeld = true, Shift = true, Look = new Vector2(0f, -40f) });
+            Tick(new PlacementInput { Ray = Down(0.25f, -0.15f), PrimaryUp = true });
+            Require(stone.Tilt.magnitude > 30f && stone.Tilt.magnitude <= stone.Profile.MaxTilt + 1e-3f, $"Shift 拖曳傾斜不正確（{stone.Tilt.magnitude:F1}°）");
+
+            // Delete 刪除。
+            Tick(new PlacementInput { Ray = Down(0.25f, -0.15f), Delete = true });
+            Require(records[records.Count - 1].Kind == AquascapeOperationKind.DeleteHardscape && stone == null, "Delete 沒有刪除選取的造景物");
+            Require(tool.Selected == null, "刪除後仍保留選取");
+            mode.SetActive(false);
+            return $"擺放工具：預覽放置、疊放、點選、拖曳（一次手勢一筆紀錄）、旋轉、縮放（夾在 2 倍）、傾斜（{35f:F0}° 上限）、刪除共 {records.Count} 筆操作";
         }
 
         private static void Require(bool condition, string message)
