@@ -1,0 +1,152 @@
+using System;
+using System.Collections.Generic;
+using System.Reflection;
+using Aquarium.Aquascape;
+using Aquarium.Tank;
+using Aquarium.Viewing;
+using Unity.Cinemachine;
+using UnityEditor;
+using UnityEngine;
+using Object = UnityEngine.Object;
+
+namespace Aquarium.Editor.Setup
+{
+    /// <summary>
+    /// 觀賞攝影機的固定步長驗證（AQ-77）：在開啟中的 AquariumShowcase 執行，Brain 暫時改成 ManualUpdate 逐幀推進。
+    /// ① 每個模式切換後，過渡中途位於兩台相機之間，過渡結束時主攝影機與該模式的相機一致，且在前玻璃外。
+    /// ② C 依序循環三個模式。
+    /// ③ 造景模式：進入時切回正面並暫停 Brain；離開後造景攝影機回到正面觀賞位置，才交還 Brain，交接不跳鏡。
+    /// 結束後還原攝影機、模式與 Brain 設定，不更動場景檔。
+    /// </summary>
+    public static class ValidateCameraModes
+    {
+        private const BindingFlags Flags = BindingFlags.NonPublic | BindingFlags.Instance;
+        private const float Step = 1f / 60f;
+
+        [MenuItem("Aquarium/Validation/Validate Camera Modes")]
+        public static void Run()
+        {
+            if (EditorApplication.isPlayingOrWillChangePlaymode)
+            {
+                Debug.LogWarning("[Aquarium] 請先停止 Play 再執行攝影機驗證。");
+                return;
+            }
+            var rig = Object.FindAnyObjectByType<AquariumCameraRig>();
+            var swim = Object.FindAnyObjectByType<SwimBounds>();
+            if (rig == null || rig.Brain == null || swim == null)
+            {
+                Debug.LogWarning("[Aquarium] 目前場景沒有 AquariumCameraRig，請先執行 Aquarium/Setup/Build Showcase Scene 並開啟 AquariumShowcase。");
+                return;
+            }
+            var brain = rig.Brain;
+            var cameraTransform = brain.transform;
+            var savedPosition = cameraTransform.position;
+            var savedRotation = cameraTransform.rotation;
+            var savedMode = rig.Mode;
+            var savedUpdate = brain.UpdateMethod;
+            var savedBlendUpdate = brain.BlendUpdateMethod;
+            var aquascape = Object.FindAnyObjectByType<AquascapeMode>();
+            var frame = Time.frameCount * 10;
+            // 編輯模式下 Brain 的 deltaTime 會被改成「直接切換」；驗證期間固定成步長，過渡才會照 Play 的方式推進。
+            var savedDeltaOverride = CinemachineCore.UniformDeltaTimeOverride;
+            try
+            {
+                CinemachineCore.UniformDeltaTimeOverride = Step;
+                brain.UpdateMethod = CinemachineBrain.UpdateMethods.ManualUpdate;
+                brain.BlendUpdateMethod = CinemachineBrain.BrainUpdateMethods.LateUpdate;
+                void Advance(float seconds)
+                {
+                    for (var t = 0f; t < seconds; t += Step) brain.ManualUpdate(++frame, Step);
+                }
+                var frontGlassZ = swim.WorldBounds.min.z;
+                var reports = new List<string>();
+
+                rig.SetMode(ViewMode.Front);
+                Advance(3f);
+                foreach (var mode in new[] { ViewMode.Macro, ViewMode.Follow, ViewMode.Front })
+                {
+                    var from = cameraTransform.position;
+                    var target = rig.CameraFor(mode);
+                    rig.SetMode(mode);
+                    Advance(0.5f);
+                    Require(brain.IsBlending, $"切到 {mode} 時沒有過渡");
+                    var middle = cameraTransform.position;
+                    Advance(3f);
+                    Require(!brain.IsBlending, $"切到 {mode} 3 秒後仍在過渡");
+                    var expected = target.State.GetFinalPosition();
+                    var error = (cameraTransform.position - expected).magnitude;
+                    Require(error < 1e-3f, $"{mode} 過渡結束後主攝影機與相機不一致（{error * 1000f:F2} mm）");
+                    Require(cameraTransform.position.z < frontGlassZ - 0.05f, $"{mode} 的攝影機不在前玻璃外（z {cameraTransform.position.z:F3}）");
+                    var total = (expected - from).magnitude;
+                    if (total > 1e-3f)
+                    {
+                        var progress = Vector3.Dot(middle - from, expected - from) / (total * total);
+                        Require(progress > 0.02f && progress < 0.98f, $"切到 {mode} 的過渡中途不在兩台相機之間（{progress:P0}）");
+                    }
+                    reports.Add($"{mode} 距前玻璃 {(frontGlassZ - cameraTransform.position.z) * 100f:F0} cm");
+                }
+
+                // C 循環：正面 → 微距 → 跟拍 → 正面。
+                rig.SetMode(ViewMode.Front);
+                var order = new List<ViewMode>();
+                for (var i = 0; i < 3; i++)
+                {
+                    rig.Cycle();
+                    order.Add(rig.Mode);
+                }
+                Require(order[0] == ViewMode.Macro && order[1] == ViewMode.Follow && order[2] == ViewMode.Front, $"循環順序錯誤：{string.Join("→", order)}");
+
+                var aquascapeReport = "場景沒有造景模式，略過交接檢查";
+                var aquascapeCamera = brain.GetComponent<AquascapeCamera>();
+                if (aquascape != null && aquascapeCamera != null)
+                {
+                    rig.SetMode(ViewMode.Macro);
+                    Advance(3f);
+                    // 編輯模式不會執行 OnEnable 訂閱事件，直接呼叫兩邊的進出處理。
+                    aquascape.SetActive(true);
+                    Invoke(rig, "OnAquascapeChanged", true);
+                    aquascapeCamera.Begin();
+                    Require(rig.Mode == ViewMode.Front && !brain.enabled && rig.Suspended, "進入造景模式時沒有切回正面並暫停 Brain");
+                    for (var i = 0; i < 60; i++) aquascapeCamera.Step(Step);
+                    aquascape.SetActive(false);
+                    Invoke(rig, "OnAquascapeChanged", false);
+                    aquascapeCamera.End();
+                    var steps = 0;
+                    while (aquascapeCamera.IsReturning && steps < 2000) { aquascapeCamera.Step(Step); steps++; }
+                    Require(!aquascapeCamera.IsReturning, "造景攝影機沒有回到觀賞位置");
+                    Invoke(rig, "Update");
+                    Require(brain.enabled && !rig.Suspended, "造景攝影機回到觀賞位置後沒有交還 Brain");
+                    var handoff = cameraTransform.position;
+                    brain.ManualUpdate(++frame, Step);
+                    var jump = (cameraTransform.position - handoff).magnitude;
+                    Require(jump < 1e-3f, $"交還 Brain 時跳鏡 {jump * 1000f:F1} mm");
+                    aquascapeReport = $"造景模式進出：暫停 Brain、{steps} 步回到正面觀賞後交還，交接位移 {jump * 1000f:F2} mm";
+                }
+                Debug.Log($"[AQ-77] 攝影機模式驗證通過：過渡中途在兩台相機之間、結束後與相機一致（{string.Join("、", reports)}）；C 依序循環；{aquascapeReport}");
+            }
+            catch (Exception exception)
+            {
+                Debug.LogException(exception);
+            }
+            finally
+            {
+                CinemachineCore.UniformDeltaTimeOverride = savedDeltaOverride;
+                if (aquascape != null && aquascape.IsActive) aquascape.SetActive(false);
+                brain.enabled = true;
+                brain.UpdateMethod = savedUpdate;
+                brain.BlendUpdateMethod = savedBlendUpdate;
+                rig.SetMode(savedMode);
+                cameraTransform.SetPositionAndRotation(savedPosition, savedRotation);
+                typeof(AquariumCameraRig).GetField("suspended", Flags).SetValue(rig, false);
+            }
+        }
+
+        private static void Invoke(AquariumCameraRig rig, string method, params object[] args) =>
+            typeof(AquariumCameraRig).GetMethod(method, Flags).Invoke(rig, args);
+
+        private static void Require(bool condition, string message)
+        {
+            if (!condition) throw new InvalidOperationException("[AQ-77] " + message);
+        }
+    }
+}

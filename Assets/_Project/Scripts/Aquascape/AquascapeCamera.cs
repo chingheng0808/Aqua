@@ -123,6 +123,16 @@ namespace Aquarium.Aquascape
             returning = true;
         }
 
+        /// <summary>
+        /// 改變離開造景模式後要回到的姿態（預設是進入時的觀賞視角）。觀賞攝影機（AQ-77）在進出造景模式之間
+        /// 可能已換了模式，以此讓造景攝影機回到觀賞攝影機目前的位置，交接時不跳鏡。
+        /// </summary>
+        public void SetReturnPose(Vector3 position, Quaternion rotation)
+        {
+            savedPosition = position;
+            savedRotation = rotation;
+        }
+
         /// <summary>環繞（度）：x = 水平、y = 垂直（正值往上看下來）。</summary>
         public void Orbit(Vector2 degrees)
         {

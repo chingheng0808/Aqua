@@ -9,7 +9,8 @@
         "Unity.RenderPipelines.Universal.Editor",
         "Unity.Collections",
         "Unity.Mathematics",
-        "Unity.InputSystem"
+        "Unity.InputSystem",
+        "Unity.Cinemachine"
     ],
     "includePlatforms": [
         "Editor"
