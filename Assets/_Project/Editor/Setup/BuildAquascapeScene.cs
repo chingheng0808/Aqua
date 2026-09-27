@@ -123,10 +123,14 @@ namespace Aquarium.Editor.Setup
             var document = go.AddComponent<UnityEngine.UIElements.UIDocument>();
             document.panelSettings = BuildAquascapeAssets.SavePanelSettings();
             document.visualTreeAsset = AssetDatabase.LoadAssetAtPath<UnityEngine.UIElements.VisualTreeAsset>(BuildAquascapeAssets.VisualTreePath);
-            go.AddComponent<AquascapeMode>().Configure(
+            var mode = go.AddComponent<AquascapeMode>();
+            mode.Configure(
                 AssetDatabase.LoadAssetAtPath<UnityEngine.InputSystem.InputActionAsset>(BuildAquascapeAssets.InputActionsPath),
                 AssetDatabase.LoadAssetAtPath<AquascapeCatalog>(BuildAquascapeAssets.CatalogPath),
                 document);
+            // 造景攝影機（AQ-67）：掛在主攝影機上，只在造景模式作用。
+            var camera = Camera.main;
+            if (camera != null) camera.gameObject.AddComponent<AquascapeCamera>().Configure(mode, Object.FindAnyObjectByType<SwimBounds>());
         }
 
         private static int Count(PlantField field, PlantProfile profile)

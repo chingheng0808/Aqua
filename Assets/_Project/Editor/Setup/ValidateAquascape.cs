@@ -49,7 +49,8 @@ namespace Aquarium.Editor.Setup
                 var report = ValidatePlacement(catalog, school, root.transform);
                 var stack = ValidateStacking(catalog, school, root.transform);
                 var fish = ValidateFishAvoidance(catalog, school, root.transform, bounds);
-                Debug.Log($"[AQ-64] 造景驗證通過：{report}；{stack}；{fish}");
+                var camera = ValidateCamera(root.transform, bounds);
+                Debug.Log($"[AQ-64] 造景驗證通過：{report}；{stack}；{fish}；{camera}");
             }
             catch (Exception exception)
             {
@@ -249,6 +250,59 @@ namespace Aquarium.Editor.Setup
             {
                 foreach (var profile in profiles) Object.DestroyImmediate(profile);
             }
+        }
+
+        /// <summary>
+        /// 造景攝影機（AQ-67）：夾制、隨機操作 600 步都停在前玻璃外與底砂以上、yaw 不超過限制，
+        /// 離開造景模式後回到原本的觀賞視角。
+        /// </summary>
+        private static string ValidateCamera(Transform parent, SwimBounds bounds)
+        {
+            var go = new GameObject("__AquascapeCamera", typeof(Camera)) { hideFlags = HideFlags.HideAndDontSave };
+            go.transform.SetParent(parent, false);
+            var water = bounds.WorldBounds;
+            var viewPosition = new Vector3(water.center.x, water.center.y, water.min.z - 1.25f);
+            go.transform.SetPositionAndRotation(viewPosition, Quaternion.identity);
+            var camera = go.AddComponent<AquascapeCamera>();
+            camera.Configure(null, bounds);
+            camera.Begin();
+
+            camera.Orbit(new Vector2(500f, 0f));
+            camera.Orbit(new Vector2(0f, 500f));
+            camera.Zoom(50f);
+            camera.Pan(new Vector2(10f, -10f));
+            for (var i = 0; i < 300; i++) camera.Step(1f / 60f);
+            Require(water.Contains(camera.Target + (water.center - camera.Target) * 1e-4f), "平移後目標跑出缸外");
+
+            var random = new System.Random(67);
+            float R(float a, float b) => a + (float)random.NextDouble() * (b - a);
+            var frontLimit = water.min.z - 0.06f + 1e-4f;
+            var maxYaw = 0f;
+            for (var i = 0; i < 600; i++)
+            {
+                switch (random.Next(3))
+                {
+                    case 0: camera.Orbit(new Vector2(R(-40f, 40f), R(-30f, 30f))); break;
+                    case 1: camera.Zoom(R(-1.5f, 1.5f)); break;
+                    default: camera.Pan(new Vector2(R(-0.08f, 0.08f), R(-0.08f, 0.08f))); break;
+                }
+                camera.Step(1f / 60f);
+                var position = go.transform.position;
+                Require(position.z <= frontLimit, $"攝影機穿過前玻璃（z = {position.z:F3}）");
+                Require(position.y >= water.min.y + 0.01f - 1e-4f, "攝影機低於底砂");
+                var flat = Vector3.ProjectOnPlane(go.transform.forward, Vector3.up);
+                var yaw = Vector3.SignedAngle(Vector3.forward, flat, Vector3.up);
+                maxYaw = Mathf.Max(maxYaw, Mathf.Abs(yaw));
+                Require(Mathf.Abs(yaw) <= 70.5f, $"攝影機轉到側面或背面（yaw {yaw:F1}°）");
+            }
+
+            camera.End();
+            var steps = 0;
+            while (camera.IsReturning && steps++ < 1200) camera.Step(1f / 60f);
+            Require(!camera.IsReturning, "離開造景模式後沒有回到觀賞視角");
+            Require((go.transform.position - viewPosition).magnitude < 1e-4f && Quaternion.Angle(go.transform.rotation, Quaternion.identity) < 0.05f,
+                "回到的觀賞視角與原本不同");
+            return $"攝影機隨機操作 600 步都在前玻璃外與底砂以上（最大 yaw {maxYaw:F1}°），離開後 {steps} 步回到觀賞視角";
         }
 
         private static void Require(bool condition, string message)

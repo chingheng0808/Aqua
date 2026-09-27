@@ -46,6 +46,8 @@ namespace Aquarium.Aquascape
         public AquascapeCatalog Catalog => catalog;
         public InputActionMap AquascapeMap => aquascapeMap;
         public int PaletteItemCount => paletteItems.Count;
+        /// <summary>擺放工具正在用滾輪（例如旋轉石頭）時設為 true，攝影機就不縮放（AQ-67）。</summary>
+        public bool ToolCapturesScroll { get; set; }
 
         public event Action<bool> ModeChanged;
         public event Action<ScriptableObject> SelectionChanged;
