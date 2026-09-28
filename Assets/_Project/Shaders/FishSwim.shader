@@ -182,6 +182,51 @@ Shader "Aquarium/Fish Swim"
                 return sum;
             }
 
+            // 水中反彈光（AQ-100）：rgb 為底砂／水草／水體的綜合反射率 × 強度，w 為燈具面積光的包覆量。
+            // 由 WaterGlobalsPass 依 UnderwaterVolume 設定；只加在魚身上，房間的暗房亮度不變。
+            float4 _AquaBounceParams;
+
+            // 單盞燈補給魚的兩種間接光（只算漫反射）：
+            // 1. 下方反彈：燈光照到魚附近的底砂與水草再反彈上來。以燈在魚這裡的照度近似底砂的照度，
+            //    法線朝下拿滿、水平拿一半、朝上為 0。魚在陰影裡時，周圍多半也被水草遮住，反彈光跟著減少。
+            // 2. 面積光包覆：水族燈是整片燈板，體側的 N·L 接近 0 時仍照得到。只補「包覆後的 N·L − 原本的 N·L」，
+            //    正對燈的背部不會變亮，受陰影影響。
+            half3 FishBounceFromLight(Light light, float3 normalWS)
+            {
+                half3 irradiance = light.color * light.distanceAttenuation;
+                half below = saturate(0.5h - 0.5h * (half)normalWS.y);
+                half occlusion = lerp(0.35h, 1.0h, light.shadowAttenuation);
+                half ndotl = dot(normalWS, light.direction);
+                half w = _AquaBounceParams.w;
+                half wrap = (saturate((ndotl + w) / (1.0h + w)) - saturate(ndotl)) * light.shadowAttenuation;
+                return irradiance * (_AquaBounceParams.rgb * (below * occlusion) + wrap);
+            }
+
+            half3 FishBounceLight(InputData inputData, half3 diffuse)
+            {
+                if (all(_AquaBounceParams == 0.0)) return 0;
+                half3 sum = 0;
+                half4 shadowMask = CalculateShadowMask(inputData);
+                AmbientOcclusionFactor aoFactor = (AmbientOcclusionFactor)0;
+                aoFactor.directAmbientOcclusion = 1;
+                aoFactor.indirectAmbientOcclusion = 1;
+                sum += FishBounceFromLight(GetMainLight(inputData, shadowMask, aoFactor), inputData.normalWS);
+                #if defined(_ADDITIONAL_LIGHTS)
+                uint pixelLightCount = GetAdditionalLightsCount();
+                #if USE_CLUSTER_LIGHT_LOOP
+                [loop] for (uint lightIndex = 0; lightIndex < min(URP_FP_DIRECTIONAL_LIGHTS_COUNT, MAX_VISIBLE_LIGHTS); lightIndex++)
+                {
+                    CLUSTER_LIGHT_LOOP_SUBTRACTIVE_LIGHT_CHECK
+                    sum += FishBounceFromLight(GetAdditionalLight(lightIndex, inputData, shadowMask, aoFactor), inputData.normalWS);
+                }
+                #endif
+                LIGHT_LOOP_BEGIN(pixelLightCount)
+                    sum += FishBounceFromLight(GetAdditionalLight(lightIndex, inputData, shadowMask, aoFactor), inputData.normalWS);
+                LIGHT_LOOP_END
+                #endif
+                return sum * diffuse;
+            }
+
             struct Attributes
             {
                 float4 positionOS : POSITION;
@@ -335,6 +380,9 @@ Shader "Aquarium/Fish Swim"
 
                 // 與底砂共用逐燈焦散：魚背可見亮紋，法線朝下的腹部不受影響。
                 half4 color = AquaFragmentPBR(inputData, surfaceData);
+                BRDFData bounceBrdf;
+                InitializeBRDFData(surfaceData, bounceBrdf);
+                color.rgb += FishBounceLight(inputData, bounceBrdf.diffuse) * surfaceData.occlusion;
                 if (fin > 0.0h)
                     color.rgb += fin * (1.0h - 0.5h * _FinParams.x) * FishFinBacklight(inputData) * _FinTransmission.rgb * (_FinParams.y * finAlbedo);
                 color.rgb = MixFog(color.rgb, inputData.fogCoord);

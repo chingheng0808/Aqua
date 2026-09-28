@@ -368,6 +368,7 @@ namespace Aquarium.Rendering
         private static readonly int VolumetricParamsId = Shader.PropertyToID("_AquaVolumetricParams");
         private static readonly int VolumetricParams1Id = Shader.PropertyToID("_AquaVolumetricParams1");
         private static readonly int CausticsTextureId = Shader.PropertyToID("_AquaCausticsTexture");
+        private static readonly int BounceParamsId = Shader.PropertyToID("_AquaBounceParams");
 
         public const string BakeShaderName = "Hidden/Aquarium/CausticsBake";
         /// <summary>焦散貼圖邊長（像素）；一個週期 8 格（Caustics.hlsl 的 AQUA_CAUSTICS_TILE），每格 64 像素。</summary>
@@ -391,6 +392,7 @@ namespace Aquarium.Rendering
             public Vector4 CausticsParams1;
             public Vector4 VolumetricParams;
             public Vector4 VolumetricParams1;
+            public Vector4 BounceParams;
         }
 
         public WaterGlobalsPass(Material causticsBakeMaterial)
@@ -417,6 +419,7 @@ namespace Aquarium.Rendering
                 data.CausticsParams1 = settings != null ? settings.CausticsParams1 : Vector4.zero;
                 data.VolumetricParams = settings != null ? settings.VolumetricParams : Vector4.zero;
                 data.VolumetricParams1 = settings != null ? settings.VolumetricParams1 : Vector4.zero;
+                data.BounceParams = hasWater && settings != null ? settings.BounceParams : Vector4.zero;
 
                 // 焦散貼圖（AQ-73）：有焦散時每幀烘焙一次，之後的不透明與水下 shader 只取樣貼圖。
                 data.Bake = causticsActive && bakeMaterial != null && bakedFrame != Time.frameCount;
@@ -445,6 +448,7 @@ namespace Aquarium.Rendering
                     cmd.SetGlobalVector(CausticsParams1Id, d.CausticsParams1);
                     cmd.SetGlobalVector(VolumetricParamsId, d.VolumetricParams);
                     cmd.SetGlobalVector(VolumetricParams1Id, d.VolumetricParams1);
+                    cmd.SetGlobalVector(BounceParamsId, d.BounceParams);
                     if (!d.CausticsTexture.IsValid()) return;
                     if (d.Bake)
                     {

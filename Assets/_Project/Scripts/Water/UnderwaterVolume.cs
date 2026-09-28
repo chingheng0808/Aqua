@@ -71,6 +71,27 @@ namespace Aquarium.Water
         [Tooltip("光束條紋相對焦散細胞的放大倍數。光束比底砂上的焦散粗，條紋才不會沿視線平均掉")]
         public ClampedFloatParameter volumetricRippleScale = new ClampedFloatParameter(3f, 1f, 10f);
 
+        [Header("水中反彈光（AQ-100）")]
+        [Tooltip("底砂、水草與水體把燈光反彈回來的綜合反射率（線性）。只照亮魚（Aquarium/Fish Swim），房間不受影響")]
+        public ColorParameter bounceColor = new ColorParameter(new Color(0.16f, 0.2f, 0.14f), hdr: false, showAlpha: false, showEyeDropper: false);
+
+        [Tooltip("下方反彈光強度。0 = 關閉；魚的腹部與體側拿到最多，背部拿不到")]
+        public ClampedFloatParameter bounceIntensity = new ClampedFloatParameter(0.3f, 0f, 4f);
+
+        [Tooltip("燈具是大面積光源：光線包覆到體側的程度。0 = 點光源（體側的 N·L 接近 0 就全暗）")]
+        public ClampedFloatParameter bounceWrap = new ClampedFloatParameter(0.15f, 0f, 1f);
+
+        /// <summary>rgb 反彈色 × 強度, w 面積光包覆。Volume 關閉時全為 0。</summary>
+        public Vector4 BounceParams
+        {
+            get
+            {
+                if (!enable.value) return Vector4.zero;
+                var c = bounceColor.value * bounceIntensity.value;
+                return new Vector4(c.r, c.g, c.b, bounceWrap.value);
+            }
+        }
+
         public Vector4 VolumetricParams => new Vector4(
             enable.value ? volumetricIntensity.value : 0f,
             volumetricSteps.value, volumetricDepthFade.value, volumetricDepthWeight.value);
