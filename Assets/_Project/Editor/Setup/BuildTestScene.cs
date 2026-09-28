@@ -422,8 +422,10 @@ namespace Aquarium.Editor.Setup
             {
                 Floor = SaveMaterial("TestScene_Floor", new Color(0.18f, 0.17f, 0.16f), smoothness: 0.25f),
                 // 真玻璃會透出背後的房間；補極弱自發光，避免無燈照的牆面變成黑洞。
+                // _EmissionColor 是 HDR 屬性，寫進材質的值不做 sRGB→線性轉換，這裡直接給線性值（AQ-101）。
+                // 原本寫 (0.11, 0.13, 0.14) 會以線性值渲染，比 Showcase 白天（日夜週期曾以 SetColor 轉換後寫入）亮約 7 倍。
                 Wall = SaveMaterial("TestScene_Wall", new Color(0.26f, 0.26f, 0.27f), smoothness: 0.1f,
-                    emission: new Color(0.11f, 0.13f, 0.14f)),
+                    emission: new Color(0.11f, 0.13f, 0.14f).linear),
                 Stand = SaveMaterial("TestScene_Stand", new Color(0.12f, 0.1f, 0.09f), smoothness: 0.35f),
                 // 底砂在水中，用帶焦散的水下 shader（AQ-28）。
                 // 水草泥（AQ-55）：顆粒大小、色差等參數保留在材質上，重建只重設底色與光滑度。

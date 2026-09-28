@@ -41,8 +41,8 @@ namespace Aquarium.Lighting
         [Header("房間")]
         [Tooltip("房間的牆與地板（emissive 模擬室內照明）：跟著燈具一起變暗")]
         [SerializeField] private Renderer[] room = new Renderer[0];
-        [Tooltip("房間各物件全亮時的 emissive 顏色（與 room 對應）")]
-        [SerializeField] private Color[] roomEmission = new Color[0];
+        [Tooltip("房間各物件全亮時的 emissive 顏色（與 room 對應）；線性值，與材質上的 _EmissionColor 相同")]
+        [ColorUsage(false, true)] [SerializeField] private Color[] roomEmission = new Color[0];
         [Tooltip("熄燈時房間照明保留的比例")]
         [Range(0f, 1f)] [SerializeField] private float roomNight = 0.12f;
 
@@ -184,7 +184,9 @@ namespace Aquarium.Lighting
                 if (room[i] == null) continue;
                 block ??= new MaterialPropertyBlock();
                 room[i].GetPropertyBlock(block);
-                block.SetColor(EmissionColorId, roomEmission[i] * roomFactor);
+                // 用 SetVector 寫入原始數值：MaterialPropertyBlock.SetColor 在線性色彩空間會再做 sRGB→線性轉換，
+                // 而材質上的 HDR emission 不轉換，同一個值會比沒有日夜週期的場景暗約 7 倍（AQ-101）。
+                block.SetVector(EmissionColorId, (Vector4)(roomEmission[i] * roomFactor));
                 room[i].SetPropertyBlock(block);
             }
             // URP 的環境光取自 SH 環境探針，只改 ambientLight 不會更新，兩個一起設。
