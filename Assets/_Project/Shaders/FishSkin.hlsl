@@ -73,6 +73,61 @@ float2 FishScaleSlope(float3 positionOS, float bodyLength, float scaleSize)
     return dist > 1e-5 ? (d / dist) * dfdr * 0.1 : float2(0.0, 0.0);
 }
 
+// ---------------------------------------------------------------
+// 花紋（AQ-95）：非虹彩的色帶與斑點，在虹彩之前套用到底色上。
+// ---------------------------------------------------------------
+
+// 花紋色帶遮罩：band = (帶中心高度, 帶寬, 頭端 along, 尾端 along)，softness 為邊緣柔和的寬度（高度單位）。
+// 沿身體方向的柔和寬度換算成 along：高度 1 = 體長 15%，所以乘 0.15。
+float FishPatternBand(float3 body, float4 band, float softness)
+{
+    float s = max(softness, 1e-3);
+    float vertical = 1.0 - smoothstep(band.y * 0.5, band.y * 0.5 + s, abs(body.y - band.x));
+    float along = s * 0.15;
+    float head = 1.0 - smoothstep(band.z - along, band.z + along, body.x);
+    float tail = smoothstep(band.w - along, band.w + along, body.x);
+    return vertical * head * tail;
+}
+
+// 整數雜湊（lowbias32）：GPU 與 C# 結果逐位元相同；sin 型雜湊在大參數時兩邊精度不同。
+uint FishHashU(uint x)
+{
+    x ^= x >> 16;
+    x *= 0x7feb352du;
+    x ^= x >> 15;
+    x *= 0x846ca68bu;
+    x ^= x >> 16;
+    return x;
+}
+
+float FishHash01(int2 cell, uint seed)
+{
+    uint h = FishHashU((uint)cell.x * 0x9E3779B1u ^ FishHashU((uint)cell.y + seed));
+    return (h >> 8) * (1.0 / 16777216.0);
+}
+
+// 斑點遮罩：以身體側面 (z, y) 的格點排列，每格至多一顆，位置、有無與大小由雜湊決定。
+// spot = (格距／體長, 出現比例 0～1, 半徑／格距, 種子)。回傳 0～1，邊緣柔和。
+float FishSpotMask(float3 positionOS, float bodyLength, float4 spot)
+{
+    float size = max(spot.x * bodyLength, 1e-5);
+    float2 p = float2(positionOS.z, positionOS.y) / size;
+    int2 cell = (int2)floor(p);
+    uint seed = (uint)spot.w;
+    float mask = 0.0;
+    for (int y = -1; y <= 1; y++)
+    for (int x = -1; x <= 1; x++)
+    {
+        int2 c = cell + int2(x, y);
+        float2 jitter = float2(FishHash01(c, seed), FishHash01(c, seed + 101u));
+        float present = FishHash01(c, seed + 211u) < spot.y ? 1.0 : 0.0;
+        float radius = spot.z * lerp(0.7, 1.15, FishHash01(c, seed + 307u));
+        float d = length(p - (float2(c) + 0.2 + 0.6 * jitter));
+        mask = max(mask, present * (1.0 - smoothstep(radius * 0.7, radius, d)));
+    }
+    return mask;
+}
+
 // 程序化眼睛（AQ-91）：eyePosition = (沿身體 0 尾～1 頭, 高度 -1 腹～1 背)，radius 為體長的比例。
 // 回傳 (r, dz, dy)：r = 到眼睛中心的距離 / 半徑（> 1 在眼睛外），dz、dy 為以半徑正規化的偏移（眼球凸面的法線用）。
 float3 FishEyeCoords(float3 positionOS, float headZ, float tailZ, float2 eyePosition, float radius)

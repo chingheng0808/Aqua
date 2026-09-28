@@ -74,6 +74,12 @@ namespace Aquarium.Editor.Setup
             public Vector2 EyePosition = new Vector2(0.88f, 0.35f);
             public float EyeRadius = 0.04f;
             public Color Iris = new Color(0.75f, 0.78f, 0.8f);
+            // 花紋（AQ-95）：非虹彩色帶與斑點。
+            public FishAppearance.PatternBand[] Patterns = new FishAppearance.PatternBand[0];
+            public Color SpotColor = new Color(0.08f, 0.09f, 0.07f);
+            public float SpotStrength, SpotSpacing = 0.08f, SpotCoverage = 0.5f, SpotRadius = 0.3f;
+            public Vector4 SpotRegion = new Vector4(0f, 1.5f, 0.9f, 0.1f);
+            public int SpotSeed;
         }
 
         // 速度以體長／秒思考：巡航約 1 BL/s、衝刺約 3 BL/s，小型魚轉向較靈活。
@@ -103,6 +109,16 @@ namespace Aquarium.Editor.Setup
                     FinColor = new Color(0.9f, 0.92f, 0.95f), FinOpacity = 0.35f, FinStrength = 1f,
                     // 眼睛大（約體長的 9%），虹膜銀藍色。
                     EyePosition = new Vector2(0.88f, 0.3f), EyeRadius = 0.045f, Iris = new Color(0.72f, 0.8f, 0.88f),
+                    // 代表性的紅色（AQ-95）：緊貼藍帶下方，從身體中段到尾柄的下半身；腹部前段維持銀白。
+                    // 身體往尾端變細（along 0.3 處高度只剩 ±0.31），帶中心不能太低，否則後半身只剩腹緣一條線。
+                    Patterns = new[]
+                    {
+                        new FishAppearance.PatternBand
+                        {
+                            color = new Color(0.78f, 0.1f, 0.08f), strength = 0.9f,
+                            band = new Vector4(-0.2f, 0.46f, 0.56f, 0.08f), softness = 0.25f,
+                        },
+                    },
                 },
             },
             new Species
@@ -152,6 +168,10 @@ namespace Aquarium.Editor.Setup
                     Iridescence = 0.12f, Film = new Vector2(280f, 320f), Band = new Vector4(0.1f, 0.5f, 0.95f, 0.2f),
                     FinColor = new Color(0.85f, 0.8f, 0.7f), FinOpacity = 0.6f, FinStrength = 0.8f,
                     EyeRadius = 0f,
+                    // 體側的深色小斑點（AQ-95）：疊在貼圖的青銅底色上，只在體側中段、不到腹部與頭部。
+                    SpotColor = new Color(0.1f, 0.12f, 0.08f), SpotStrength = 0.6f,
+                    SpotSpacing = 0.055f, SpotCoverage = 0.6f, SpotRadius = 0.28f,
+                    SpotRegion = new Vector4(0.15f, 1.3f, 0.85f, 0.12f), SpotSeed = 7,
                 },
             },
         };
@@ -225,6 +245,23 @@ namespace Aquarium.Editor.Setup
             serialized.FindProperty("eyePosition").vector2Value = look.EyePosition;
             serialized.FindProperty("eyeRadius").floatValue = look.EyeRadius;
             serialized.FindProperty("irisColor").colorValue = look.Iris;
+            var patterns = serialized.FindProperty("patterns");
+            patterns.arraySize = look.Patterns.Length;
+            for (var i = 0; i < look.Patterns.Length; i++)
+            {
+                var element = patterns.GetArrayElementAtIndex(i);
+                element.FindPropertyRelative("color").colorValue = look.Patterns[i].color;
+                element.FindPropertyRelative("strength").floatValue = look.Patterns[i].strength;
+                element.FindPropertyRelative("band").vector4Value = look.Patterns[i].band;
+                element.FindPropertyRelative("softness").floatValue = look.Patterns[i].softness;
+            }
+            serialized.FindProperty("spotColor").colorValue = look.SpotColor;
+            serialized.FindProperty("spotStrength").floatValue = look.SpotStrength;
+            serialized.FindProperty("spotSpacing").floatValue = look.SpotSpacing;
+            serialized.FindProperty("spotCoverage").floatValue = look.SpotCoverage;
+            serialized.FindProperty("spotRadius").floatValue = look.SpotRadius;
+            serialized.FindProperty("spotRegion").vector4Value = look.SpotRegion;
+            serialized.FindProperty("spotSeed").intValue = look.SpotSeed;
             serialized.ApplyModifiedPropertiesWithoutUndo();
             EditorUtility.SetDirty(appearance);
             return appearance;

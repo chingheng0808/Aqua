@@ -45,6 +45,61 @@ namespace Aquarium.Fish
             return math.lerp(range.x, range.y, t);
         }
 
+        /// <summary>花紋色帶遮罩（AQ-95）：band = (帶中心高度, 帶寬, 頭端 along, 尾端 along)，softness 為邊緣柔和寬度（高度單位）。</summary>
+        public static float PatternBand(float3 body, float4 band, float softness)
+        {
+            var s = math.max(softness, 1e-3f);
+            var vertical = 1f - math.smoothstep(band.y * 0.5f, band.y * 0.5f + s, math.abs(body.y - band.x));
+            var along = s * 0.15f;
+            var head = 1f - math.smoothstep(band.z - along, band.z + along, body.x);
+            var tail = math.smoothstep(band.w - along, band.w + along, body.x);
+            return vertical * head * tail;
+        }
+
+        /// <summary>整數雜湊（lowbias32），與 HLSL 的 FishHashU 逐位元相同。</summary>
+        public static uint HashU(uint x)
+        {
+            unchecked
+            {
+                x ^= x >> 16;
+                x *= 0x7feb352du;
+                x ^= x >> 15;
+                x *= 0x846ca68bu;
+                x ^= x >> 16;
+                return x;
+            }
+        }
+
+        public static float Hash01(int2 cell, uint seed)
+        {
+            unchecked
+            {
+                var h = HashU((uint)cell.x * 0x9E3779B1u ^ HashU((uint)cell.y + seed));
+                return (h >> 8) * (1f / 16777216f);
+            }
+        }
+
+        /// <summary>斑點遮罩（AQ-95）：spot = (格距／體長, 出現比例, 半徑／格距, 種子)，回傳 0～1。</summary>
+        public static float SpotMask(float3 positionOS, float bodyLength, float4 spot)
+        {
+            var size = math.max(spot.x * bodyLength, 1e-5f);
+            var p = new float2(positionOS.z, positionOS.y) / size;
+            var cell = (int2)math.floor(p);
+            var seed = (uint)spot.w;
+            var mask = 0f;
+            for (var y = -1; y <= 1; y++)
+            for (var x = -1; x <= 1; x++)
+            {
+                var c = cell + new int2(x, y);
+                var jitter = new float2(Hash01(c, seed), Hash01(c, seed + 101u));
+                var present = Hash01(c, seed + 211u) < spot.y ? 1f : 0f;
+                var radius = spot.z * math.lerp(0.7f, 1.15f, Hash01(c, seed + 307u));
+                var d = math.length(p - ((float2)c + 0.2f + 0.6f * jitter));
+                mask = math.max(mask, present * (1f - math.smoothstep(radius * 0.7f, radius, d)));
+            }
+            return mask;
+        }
+
         /// <summary>鱗片邊緣的高斯環對 (z, y) 的斜率（以一片鱗片為單位，無因次，最大約 0.6）。</summary>
         public static float2 ScaleSlope(float3 positionOS, float bodyLength, float scaleSize)
         {

@@ -13,10 +13,13 @@ struct SkinSample
     float thicknessMin;
     float thicknessMax;
     float4 band;
+    float softness;
+    float4 spot;
 };
 
 StructuredBuffer<SkinSample> _Samples;
-// 每個樣本兩筆：[2i] = (薄膜干涉 RGB, 帶狀遮罩)，[2i+1] = (鱗片斜率 xy, 膜厚, 0)
+// 每個樣本三筆：[3i] = (薄膜干涉 RGB, 帶狀遮罩)，[3i+1] = (鱗片斜率 xy, 膜厚, 0)，
+// [3i+2] = (花紋色帶遮罩, 斑點遮罩, 0, 0)（AQ-95）
 RWStructuredBuffer<float4> _Result;
 uint _Count;
 
@@ -27,6 +30,7 @@ void SkinParity(uint3 id : SV_DispatchThreadID)
     SkinSample s = _Samples[id.x];
     float3 body = FishBodyCoords(s.positionOS, s.headZ, s.tailZ);
     float thickness = FishFilmThickness(body, float2(s.thicknessMin, s.thicknessMax));
-    _Result[id.x * 2] = float4(FishThinFilm(s.cosTheta, thickness), FishIridescenceBand(body, s.band));
-    _Result[id.x * 2 + 1] = float4(FishScaleSlope(s.positionOS, body.z, s.scaleSize), thickness, 0.0);
+    _Result[id.x * 3] = float4(FishThinFilm(s.cosTheta, thickness), FishIridescenceBand(body, s.band));
+    _Result[id.x * 3 + 1] = float4(FishScaleSlope(s.positionOS, body.z, s.scaleSize), thickness, 0.0);
+    _Result[id.x * 3 + 2] = float4(FishPatternBand(body, s.band, s.softness), FishSpotMask(s.positionOS, body.z, s.spot), 0.0, 0.0);
 }

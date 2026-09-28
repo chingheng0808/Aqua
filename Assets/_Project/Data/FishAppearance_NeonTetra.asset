@@ -25,6 +25,18 @@ MonoBehaviour:
   finTransmission: {r: 0.9, g: 0.92, b: 0.95, a: 1}
   finOpacity: 0.35
   finTransmissionStrength: 1
+  patterns:
+  - color: {r: 0.78, g: 0.1, b: 0.08, a: 1}
+    strength: 0.9
+    band: {x: -0.2, y: 0.46, z: 0.56, w: 0.08}
+    softness: 0.25
+  spotColor: {r: 0.08, g: 0.09, b: 0.07, a: 1}
+  spotStrength: 0
+  spotSpacing: 0.08
+  spotCoverage: 0.5
+  spotRadius: 0.3
+  spotRegion: {x: 0, y: 1.5, z: 0.9, w: 0.1}
+  spotSeed: 0
   eyePosition: {x: 0.88, y: 0.3}
   eyeRadius: 0.045
   irisColor: {r: 0.72, g: 0.8, b: 0.88, a: 1}

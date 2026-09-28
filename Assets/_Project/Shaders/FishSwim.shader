@@ -38,6 +38,18 @@ Shader "Aquarium/Fish Swim"
         _IridescenceBand("Iridescence Band (中心高度, 帶寬, 頭端, 尾端)", Vector) = (0.15, 0.25, 0.9, 0.2)
         _IridescenceMask("Iridescence Mask (R)", 2D) = "white" {}
 
+        [Header(Pattern AQ95 FishAppearance)]
+        _PatternColor0("Pattern 0 Color (a = 強度)", Color) = (0, 0, 0, 0)
+        _PatternBand0("Pattern 0 Band (中心高度, 帶寬, 頭端, 尾端)", Vector) = (0, 0.5, 1, 0)
+        _PatternColor1("Pattern 1 Color (a = 強度)", Color) = (0, 0, 0, 0)
+        _PatternBand1("Pattern 1 Band (中心高度, 帶寬, 頭端, 尾端)", Vector) = (0, 0.5, 1, 0)
+        _PatternColor2("Pattern 2 Color (a = 強度)", Color) = (0, 0, 0, 0)
+        _PatternBand2("Pattern 2 Band (中心高度, 帶寬, 頭端, 尾端)", Vector) = (0, 0.5, 1, 0)
+        _PatternSoftness("Pattern Softness (三條色帶的邊緣柔和寬度)", Vector) = (0.2, 0.2, 0.2, 0)
+        _SpotColor("Spot Color (a = 強度)", Color) = (0, 0, 0, 0)
+        _SpotParams("Spots (格距／體長, 出現比例, 半徑／格距, 種子)", Vector) = (0.08, 0.5, 0.3, 0)
+        _SpotRegion("Spot Region (中心高度, 帶寬, 頭端, 尾端)", Vector) = (0, 1.5, 0.9, 0.1)
+
         [Header(Fins and Eyes AQ91 FishAppearance)]
         _FishMaskMode("Fish Mask Mode (1 = 讀 UV2.x 魚鰭遮罩，由 FishMotor 依網格設定)", Float) = 0
         _FinTransmission("Fin Transmission", Color) = (1, 0.85, 0.7, 1)
@@ -76,6 +88,16 @@ Shader "Aquarium/Fish Swim"
             float4 _ScaleParams;
             float4 _IridescenceParams;
             float4 _IridescenceBand;
+            half4 _PatternColor0;
+            float4 _PatternBand0;
+            half4 _PatternColor1;
+            float4 _PatternBand1;
+            half4 _PatternColor2;
+            float4 _PatternBand2;
+            float4 _PatternSoftness;
+            half4 _SpotColor;
+            float4 _SpotParams;
+            float4 _SpotRegion;
             float _FishMaskMode;
             half4 _FinTransmission;
             float4 _FinParams;

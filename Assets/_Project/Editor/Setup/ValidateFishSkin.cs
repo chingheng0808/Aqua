@@ -14,6 +14,8 @@ namespace Aquarium.Editor.Setup
     /// ② 薄膜干涉：燈科魚的膜厚正面看是藍到青；色相隨觀看角度改變；反射色在 0～1。
     /// ③ 帶狀遮罩：帶子內為 1、腹部與尾端外為 0。
     /// ④ 鱗片：斜率有起伏、整體平均接近 0（不會讓整條魚的法線偏向一邊）、沿身體以一片鱗片為週期重複。
+    /// ⑤ 花紋（AQ-95）：色帶內為 1、外為 0，柔和寬度越大邊緣越寬；斑點的出現比例為 0 時全無、
+    ///    斑點數量隨出現比例增加、換種子會換排列、左右兩側（x 正負）相同、遮罩在 0～1。
     /// </summary>
     public static class ValidateFishSkin
     {
@@ -31,6 +33,8 @@ namespace Aquarium.Editor.Setup
             public float ThicknessMin;
             public float ThicknessMax;
             public float4 Band;
+            public float Softness;
+            public float4 Spot;
         }
 
         [MenuItem("Aquarium/Validation/Validate Fish Skin")]
@@ -42,8 +46,9 @@ namespace Aquarium.Editor.Setup
                 var film = ValidateFilm();
                 ValidateBand();
                 var scales = ValidateScales();
+                var patterns = ValidatePatterns();
                 var fins = ValidateFinMask();
-                Debug.Log($"[AQ-90] 魚皮驗證通過：GPU 與 C# 最大差 {parity:E1}；{film}；帶狀遮罩內 1、腹部與尾端外 0；{scales}；{fins}");
+                Debug.Log($"[AQ-90] 魚皮驗證通過：GPU 與 C# 最大差 {parity:E1}（含 AQ-95 花紋）；{film}；帶狀遮罩內 1、腹部與尾端外 0；{scales}；{patterns}；{fins}");
             }
             catch (Exception exception)
             {
@@ -69,10 +74,12 @@ namespace Aquarium.Editor.Setup
                     ThicknessMin = R(150f, 300f),
                     ThicknessMax = R(300f, 600f),
                     Band = new float4(R(-0.5f, 0.5f), R(0.1f, 0.6f), R(0.7f, 1f), R(0f, 0.4f)),
+                    Softness = R(0.02f, 0.6f),
+                    Spot = new float4(R(0.03f, 0.2f), R(0f, 1f), R(0.1f, 0.5f), random.Next(0, 1000)),
                 };
             var sampleBuffer = new ComputeBuffer(Count, Marshal.SizeOf<SkinSample>());
-            var resultBuffer = new ComputeBuffer(Count * 2, 16);
-            var result = new float4[Count * 2];
+            var resultBuffer = new ComputeBuffer(Count * 3, 16);
+            var result = new float4[Count * 3];
             try
             {
                 sampleBuffer.SetData(samples);
@@ -98,8 +105,11 @@ namespace Aquarium.Editor.Setup
                 var film = FishSkin.ThinFilm(s.CosTheta, thickness);
                 var band = FishSkin.IridescenceBand(body, s.Band);
                 var slope = FishSkin.ScaleSlope(s.PositionOS, body.z, s.ScaleSize);
-                var a = result[i * 2];
-                var b = result[i * 2 + 1];
+                var a = result[i * 3];
+                var b = result[i * 3 + 1];
+                var c = result[i * 3 + 2];
+                maxError = math.max(maxError, math.abs(c.x - FishSkin.PatternBand(body, s.Band, s.Softness)));
+                maxError = math.max(maxError, math.abs(c.y - FishSkin.SpotMask(s.PositionOS, body.z, s.Spot)));
                 maxError = math.max(maxError, math.cmax(math.abs(a - new float4(film, band))));
                 // 鱗片斜率在鱗片邊緣附近對 frac 的捨入很敏感，以相對誤差比較。
                 maxError = math.max(maxError, math.cmax(math.abs(b.xy - slope)) / math.max(1f, math.cmax(math.abs(slope))));
@@ -134,6 +144,48 @@ namespace Aquarium.Editor.Setup
             Require(FishSkin.IridescenceBand(new float3(0.6f, 0.2f, 0.035f), band) > 0.99f, "帶子中間的遮罩應為 1");
             Require(FishSkin.IridescenceBand(new float3(0.6f, -0.8f, 0.035f), band) < 1e-3f, "腹部的遮罩應為 0");
             Require(FishSkin.IridescenceBand(new float3(0.1f, 0.2f, 0.035f), band) < 1e-3f, "尾端外的遮罩應為 0");
+        }
+
+        private static string ValidatePatterns()
+        {
+            // 色帶：燈科魚的紅帶（下半身、身體中段到尾柄）。
+            var band = new float4(-0.42f, 0.62f, 0.56f, 0.1f);
+            Require(FishSkin.PatternBand(new float3(0.33f, -0.42f, 0.035f), band, 0.18f) > 0.99f, "色帶中間的遮罩應為 1");
+            Require(FishSkin.PatternBand(new float3(0.33f, 0.6f, 0.035f), band, 0.18f) < 1e-3f, "色帶上方（背部）的遮罩應為 0");
+            Require(FishSkin.PatternBand(new float3(0.8f, -0.42f, 0.035f), band, 0.18f) < 1e-3f, "色帶頭端之外的遮罩應為 0");
+            Require(FishSkin.PatternBand(new float3(0.02f, -0.42f, 0.035f), band, 0.18f) < 1e-3f, "色帶尾端之外的遮罩應為 0");
+            // 柔和寬度越大，帶緣外側的遮罩越高。
+            var edge = new float3(0.33f, -0.42f + 0.31f + 0.1f, 0.035f);
+            Require(FishSkin.PatternBand(edge, band, 0.4f) > FishSkin.PatternBand(edge, band, 0.1f), "柔和寬度沒有加寬邊緣");
+
+            // 斑點：在身體側面取樣，統計遮罩 > 0.5 的比例。
+            const float bodyLength = 0.06f;
+            float Coverage(float4 spot)
+            {
+                var hit = 0;
+                var total = 0;
+                for (var z = -0.03f; z < 0.03f; z += 0.0005f)
+                for (var y = -0.008f; y < 0.008f; y += 0.0005f)
+                {
+                    var m = FishSkin.SpotMask(new float3(0.004f, y, z), bodyLength, spot);
+                    Require(m >= 0f && m <= 1f, "斑點遮罩超出 0～1");
+                    Require(math.abs(m - FishSkin.SpotMask(new float3(-0.004f, y, z), bodyLength, spot)) < 1e-6f, "斑點左右兩側不一致");
+                    if (m > 0.5f) hit++;
+                    total++;
+                }
+                return (float)hit / total;
+            }
+            var none = Coverage(new float4(0.07f, 0f, 0.28f, 7f));
+            var half = Coverage(new float4(0.07f, 0.55f, 0.28f, 7f));
+            var full = Coverage(new float4(0.07f, 1f, 0.28f, 7f));
+            Require(none == 0f, "出現比例 0 時仍有斑點");
+            Require(half > 0.03f && full > half * 1.4f, $"斑點數量沒有隨出現比例增加（0.55：{half:P1}、1：{full:P1}）");
+            var reseeded = 0;
+            for (var z = -0.03f; z < 0.03f; z += 0.001f)
+                if ((FishSkin.SpotMask(new float3(0f, 0.002f, z), bodyLength, new float4(0.07f, 0.55f, 0.28f, 7f)) > 0.5f) !=
+                    (FishSkin.SpotMask(new float3(0f, 0.002f, z), bodyLength, new float4(0.07f, 0.55f, 0.28f, 8f)) > 0.5f)) reseeded++;
+            Require(reseeded > 3, "換種子沒有改變斑點排列");
+            return $"花紋色帶內 1、外 0；斑點覆蓋率（出現比例 0／0.55／1）{none:P0}／{half:P1}／{full:P1}，左右一致、換種子換排列";
         }
 
         private static string ValidateScales()

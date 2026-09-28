@@ -197,6 +197,18 @@ half4 FishShade(Varyings input, half faceSign, bool finPass)
         upWS = normalize(upWS - n * dot(n, upWS) + 1e-5);
         inputData.normalWS = normalize(n - slope.x * alongWS - slope.y * upWS);
     }
+    // 花紋（AQ-95）：非虹彩的色帶與斑點，套在虹彩之前（虹彩仍疊在上面）；魚鰭不套用。
+    if (!finPass)
+    {
+        surfaceData.albedo = lerp(surfaceData.albedo, _PatternColor0.rgb, FishPatternBand(body, _PatternBand0, _PatternSoftness.x) * _PatternColor0.a);
+        surfaceData.albedo = lerp(surfaceData.albedo, _PatternColor1.rgb, FishPatternBand(body, _PatternBand1, _PatternSoftness.y) * _PatternColor1.a);
+        surfaceData.albedo = lerp(surfaceData.albedo, _PatternColor2.rgb, FishPatternBand(body, _PatternBand2, _PatternSoftness.z) * _PatternColor2.a);
+        if (_SpotColor.a > 0.0 && _SpotParams.x > 0.0)
+        {
+            half spot = FishSpotMask(input.restOS, body.z, _SpotParams) * FishPatternBand(body, _SpotRegion, 0.3);
+            surfaceData.albedo = lerp(surfaceData.albedo, _SpotColor.rgb, spot * _SpotColor.a);
+        }
+    }
     if (_IridescenceParams.x > 0.0)
     {
         half mask = _IridescenceParams.w > 0.5
