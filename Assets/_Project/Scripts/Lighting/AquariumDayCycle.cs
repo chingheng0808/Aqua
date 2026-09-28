@@ -175,7 +175,9 @@ namespace Aquarium.Lighting
                 fixture.GetPropertyBlock(block);
                 // 外殼的亮度跟燈光一起變，但保留一點底色，熄燈時仍看得出燈具的輪廓。
                 var brightness = Mathf.Max(fixtureEmission.r, Mathf.Max(fixtureEmission.g, fixtureEmission.b));
-                block.SetColor(EmissionColorId, state.LightColor * (brightness * state.Intensity));
+                // 燈光顏色是 sRGB（與 Light.color 相同），亮度倍率是線性值：先把顏色轉成線性再乘倍率，以 SetVector 寫入原始數值。
+                // SetColor 會把整個乘積（含倍率）做 sRGB→線性轉換，白天的 1.5 倍變成約 2.4 倍、深夜的低亮度被壓到幾乎全黑（AQ-104）。
+                block.SetVector(EmissionColorId, (Vector4)(state.LightColor.linear * (brightness * state.Intensity)));
                 fixture.SetPropertyBlock(block);
             }
             var roomFactor = Mathf.Lerp(roomNight, 1f, Mathf.Clamp01(state.Intensity));
