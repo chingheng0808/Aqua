@@ -174,6 +174,8 @@ namespace Aquarium.Tank
             var vertices = new Vector3[topCount + sideCount];
             var normals = new Vector3[vertices.Length];
             var uvs = new Vector2[vertices.Length];
+            // UV2（AQ-86）：斷面頂點為（該處頂面高度, 1），頂面為 0。shader 以此算出斷面上每點在頂面以下多深。
+            var sections = new Vector2[vertices.Length];
             var triangles = new List<int>((nx - 1) * (nz - 1) * 6 + (nx + nz) * 12);
 
             // 頂面：UV 為本地 XZ（公尺），供細節貼圖以實際尺寸平鋪。
@@ -197,14 +199,15 @@ namespace Aquarium.Tank
             // 四面側牆：從前玻璃看得到底砂斷面。UV 為（沿邊長度, 高度）。
             var v = topCount;
             // flip 依觀看方向決定：從外側看，沿邊遞增方向朝右的兩面（前、右）需要反轉才是順時針。
-            v = AddSide(vertices, normals, uvs, triangles, v, nx, x => x, _ => 0, Vector3.back, true);
-            v = AddSide(vertices, normals, uvs, triangles, v, nx, x => x, _ => nz - 1, Vector3.forward, false);
-            v = AddSide(vertices, normals, uvs, triangles, v, nz, _ => 0, z => z, Vector3.left, false);
-            AddSide(vertices, normals, uvs, triangles, v, nz, _ => nx - 1, z => z, Vector3.right, true);
+            v = AddSide(vertices, normals, uvs, sections, triangles, v, nx, x => x, _ => 0, Vector3.back, true);
+            v = AddSide(vertices, normals, uvs, sections, triangles, v, nx, x => x, _ => nz - 1, Vector3.forward, false);
+            v = AddSide(vertices, normals, uvs, sections, triangles, v, nz, _ => 0, z => z, Vector3.left, false);
+            AddSide(vertices, normals, uvs, sections, triangles, v, nz, _ => nx - 1, z => z, Vector3.right, true);
 
             mesh.vertices = vertices;
             mesh.normals = normals;
             mesh.uv = uvs;
+            mesh.uv2 = sections;
             mesh.SetTriangles(triangles, 0);
             mesh.RecalculateBounds();
             mesh.RecalculateTangents();
@@ -218,7 +221,7 @@ namespace Aquarium.Tank
             }
         }
 
-        private int AddSide(Vector3[] vertices, Vector3[] normals, Vector2[] uvs, List<int> triangles, int start,
+        private int AddSide(Vector3[] vertices, Vector3[] normals, Vector2[] uvs, Vector2[] sections, List<int> triangles, int start,
             int count, System.Func<int, int> gridX, System.Func<int, int> gridZ, Vector3 normal, bool flip)
         {
             for (var k = 0; k < count; k++)
@@ -233,6 +236,7 @@ namespace Aquarium.Tank
                 normals[start + 2 * k] = normals[start + 2 * k + 1] = normal;
                 uvs[start + 2 * k] = new Vector2(along, h);
                 uvs[start + 2 * k + 1] = new Vector2(along, 0f);
+                sections[start + 2 * k] = sections[start + 2 * k + 1] = new Vector2(h, 1f);
             }
             for (var k = 0; k < count - 1; k++)
             {

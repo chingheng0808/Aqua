@@ -105,6 +105,7 @@ Material:
     - _AmbientBoost: 1.6
     - _Blend: 0
     - _BlendModePreserveSpecular: 1
+    - _BrightGrains: 0.06
     - _BumpScale: 1
     - _ClearCoatMask: 0
     - _ClearCoatSmoothness: 0
@@ -131,12 +132,17 @@ Material:
     - _ReceiveShadows: 1
     - _ScreenSpaceReflections: 1
     - _ScreenSpaceReflectionsContributeTransparent: 1
+    - _SectionFloor: 0.2
+    - _SectionLight: 0.9
+    - _SectionPenetration: 0.012
     - _Smoothness: 0.08
     - _SmoothnessTextureChannel: 0
     - _SpecularHighlights: 1
     - _SrcBlend: 1
     - _SrcBlendAlpha: 1
     - _Surface: 0
+    - _UnderlayerGrainScale: 0.45
+    - _UnderlayerHeight: 0.01
     - _WorkflowMode: 1
     - _XRMotionVectorsPass: 1
     - _ZWrite: 1
@@ -145,6 +151,7 @@ Material:
     - _Color: {r: 0.29999998, g: 0.25999996, b: 0.19999996, a: 1}
     - _EmissionColor: {r: 0, g: 0, b: 0, a: 1}
     - _SpecColor: {r: 0.19999996, g: 0.19999996, b: 0.19999996, a: 1}
+    - _UnderlayerColor: {r: 0.26, g: 0.19, b: 0.13, a: 1}
     - _WarmGrains: {r: 0.24, g: 0.16, b: 0.1, a: 1}
   m_BuildTextureStacks: []
   m_AllowLocking: 1

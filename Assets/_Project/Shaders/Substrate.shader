@@ -3,6 +3,9 @@
 // 顆粒以世界座標的 Voronoi 格點產生：每格一顆半球，法線取自球面、縫隙加上遮蔽、每顆有自己的色差。
 // 三平面投影讓坡面與前玻璃看到的斷面都有顆粒；一個像素涵蓋超過一顆時淡出成平均值，避免遠處閃爍。
 // 光照沿用 AquaFragmentPBR，焦散與其他水下物件一致；水中吸收由全螢幕 pass 處理。
+//
+// 貼著玻璃的斷面（AQ-86）：燈光從頂面的顆粒縫隙往下透，貼著玻璃的顆粒被照亮，越深越暗；
+// 底部是一層較細、偏淺棕的底床，交界帶有起伏。斷面由網格 UV2 標記（x = 該處頂面高度）。
 Shader "Aquarium/Substrate"
 {
     Properties
@@ -17,6 +20,15 @@ Shader "Aquarium/Substrate"
         _Smoothness("Smoothness", Range(0, 1)) = 0.08
         _Metallic("Metallic", Range(0, 1)) = 0
         _AmbientBoost("Ambient Boost", Range(0, 4)) = 1.6
+
+        [Header(Cross Section AQ86)]
+        _SectionLight("Section Light (頂面燈光透到斷面的比例)", Range(0, 2)) = 0.9
+        _SectionPenetration("Section Penetration (透光深度, m)", Range(0.002, 0.05)) = 0.012
+        _SectionFloor("Section Floor Light (深處保留的比例)", Range(0, 1)) = 0.2
+        _UnderlayerColor("Underlayer Color (底床)", Color) = (0.26, 0.19, 0.13, 1)
+        _UnderlayerHeight("Underlayer Height (m)", Range(0, 0.05)) = 0.01
+        _UnderlayerGrainScale("Underlayer Grain Scale (相對顆粒間距)", Range(0.2, 1)) = 0.45
+        _BrightGrains("Bright Grain Amount (斷面較亮顆粒比例)", Range(0, 0.3)) = 0.06
     }
 
     SubShader
@@ -42,6 +54,13 @@ Shader "Aquarium/Substrate"
             half _Smoothness;
             half _Metallic;
             half _AmbientBoost;
+            half _SectionLight;
+            float _SectionPenetration;
+            half _SectionFloor;
+            half4 _UnderlayerColor;
+            float _UnderlayerHeight;
+            half _UnderlayerGrainScale;
+            half _BrightGrains;
         CBUFFER_END
         ENDHLSL
 
@@ -76,6 +95,7 @@ Shader "Aquarium/Substrate"
             {
                 float4 positionOS : POSITION;
                 float3 normalOS   : NORMAL;
+                float2 section    : TEXCOORD1;
                 UNITY_VERTEX_INPUT_INSTANCE_ID
             };
 
@@ -85,6 +105,8 @@ Shader "Aquarium/Substrate"
                 float3 positionWS : TEXCOORD0;
                 float3 normalWS   : TEXCOORD1;
                 float  fogFactor  : TEXCOORD2;
+                // 斷面（AQ-86）：x 在頂面以下的深度, y 離缸底的高度（公尺）, z 1 = 斷面、0 = 頂面
+                float3 section    : TEXCOORD3;
                 UNITY_VERTEX_INPUT_INSTANCE_ID
             };
 
@@ -98,7 +120,40 @@ Shader "Aquarium/Substrate"
                 output.positionWS = positionInputs.positionWS;
                 output.normalWS = TransformObjectToWorldNormal(input.normalOS);
                 output.fogFactor = ComputeFogFactor(positionInputs.positionCS.z);
+                output.section = float3(max(0.0, input.section.x - input.positionOS.y), input.positionOS.y, input.section.y);
                 return output;
+            }
+
+            // 斷面的照度（AQ-86）：燈光照到正上方頂面的量（含陰影，水草下較暗），隨深度指數衰減。
+            // 傳入的 InputData 是頂面那一點；方向只看朝上的分量，斜射的燈照到頂面較少。
+            half3 SectionLightFromLight(Light light)
+            {
+                return light.color * light.distanceAttenuation * light.shadowAttenuation * saturate(light.direction.y);
+            }
+
+            // 參數必須叫 inputData：Forward+ 的 LIGHT_LOOP_BEGIN 巨集直接引用這個名稱。
+            half3 SectionIrradiance(InputData inputData)
+            {
+                half3 sum = 0;
+                half4 shadowMask = half4(1, 1, 1, 1);
+                AmbientOcclusionFactor aoFactor = (AmbientOcclusionFactor)0;
+                aoFactor.directAmbientOcclusion = 1;
+                aoFactor.indirectAmbientOcclusion = 1;
+                sum += SectionLightFromLight(GetMainLight(inputData, shadowMask, aoFactor));
+                #if defined(_ADDITIONAL_LIGHTS)
+                uint pixelLightCount = GetAdditionalLightsCount();
+                #if USE_CLUSTER_LIGHT_LOOP
+                [loop] for (uint lightIndex = 0; lightIndex < min(URP_FP_DIRECTIONAL_LIGHTS_COUNT, MAX_VISIBLE_LIGHTS); lightIndex++)
+                {
+                    CLUSTER_LIGHT_LOOP_SUBTRACTIVE_LIGHT_CHECK
+                    sum += SectionLightFromLight(GetAdditionalLight(lightIndex, inputData, shadowMask, aoFactor));
+                }
+                #endif
+                LIGHT_LOOP_BEGIN(pixelLightCount)
+                    sum += SectionLightFromLight(GetAdditionalLight(lightIndex, inputData, shadowMask, aoFactor));
+                LIGHT_LOOP_END
+                #endif
+                return sum;
             }
 
             float2 GrainHash(float2 p)
@@ -153,7 +208,14 @@ Shader "Aquarium/Substrate"
                 UNITY_SETUP_INSTANCE_ID(input);
 
                 float3 normalWS = normalize(input.normalWS);
-                float3 p = input.positionWS / _GrainSize;
+                // 斷面（AQ-86）：底部的底床顆粒較細；交界沿斷面有低頻起伏，不是一條直線。
+                bool isSection = input.section.z > 0.5;
+                float underlayerTop = _UnderlayerHeight
+                    + 0.0025 * sin(input.positionWS.x * 41.0 + input.positionWS.z * 37.0)
+                    + 0.0015 * sin(input.positionWS.x * 113.0 + 1.7);
+                half underlayer = isSection ? 1.0h - smoothstep(underlayerTop - 0.0012, underlayerTop + 0.0012, input.section.y) : 0.0h;
+                float grainSize = _GrainSize * lerp(1.0, _UnderlayerGrainScale, underlayer > 0.5h ? 1.0 : 0.0);
+                float3 p = input.positionWS / grainSize;
                 // 一個像素涵蓋的顆粒數；超過約半顆就開始淡出細節。
                 float footprint = length(fwidth(p));
                 float detail = saturate(1.6 - footprint * 1.4);
@@ -203,6 +265,13 @@ Shader "Aquarium/Substrate"
                 half3 albedo = _BaseColor.rgb * lerp(1.0 - _ColorVariation, 1.0 + _ColorVariation, seed);
                 half warm = smoothstep(0.93, 0.98, frac(seed * 7.13)) * detail;
                 albedo = lerp(albedo, _WarmGrains.rgb, warm * 0.45);
+                if (isSection)
+                {
+                    // 斷面上少量較亮的顆粒（燒結土的淺色顆粒、混入的細砂），底床整層偏淺棕。
+                    half bright = step(1.0h - _BrightGrains, frac(seed * 3.71)) * detail;
+                    albedo = lerp(albedo, _WarmGrains.rgb * 1.6h, bright * 0.6h);
+                    albedo = lerp(albedo, _UnderlayerColor.rgb * lerp(0.75h, 1.25h, seed), underlayer);
+                }
 
                 float3 shadingNormal = normalize(normalWS + perturb * (_GrainNormalStrength * detail));
                 half ao = lerp(1.0, occlusion, _GrainOcclusion);
@@ -227,6 +296,17 @@ Shader "Aquarium/Substrate"
                 inputData.shadowMask = half4(1, 1, 1, 1);
 
                 half4 color = AquaFragmentPBR(inputData, surfaceData);
+                if (isSection && _SectionLight > 0.0h)
+                {
+                    // 頂面那一點：沿世界上方移回頂面，陰影與燈光衰減都在那裡取。
+                    InputData topData = inputData;
+                    topData.positionWS = input.positionWS + float3(0.0, input.section.x, 0.0);
+                    topData.normalWS = float3(0.0, 1.0, 0.0);
+                    topData.shadowCoord = TransformWorldToShadowCoord(topData.positionWS);
+                    half falloff = lerp(_SectionFloor, 1.0h, exp(-input.section.x / max(_SectionPenetration, 1e-4)));
+                    // 貼著玻璃的面是顆粒朝外的那一半；縫隙照不到，所以乘上顆粒遮蔽。
+                    color.rgb += surfaceData.albedo * SectionIrradiance(topData) * (_SectionLight * falloff);
+                }
                 color.rgb = MixFog(color.rgb, inputData.fogCoord);
                 return color;
             }
