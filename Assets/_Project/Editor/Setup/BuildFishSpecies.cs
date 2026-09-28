@@ -10,6 +10,7 @@ namespace Aquarium.Editor.Setup
     /// 與 BuildTestFish.LoadProfile 不同，本工具會覆寫既有資產的所有欄位：
     /// 這是「重跑結果一致」的建置工具，用途是提供調整前的基準物種。
     /// 想保留自己調出來的數值，請另存一份資產。
+    /// 外觀（AQ-89）：每個物種一份 FishAppearance（Data/FishAppearance_*.asset），同樣覆寫所有欄位並保留 GUID。
     /// </summary>
     public static class BuildFishSpecies
     {
@@ -48,6 +49,22 @@ namespace Aquarium.Editor.Setup
             public float FleeSpeedMultiplier;
             public float StartleDuration;
             public float StartleTightnessBoost;
+
+            public Look Look;
+        }
+
+        /// <summary>一個物種的外觀作者值（寫進 FishAppearance）。</summary>
+        private sealed class Look
+        {
+            public Color Tint;
+            public float Smoothness, Metallic;
+            public float ScaleSize, ScaleNormal;
+            public float Iridescence;
+            public Vector2 Film;
+            public Vector4 Band;
+            public Color FinColor;
+            public float FinOpacity, FinStrength;
+            public float EyeSmoothness = 0.95f, EyeHighlight = 1.5f;
         }
 
         // 速度以體長／秒思考：巡航約 1 BL/s、衝刺約 3 BL/s，小型魚轉向較靈活。
@@ -66,6 +83,14 @@ namespace Aquarium.Editor.Setup
                 SeparationWeight = 1.6f, AlignmentWeight = 1.4f, CohesionWeight = 0.8f,
                 SchoolingTightness = 0.9f, MaxNeighbors = 10,
                 FleeSpeedMultiplier = 2.4f, StartleDuration = 2.5f, StartleTightnessBoost = 0.4f,
+                // 銀色身體、細鱗；側線上一條從眼後延伸到脂鰭前的霓虹藍帶（薄膜干涉，膜厚約 280～380 nm 偏藍綠），鰭幾乎透明。
+                Look = new Look
+                {
+                    Tint = new Color(0.78f, 0.82f, 0.86f), Smoothness = 0.7f, Metallic = 0.25f,
+                    ScaleSize = 0.04f, ScaleNormal = 0.3f,
+                    Iridescence = 1.2f, Film = new Vector2(280f, 380f), Band = new Vector4(0.2f, 0.18f, 0.95f, 0.3f),
+                    FinColor = new Color(0.9f, 0.92f, 0.95f), FinOpacity = 0.35f, FinStrength = 1f,
+                },
             },
             new Species
             {
@@ -80,6 +105,14 @@ namespace Aquarium.Editor.Setup
                 SeparationWeight = 1.6f, AlignmentWeight = 0.6f, CohesionWeight = 0.35f,
                 SchoolingTightness = 0.25f, MaxNeighbors = 6,
                 FleeSpeedMultiplier = 2f, StartleDuration = 2f, StartleTightnessBoost = 0.25f,
+                // 花紋來自貼圖（色調白色不改色）；身體帶淡淡的寬幅虹彩，大尾鰭背光時透出暖色。
+                Look = new Look
+                {
+                    Tint = Color.white, Smoothness = 0.6f, Metallic = 0.1f,
+                    ScaleSize = 0.03f, ScaleNormal = 0.25f,
+                    Iridescence = 0.35f, Film = new Vector2(350f, 550f), Band = new Vector4(0f, 0.6f, 1f, 0.3f),
+                    FinColor = new Color(1f, 0.6f, 0.35f), FinOpacity = 0.45f, FinStrength = 1.8f,
+                },
             },
             new Species
             {
@@ -94,6 +127,14 @@ namespace Aquarium.Editor.Setup
                 SeparationWeight = 1.8f, AlignmentWeight = 0.3f, CohesionWeight = 0.2f,
                 SchoolingTightness = 0.15f, MaxNeighbors = 4,
                 FleeSpeedMultiplier = 2.6f, StartleDuration = 3f, StartleTightnessBoost = 0.15f,
+                // 青銅色、骨板較大較粗；側面帶一點青綠色的金屬光澤，鰭較不透明。
+                Look = new Look
+                {
+                    Tint = new Color(0.62f, 0.56f, 0.45f), Smoothness = 0.45f, Metallic = 0.15f,
+                    ScaleSize = 0.05f, ScaleNormal = 0.5f,
+                    Iridescence = 0.4f, Film = new Vector2(400f, 520f), Band = new Vector4(0.1f, 0.5f, 0.95f, 0.2f),
+                    FinColor = new Color(0.85f, 0.8f, 0.7f), FinOpacity = 0.6f, FinStrength = 0.8f,
+                },
             },
         };
 
@@ -102,6 +143,9 @@ namespace Aquarium.Editor.Setup
         {
             var created = 0;
             var updated = 0;
+            // 外觀資產先建好（在 StartAssetEditing 之外），FishProfile 才引用得到。
+            var looks = new System.Collections.Generic.Dictionary<Species, FishAppearance>();
+            foreach (var species in Catalog) looks[species] = SaveAppearance(species);
             try
             {
                 AssetDatabase.StartAssetEditing();
@@ -112,13 +156,13 @@ namespace Aquarium.Editor.Setup
                     if (profile == null)
                     {
                         profile = ScriptableObject.CreateInstance<FishProfile>();
-                        Apply(profile, species);
+                        Apply(profile, species, looks[species]);
                         AssetDatabase.CreateAsset(profile, path);
                         created++;
                     }
                     else
                     {
-                        Apply(profile, species);
+                        Apply(profile, species, looks[species]);
                         updated++;
                     }
                 }
@@ -133,9 +177,42 @@ namespace Aquarium.Editor.Setup
                       string.Join("\n", System.Array.ConvertAll(Catalog, s => $"　{s.FileName} — {s.Summary}")));
         }
 
-        private static void Apply(FishProfile profile, Species species)
+        /// <summary>寫入（或建立）這個物種的 FishAppearance，覆寫所有欄位並保留 GUID。</summary>
+        private static FishAppearance SaveAppearance(Species species)
+        {
+            var path = $"{DataFolder}/{species.FileName.Replace("FishProfile_", "FishAppearance_")}.asset";
+            var appearance = AssetDatabase.LoadAssetAtPath<FishAppearance>(path);
+            if (appearance == null)
+            {
+                appearance = ScriptableObject.CreateInstance<FishAppearance>();
+                AssetDatabase.CreateAsset(appearance, path);
+            }
+            var look = species.Look;
+            var serialized = new SerializedObject(appearance);
+            serialized.FindProperty("tint").colorValue = look.Tint;
+            serialized.FindProperty("baseMap").objectReferenceValue = null;
+            serialized.FindProperty("smoothness").floatValue = look.Smoothness;
+            serialized.FindProperty("metallic").floatValue = look.Metallic;
+            serialized.FindProperty("scaleSize").floatValue = look.ScaleSize;
+            serialized.FindProperty("scaleNormalStrength").floatValue = look.ScaleNormal;
+            serialized.FindProperty("iridescenceStrength").floatValue = look.Iridescence;
+            serialized.FindProperty("filmThickness").vector2Value = look.Film;
+            serialized.FindProperty("iridescenceBand").vector4Value = look.Band;
+            serialized.FindProperty("iridescenceMask").objectReferenceValue = null;
+            serialized.FindProperty("finTransmission").colorValue = look.FinColor;
+            serialized.FindProperty("finOpacity").floatValue = look.FinOpacity;
+            serialized.FindProperty("finTransmissionStrength").floatValue = look.FinStrength;
+            serialized.FindProperty("eyeSmoothness").floatValue = look.EyeSmoothness;
+            serialized.FindProperty("eyeHighlight").floatValue = look.EyeHighlight;
+            serialized.ApplyModifiedPropertiesWithoutUndo();
+            EditorUtility.SetDirty(appearance);
+            return appearance;
+        }
+
+        private static void Apply(FishProfile profile, Species species, FishAppearance appearance)
         {
             var serialized = new SerializedObject(profile);
+            serialized.FindProperty("appearance").objectReferenceValue = appearance;
 
             serialized.FindProperty("bodyLength").floatValue = species.BodyLength;
             serialized.FindProperty("strideLength").floatValue = species.StrideLength;

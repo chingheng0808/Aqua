@@ -1,0 +1,29 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 5c060ebe0de9748089532f0e364ace72, type: 3}
+  m_Name: FishAppearance_Corydoras
+  m_EditorClassIdentifier: Aquarium.Runtime::Aquarium.Fish.FishAppearance
+  tint: {r: 0.62, g: 0.56, b: 0.45, a: 1}
+  baseMap: {fileID: 0}
+  smoothness: 0.45
+  metallic: 0.15
+  scaleSize: 0.05
+  scaleNormalStrength: 0.5
+  iridescenceStrength: 0.4
+  filmThickness: {x: 400, y: 520}
+  iridescenceBand: {x: 0.1, y: 0.5, z: 0.95, w: 0.2}
+  iridescenceMask: {fileID: 0}
+  finTransmission: {r: 0.85, g: 0.8, b: 0.7, a: 1}
+  finOpacity: 0.6
+  finTransmissionStrength: 0.8
+  eyeSmoothness: 0.95
+  eyeHighlight: 1.5

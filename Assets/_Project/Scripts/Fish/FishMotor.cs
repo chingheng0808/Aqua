@@ -107,6 +107,9 @@ namespace Aquarium.Fish
         private Renderer cachedRenderer;
         private FishAgent agent;
         private MaterialPropertyBlock propertyBlock;
+        // 已寫進 MaterialPropertyBlock 的外觀（AQ-89）：資產或版本改變才重寫。
+        private FishAppearance appliedAppearance;
+        private int appliedAppearanceVersion = -1;
 
         private Vector3 desiredForward;
         private bool externallySteered;
@@ -249,6 +252,13 @@ namespace Aquarium.Fish
         {
             EnsureInitialized();
             cachedRenderer.GetPropertyBlock(propertyBlock);
+            var appearance = profile != null ? profile.Appearance : null;
+            if (appearance != null && (appearance != appliedAppearance || appearance.Version != appliedAppearanceVersion))
+            {
+                appearance.WriteTo(propertyBlock);
+                appliedAppearance = appearance;
+                appliedAppearanceVersion = appearance.Version;
+            }
             var pose = current.Pose;
             propertyBlock.SetFloat(PhaseId, Mathf.Repeat(phase + current.Phase, TwoPi));
             propertyBlock.SetFloat(AmplitudeId, amplitude * (1f + pose.x * currentAmplitudeGain));

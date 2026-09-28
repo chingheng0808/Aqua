@@ -43,3 +43,4 @@ MonoBehaviour:
   wanderYawRange: 0
   wanderPitchRange: 0
   wanderFrequency: 0.15
+  appearance: {fileID: 11400000, guid: d63585d4ef66d4f76be37bcfc3ec07e9, type: 2}

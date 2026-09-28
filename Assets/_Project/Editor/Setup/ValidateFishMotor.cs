@@ -28,7 +28,8 @@ namespace Aquarium.Editor.Setup
                 {
                     ValidateAtFrameRate(fps);
                 }
-                Debug.Log("[Aquarium] FishMotor 驗證通過：30／60／120 fps 模擬各 20 秒，衝刺與滑行、stride 耦合、相位連續、左右轉向與阻尼、純俯仰、即時參數、逐魚材質參數、無 Profile 與數值邊界。");
+                ValidateAppearance();
+                Debug.Log("[Aquarium] FishMotor 驗證通過：30／60／120 fps 模擬各 20 秒，衝刺與滑行、stride 耦合、相位連續、左右轉向與阻尼、純俯仰、即時參數、逐魚材質參數、無 Profile 與數值邊界；外觀（AQ-89）寫入逐魚參數、修改後即時更新、不影響擺動參數與共用材質。");
             }
             catch (Exception exception)
             {
@@ -37,6 +38,55 @@ namespace Aquarium.Editor.Setup
             finally
             {
                 UnityEngine.Random.state = randomState;
+            }
+        }
+
+        /// <summary>
+        /// 外觀（AQ-89）：Profile 引用 FishAppearance 時，推送參數會把外觀寫進 MaterialPropertyBlock；
+        /// 在 Inspector 修改（OnValidate 遞增版本）後下一次推送即時更新；擺動參數照常寫入，共用材質不被修改。
+        /// </summary>
+        private static void ValidateAppearance()
+        {
+            var profile = ScriptableObject.CreateInstance<FishProfile>();
+            var appearance = ScriptableObject.CreateInstance<FishAppearance>();
+            var fish = new GameObject("__AQ89Validation") { hideFlags = HideFlags.HideAndDontSave };
+            try
+            {
+                Set(profile, "appearance", appearance);
+                var renderer = fish.AddComponent<MeshRenderer>();
+                var material = AssetDatabase.LoadAssetAtPath<Material>(SetupFishMotorTest.MaterialPath);
+                renderer.sharedMaterial = material;
+                var materialColor = material.GetColor("_BaseColor");
+                var motor = fish.AddComponent<FishMotor>();
+                Set(motor, "profile", profile);
+                Invoke(motor, "Awake");
+
+                var serialized = new SerializedObject(appearance);
+                serialized.FindProperty("tint").colorValue = new Color(0.1f, 0.4f, 0.9f);
+                serialized.FindProperty("iridescenceStrength").floatValue = 1.3f;
+                serialized.ApplyModifiedPropertiesWithoutUndo();
+                Invoke(appearance, "OnValidate");
+                Invoke(motor, "PushToShader", 1f, 0.004f, 0f);
+                var block = new MaterialPropertyBlock();
+                renderer.GetPropertyBlock(block);
+                Require(block.GetColor("_BaseColor") == new Color(0.1f, 0.4f, 0.9f), "外觀的色調沒有寫進逐魚參數");
+                Require(Mathf.Abs(block.GetVector("_IridescenceParams").x - 1.3f) < 1e-5f, "虹彩強度沒有寫進逐魚參數");
+                Require(block.GetFloat("_Amplitude") > 0f, "寫入外觀後擺動參數沒有照常寫入");
+
+                serialized.Update();
+                serialized.FindProperty("tint").colorValue = new Color(0.8f, 0.3f, 0.2f);
+                serialized.ApplyModifiedPropertiesWithoutUndo();
+                Invoke(appearance, "OnValidate");
+                Invoke(motor, "PushToShader", 1.1f, 0.004f, 0f);
+                renderer.GetPropertyBlock(block);
+                Require(block.GetColor("_BaseColor") == new Color(0.8f, 0.3f, 0.2f), "修改外觀後逐魚參數沒有即時更新");
+                Require(material.GetColor("_BaseColor") == materialColor, "外觀修改了共用材質");
+            }
+            finally
+            {
+                UnityEngine.Object.DestroyImmediate(fish);
+                UnityEngine.Object.DestroyImmediate(appearance);
+                UnityEngine.Object.DestroyImmediate(profile);
             }
         }
 
