@@ -35,6 +35,7 @@ namespace Aquarium.Lighting
         [Tooltip("燈具外殼全亮時的 emissive 顏色（HDR）")]
         [ColorUsage(false, true)] [SerializeField] private Color fixtureEmission = new Color(1.35f, 1.44f, 1.5f);
         [SerializeField] private ShowcaseGrading grading;
+        [SerializeField] private AquariumBackdrop backdrop;
         [SerializeField] private InputActionAsset actions;
 
         [Header("房間")]
@@ -73,6 +74,13 @@ namespace Aquarium.Lighting
         public bool Paused { get => paused; set => paused = value; }
         public DayCycleProfile Profile => profile;
         public DayCycleState State { get; private set; }
+
+        public void ConfigureBackdrop(AquariumBackdrop panel)
+        {
+            backdrop = panel;
+            panel.Configure(this);
+            Apply();
+        }
 
         /// <summary>指定房間的 emissive 物件（全亮時的顏色取自各自的材質）。</summary>
         public void ConfigureRoom(Renderer[] roomRenderers, Color[] fullEmission)
@@ -153,6 +161,7 @@ namespace Aquarium.Lighting
             if (profile == null) return;
             var state = profile.Evaluate(hour);
             State = state;
+            if (backdrop != null) backdrop.SetLightLevel(state.Intensity);
             foreach (var lamp in lamps)
             {
                 if (lamp == null) continue;

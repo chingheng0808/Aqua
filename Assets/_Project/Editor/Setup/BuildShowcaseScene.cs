@@ -116,9 +116,35 @@ namespace Aquarium.Editor.Setup
                 AssetDatabase.LoadAssetAtPath<UnityEngine.InputSystem.InputActionAsset>(BuildAquascapeAssets.InputActionsPath));
 
             BuildDayCycle(root.transform, grading);
+            BuildBackdrop(root.transform, swim);
 
             Debug.Log("[Aquarium] Build Showcase Scene：觀賞攝影機（正面觀賞、微距、跟拍）已建立；按 1／2／3／C 切換，F 換目標魚。");
             return root;
+        }
+
+        private static void BuildBackdrop(Transform root, SwimBounds swim)
+        {
+            const string path = "Assets/_Project/Art/Materials/Showcase_Backdrop.mat";
+            var material = AssetDatabase.LoadAssetAtPath<Material>(path);
+            if (material == null)
+            {
+                material = new Material(Shader.Find("Aquarium/Backdrop"));
+                AssetDatabase.CreateAsset(material, path);
+            }
+            var bounds = swim.WorldBounds;
+            var go = GameObject.CreatePrimitive(PrimitiveType.Quad);
+            go.name = "Backdrop";
+            go.transform.SetParent(root, false);
+            // 內壁之外再留出玻璃厚度與三公分間隙。
+            go.transform.position = new Vector3(bounds.center.x, bounds.center.y - 0.01f, bounds.max.z + 0.038f);
+            go.transform.localScale = new Vector3(bounds.size.x + 0.016f, bounds.size.y + 0.09f, 1f);
+            Object.DestroyImmediate(go.GetComponent<Collider>());
+            var renderer = go.GetComponent<MeshRenderer>();
+            renderer.sharedMaterial = material;
+            renderer.shadowCastingMode = ShadowCastingMode.Off;
+            renderer.receiveShadows = false;
+            var panel = go.AddComponent<AquariumBackdrop>();
+            root.GetComponentInChildren<AquariumDayCycle>().ConfigureBackdrop(panel);
         }
 
         /// <summary>
