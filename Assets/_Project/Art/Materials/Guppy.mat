@@ -35,6 +35,10 @@ Material:
         m_Texture: {fileID: 2800000, guid: f0409845c0761492eab8cef35b60aea3, type: 3}
         m_Scale: {x: 1, y: 1}
         m_Offset: {x: 0, y: 0}
+    - _IridescenceMask:
+        m_Texture: {fileID: 0}
+        m_Scale: {x: 1, y: 1}
+        m_Offset: {x: 0, y: 0}
     - _NormalMap:
         m_Texture: {fileID: 2800000, guid: ab75c66f2d5d04c4e922322b6c895a0a, type: 3}
         m_Scale: {x: 1, y: 1}
@@ -43,17 +47,27 @@ Material:
     m_Floats:
     - _AOStrength: 0.8
     - _Amplitude: 0.006
+    - _FishMaskMode: 0
     - _GlossStrength: 0.9
-    - _HeadZ: 0.024999997
+    - _HeadZ: 0.025169678
     - _Metallic: 0
     - _NormalScale: 0.85
     - _Phase: 0
     - _Smoothness: 0.58
     - _TailStart: 0.72
-    - _TailZ: -0.024999997
+    - _TailZ: -0.025169678
     - _TurnBend: 0
     - _WaveLength: 1
     m_Colors:
     - _BaseColor: {r: 1, g: 1, b: 1, a: 1}
+    - _CurrentPose: {r: 0, g: 0, b: 0, a: 0}
+    - _EyeParams: {r: 0.95, g: 1.5, b: 0, a: 0}
+    - _EyePosition: {r: 0.88, g: 0.35, b: 0, a: 0}
+    - _FinParams: {r: 0.55, g: 1.2, b: 0, a: 0}
+    - _FinTransmission: {r: 1, g: 0.85, b: 0.7, a: 1}
+    - _IridescenceBand: {r: 0.15, g: 0.25, b: 0.9, a: 0.2}
+    - _IridescenceParams: {r: 0, g: 250, b: 400, a: 0}
+    - _IrisColor: {r: 0.75, g: 0.78, b: 0.8, a: 1}
+    - _ScaleParams: {r: 0.03, g: 0, b: 0, a: 0}
   m_BuildTextureStacks: []
   m_AllowLocking: 1

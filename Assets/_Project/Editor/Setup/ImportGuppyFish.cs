@@ -7,6 +7,8 @@ namespace Aquarium.Editor.Setup
     /// <summary>
     /// 將 Blender 匯出的孔雀魚 FBX 轉成專案的 +Z 魚體網格，並套用 FishSwim 貼圖材質。
     /// FBX 只作為來源資產；場景使用轉換後的 Mesh，執行時不依賴 Blender。
+    /// 方向、頭尾範圍與魚鰭遮罩改由通用的 <see cref="FishModelImporter"/> 自動判斷（AQ-92）；
+    /// 這裡保留孔雀魚專用的貼圖與材質設定，以及把開啟中場景的 Fish_* 換成孔雀魚。
     /// </summary>
     public static class ImportGuppyFish
     {
@@ -43,26 +45,10 @@ namespace Aquarium.Editor.Setup
 
         private static Mesh BuildProjectMesh(Mesh source)
         {
-            var mesh = Object.Instantiate(source);
+            // 通用的魚模型轉換（AQ-92）：主軸分析決定頭朝 +Z、背朝 +Y，推估魚鰭遮罩（UV2.x），原點移到包圍盒中心。
+            // 法線與切線重算（丟棄 FBX 的作者法線：孔雀魚是有機造型，全平滑可接受；Blender 2.79 舊檔的法線方向也不可靠）。
+            var mesh = FishModelImporter.Convert(source, FishModelImporter.Options.Default).Mesh;
             mesh.name = "Guppy_Mesh";
-
-            // Blender 來源模型的魚身長軸在 +Y；繞 X 軸 90° 將 +Y 對齊專案慣例的 +Z。
-            var axisRotation = Quaternion.Euler(90f, 0f, 0f);
-            var vertices = mesh.vertices;
-            for (var i = 0; i < vertices.Length; i++)
-            {
-                vertices[i] = axisRotation * vertices[i];
-            }
-            mesh.vertices = vertices;
-
-            // 法線與切線不在這裡旋轉，直接重算。
-            //
-            // 取捨：重算會丟棄 FBX 的作者法線（平滑群組與硬邊）。孔雀魚是有機造型，
-            // 全平滑的結果可接受；而 Blender 2.79 舊檔的法線方向不保證與 URP 的
-            // 正面定義一致，重算反而更穩。日後換上有硬邊的模型時要重新評估這一段。
-            mesh.RecalculateNormals();
-            mesh.RecalculateTangents();
-            mesh.RecalculateBounds();
             return mesh;
         }
 
@@ -72,6 +58,10 @@ namespace Aquarium.Editor.Setup
             if (existing != null)
             {
                 EditorUtility.CopySerialized(mesh, existing);
+                // CopySerialized 不會重新上傳 GPU 端的頂點配置：重設 UV2（魚鰭遮罩）讓網格重建並上傳。
+                var masks = new System.Collections.Generic.List<Vector2>();
+                mesh.GetUVs(1, masks);
+                existing.SetUVs(1, masks);
                 EditorUtility.SetDirty(existing);
                 Object.DestroyImmediate(mesh);
                 mesh = existing;
