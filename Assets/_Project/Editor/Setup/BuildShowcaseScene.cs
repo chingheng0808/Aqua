@@ -258,7 +258,7 @@ namespace Aquarium.Editor.Setup
 
         /// <summary>
         /// 固定的後製參數，覆寫既有資產並保留 GUID：
-        /// ACES Tonemapping（高光柔和地收進白色，燈具與水面反光不會硬切；中間調較暗，以曝光補償 +0.35 EV）、
+        /// ACES Tonemapping（高光柔和地收進白色，燈具與水面反光不會硬切；中間調較暗，以曝光補償 +0.15 EV）、
         /// 輕微 Bloom（門檻 0.9，只有燈具、水面高光與焦散亮點溢光）、細的底片顆粒、極輕的暗角與色差。
         /// </summary>
         private static VolumeProfile SaveProfile()
@@ -283,7 +283,9 @@ namespace Aquarium.Editor.Setup
             tonemapping.mode.Override(TonemappingMode.ACES);
 
             var adjustments = Get<ColorAdjustments>();
-            adjustments.postExposure.Override(0.35f);
+            // HDR 調色（AQ-88）後重新檢視：+0.35 EV 會把靠近燈的水草葉尖與魚推過 ACES 的肩部，
+            // 缸內上半部約 3.3% 的像素變成乳白；+0.15 EV 降到約 1.4%，燈具仍然溢光（Bloom 門檻 0.9 不變）。
+            adjustments.postExposure.Override(0.15f);
             adjustments.contrast.Override(8f);
             adjustments.saturation.Override(6f);
 

@@ -16,6 +16,9 @@ namespace Aquarium.Editor.Setup
     /// </summary>
     public static class ConfigureURP
     {
+        /// <summary>HDR 調色的 LUT 邊長。HDR 模式以對數編碼涵蓋較大的亮度範圍，32 已足夠平滑；調大會增加 LUT 烘焙成本。</summary>
+        private const int ColorGradingLutSize = 32;
+
         [MenuItem("Aquarium/Setup/Configure URP")]
         public static void Run()
         {
@@ -43,6 +46,22 @@ namespace Aquarium.Editor.Setup
                 {
                     rpAsset.supportsHDR = true;
                     changes.Add($"{rpAsset.name}：HDR 關閉 → 開啟");
+                    changed = true;
+                }
+
+                // HDR 調色（AQ-88）：白平衡與調色在 tonemap 之前的線性 HDR 空間做，
+                // 燈具、水面、光柱頂端的高光保有色彩並平滑滾降，不會在 LDR 空間被壓成一片乳白。
+                if (rpAsset.colorGradingMode != ColorGradingMode.HighDynamicRange)
+                {
+                    changes.Add($"{rpAsset.name}：Color Grading Mode {rpAsset.colorGradingMode} → HighDynamicRange");
+                    rpAsset.colorGradingMode = ColorGradingMode.HighDynamicRange;
+                    changed = true;
+                }
+
+                if (rpAsset.colorGradingLutSize != ColorGradingLutSize)
+                {
+                    changes.Add($"{rpAsset.name}：Color Grading LUT {rpAsset.colorGradingLutSize} → {ColorGradingLutSize}");
+                    rpAsset.colorGradingLutSize = ColorGradingLutSize;
                     changed = true;
                 }
 
