@@ -32,6 +32,8 @@ namespace Aquarium.Editor.Setup
         private const float WaterClarity = 0.5f;
         private const string RootName = "Showcase";
         private const int FishCount = 14;
+        /// <summary>底層的鼠魚（AQ-97）：與燈科魚同一個 FishSchool，各自依物種參數導航。</summary>
+        private const int CorydorasCount = 5;
 
         [MenuItem("Aquarium/Setup/Build Showcase Scene")]
         public static void Run()
@@ -104,8 +106,12 @@ namespace Aquarium.Editor.Setup
                 Object.FindAnyObjectByType<AquascapeMode>());
             rig.SetMode(ViewMode.Front);
 
+            var school = Object.FindAnyObjectByType<FishSchool>();
+            var corydoras = AssetDatabase.LoadAssetAtPath<FishProfile>("Assets/_Project/Data/FishProfile_Corydoras.asset");
+            if (school != null && corydoras != null) BuildTestFish.AddSpecies(school, corydoras, CorydorasCount, 9701, "Corydoras");
+
             var grading = BuildPostProcessing(root.transform, camera);
-            root.AddComponent<FishShotController>().Configure(rig, Object.FindAnyObjectByType<FishSchool>(), swim, grading,
+            root.AddComponent<FishShotController>().Configure(rig, school, swim, grading,
                 Object.FindAnyObjectByType<PlantField>(),
                 AssetDatabase.LoadAssetAtPath<UnityEngine.InputSystem.InputActionAsset>(BuildAquascapeAssets.InputActionsPath));
 

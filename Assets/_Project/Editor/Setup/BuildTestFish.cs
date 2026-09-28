@@ -76,8 +76,10 @@ namespace Aquarium.Editor.Setup
                 placed[i] = best;
                 fish.transform.position = best;
                 fish.transform.rotation = Quaternion.Euler(0f, 70f + i * 115f, 0f);
-                fish.AddComponent<MeshFilter>().sharedMesh = mesh;
-                fish.AddComponent<MeshRenderer>().sharedMaterial = material;
+                // 物種有自己的模型時使用（AQ-97），否則用共用的 Fish_Basic。
+                var ownModel = profile.Mesh != null && profile.Material != null;
+                fish.AddComponent<MeshFilter>().sharedMesh = ownModel ? profile.Mesh : mesh;
+                fish.AddComponent<MeshRenderer>().sharedMaterial = ownModel ? profile.Material : material;
                 var motor = fish.AddComponent<FishMotor>();
                 var serialized = new SerializedObject(motor);
                 serialized.FindProperty("profile").objectReferenceValue = profile;
@@ -86,6 +88,62 @@ namespace Aquarium.Editor.Setup
                 serialized.ApplyModifiedPropertiesWithoutUndo();
                 // Configure 必須在啟用之前完成，FishAgent 在 OnEnable 才向 School 註冊。
                 fish.AddComponent<FishAgent>().Configure(school, 101 + i * 137);
+                fish.SetActive(true);
+            }
+        }
+
+        /// <summary>
+        /// 在既有魚群中加入另一個物種（AQ-97）：物件名稱為 &lt;prefix&gt;_01…，起始位置依物種偏好泳層的中間高度、
+        /// 在缸內中央 70% 的範圍以固定亂數種子散佈。物種有自己的模型時使用，否則用 Fish_Basic。
+        /// </summary>
+        public static void AddSpecies(FishSchool school, FishProfile profile, int count, int seed, string prefix)
+        {
+            var bounds = school.SwimBounds;
+            if (bounds == null || profile == null) return;
+            var mesh = profile.Mesh != null && profile.Material != null ? profile.Mesh : AssetDatabase.LoadAssetAtPath<Mesh>(SetupFishMotorTest.MeshPath);
+            var material = profile.Mesh != null && profile.Material != null ? profile.Material : AssetDatabase.LoadAssetAtPath<Material>(SetupFishMotorTest.MaterialPath);
+            var substrate = school.Substrate;
+            var random = new System.Random(seed);
+            var world = bounds.WorldBounds;
+            // 起始位置要離開造景物的避讓距離：魚在留白內且略朝向障礙物時會被限速到 0（AQ-99），
+            // 底棲魚貼近底砂、最容易生在石頭旁邊。
+            var obstacles = Object.FindObjectsByType<SwimObstacle>();
+            var clearance = Mathf.Max(profile.BodyLength * 1.1f, profile.BodyLength * .9f + profile.WaveAmplitude + profile.MaxTurnBend) + .015f;
+            var placed = new System.Collections.Generic.List<Vector3>();
+            for (var i = 0; i < count; i++)
+            {
+                var fish = new GameObject($"{prefix}_{i + 1:00}");
+                fish.SetActive(false);
+                fish.transform.SetParent(school.transform, false);
+                var p = world.center;
+                var bestScore = float.NegativeInfinity;
+                for (var attempt = 0; attempt < 64; attempt++)
+                {
+                    var candidate = world.center + new Vector3(
+                        (float)(random.NextDouble() * 2 - 1) * world.extents.x * 0.7f, 0f,
+                        (float)(random.NextDouble() * 2 - 1) * world.extents.z * 0.7f);
+                    var floor = substrate != null ? substrate.SampleSurfaceY(candidate) : world.min.y;
+                    var band = 0.5f * (profile.PreferredDepthMin + profile.PreferredDepthMax);
+                    candidate.y = Mathf.Clamp(Mathf.Lerp(floor, world.max.y, band), floor + profile.BodyLength, world.max.y - profile.BodyLength);
+                    // 分數：與最近障礙物（扣掉留白）及已放置的魚的距離，取較小者；超過留白就直接採用。
+                    var score = float.PositiveInfinity;
+                    foreach (var obstacle in obstacles) score = Mathf.Min(score, obstacle.Bake().Distance(candidate, out _) - clearance);
+                    foreach (var other in placed) score = Mathf.Min(score, (other - candidate).magnitude - profile.SeparationRadius);
+                    if (score > bestScore) { bestScore = score; p = candidate; }
+                    if (score >= 0f) break;
+                }
+                placed.Add(p);
+                fish.transform.position = p;
+                fish.transform.rotation = Quaternion.Euler(0f, (float)random.NextDouble() * 360f, 0f);
+                fish.AddComponent<MeshFilter>().sharedMesh = mesh;
+                fish.AddComponent<MeshRenderer>().sharedMaterial = material;
+                var motor = fish.AddComponent<FishMotor>();
+                var serialized = new SerializedObject(motor);
+                serialized.FindProperty("profile").objectReferenceValue = profile;
+                serialized.FindProperty("wanderWhenUnsteered").boolValue = false;
+                serialized.FindProperty("seed").floatValue = seed + i * 137f;
+                serialized.ApplyModifiedPropertiesWithoutUndo();
+                fish.AddComponent<FishAgent>().Configure(school, seed + i * 137);
                 fish.SetActive(true);
             }
         }

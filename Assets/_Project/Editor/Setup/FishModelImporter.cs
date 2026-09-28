@@ -14,12 +14,17 @@ namespace Aquarium.Editor.Setup
     /// 1. 主軸分析（頂點的共變異矩陣）：變異最大的軸是身長，其次是背腹高度，最小的是左右厚度。
     /// 2. 頭尾：兩端各 15% 的高度範圍，較高的一端有尾鰭 → 尾（厚度不可靠：孔雀魚的尾鰭會左右展開）。
     /// 3. 背腹：排除尾端 25%（尾鰭）後，往外延伸較遠的一側有背鰭 → 背。
-    /// 判斷錯時可用 <see cref="Options"/> 的 FlipHead／FlipDorsal 手動翻轉。
+    /// 判斷錯時可用 <see cref="Options"/> 的 FlipHead／FlipDorsal 手動翻轉；主軸本身選錯時（例如鼠魚的胸鰭向兩側展開，
+    /// 左右比背腹寬），以 HeadAxis／DorsalAxis 指定來源座標中頭與背的大致方向。
     ///
     /// 魚鰭遮罩：尾柄（後半段高度最窄處）之後全部是尾鰭；其餘各段先找出「軀幹核心帶」
     /// （左右厚度達該段最大厚度一半以上的高度範圍），超出核心帶半高 1.25 倍的頂點視為背鰭、臀鰭等。
     ///
     /// 選單 Aquarium/Setup/Import Fish Models 處理 Art/Models/Fish/ 下所有 FBX；重跑結果一致，覆寫網格並保留 GUID。
+    ///
+    /// 每個模型可放一個同名的設定檔 &lt;名稱&gt;.fish.json（AQ-97），例如
+    /// <c>{ "finSubmeshes": [1], "totalLength": 0.06 }</c>：指定哪些子網格是魚鰭（直接標成魚鰭，不用幾何推估）、
+    /// 縮放到的全長（公尺，含尾鰭），以及 flipHead／flipDorsal、headAxis／dorsalAxis（例如 <c>"headAxis": {"x":0,"y":-1,"z":0}</c>）。多個子網格一律合併成一個（魚的 shader 只有一個材質）。
     /// </summary>
     public static class FishModelImporter
     {
@@ -35,7 +40,47 @@ namespace Aquarium.Editor.Setup
             /// <summary>超出軀幹核心帶半高的這個倍數才視為鰭；鰭漏標時調小、身體被誤標時調大。</summary>
             public float FinCoreMargin;
 
+            /// <summary>這些子網格的頂點直接標成魚鰭（null 或空 = 以幾何推估）。</summary>
+            public int[] FinSubmeshes;
+            /// <summary>等比縮放到這個全長（公尺，含尾鰭）；0 = 維持原尺寸。</summary>
+            public float TotalLength;
+            /// <summary>
+            /// 來源網格座標（Unity 匯入後）中頭與背的大致方向；兩者都指定時取代主軸分析的頭尾與背腹判斷。
+            /// 會對齊到最接近的主軸（夾角 25° 內），讓略為傾斜的模型仍然擺正。
+            /// </summary>
+            public Vector3 HeadAxis, DorsalAxis;
+
             public static Options Default => new Options { FinCoreMargin = 1.25f };
+        }
+
+        /// <summary>&lt;名稱&gt;.fish.json 的內容（JsonUtility）。</summary>
+        [System.Serializable]
+        private sealed class SidecarSettings
+        {
+            public int[] finSubmeshes = new int[0];
+            public float totalLength;
+            public bool flipHead;
+            public bool flipDorsal;
+            public float finCoreMargin = 1.25f;
+            public Vector3 headAxis;
+            public Vector3 dorsalAxis;
+        }
+
+        /// <summary>讀取 FBX 旁的 .fish.json；沒有時回傳預設值。</summary>
+        public static Options OptionsFor(string fbxPath)
+        {
+            var options = Options.Default;
+            var sidecar = Path.ChangeExtension(fbxPath, null) + ".fish.json";
+            if (!File.Exists(sidecar)) return options;
+            var settings = JsonUtility.FromJson<SidecarSettings>(File.ReadAllText(sidecar));
+            options.FinSubmeshes = settings.finSubmeshes;
+            options.TotalLength = settings.totalLength;
+            options.FlipHead = settings.flipHead;
+            options.FlipDorsal = settings.flipDorsal;
+            options.FinCoreMargin = settings.finCoreMargin > 0f ? settings.finCoreMargin : 1.25f;
+            options.HeadAxis = settings.headAxis;
+            options.DorsalAxis = settings.dorsalAxis;
+            return options;
         }
 
         public sealed class Result
@@ -44,6 +89,8 @@ namespace Aquarium.Editor.Setup
             public float HeadZ, TailZ, BodyLength;
             public int FinVertices;
             public bool FlippedHead, FlippedDorsal;
+            /// <summary>繞向朝內而被翻轉的三角形數（鏡像建模的另一半常見）。</summary>
+            public int FlippedTriangles;
             /// <summary>來源座標 → 專案座標的旋轉（不含平移）。</summary>
             public Quaternion Rotation;
         }
@@ -59,8 +106,9 @@ namespace Aquarium.Editor.Setup
                 var path = AssetDatabase.GUIDToAssetPath(guid);
                 if (!path.StartsWith("Assets/") || !path.EndsWith(".fbx", System.StringComparison.OrdinalIgnoreCase)) continue;
                 var name = Path.GetFileNameWithoutExtension(path);
-                var result = Import(path, $"{MeshFolder}/Fish_{name}.asset", $"{MaterialFolder}/Fish_{name}.mat", $"{DataFolder}/FishAppearance_{name}.asset");
-                if (result != null) report.Add($"　{name}：體長 {result.BodyLength * 100f:F1} cm、魚鰭 {result.FinVertices}／{result.Mesh.vertexCount} 頂點");
+                var result = Import(path, $"{MeshFolder}/Fish_{name}.asset", $"{MaterialFolder}/Fish_{name}.mat", $"{DataFolder}/FishAppearance_{name}.asset",
+                    OptionsFor(path));
+                if (result != null) report.Add($"　{name}：體長 {result.BodyLength * 100f:F1} cm、魚鰭 {result.FinVertices}／{result.Mesh.vertexCount} 頂點、翻正 {result.FlippedTriangles} 個朝內的三角形");
             }
             Debug.Log(report.Count == 0
                 ? $"[AQ-92] {SourceFolder} 下沒有 FBX。把魚模型放進這個資料夾後再執行。"
@@ -105,6 +153,13 @@ namespace Aquarium.Editor.Setup
             var axes = PrincipalAxes(cov);
             var length = axes[0];
             var height = axes[1];
+            var hinted = options.HeadAxis.sqrMagnitude > 0f && options.DorsalAxis.sqrMagnitude > 0f;
+            if (hinted)
+            {
+                length = SnapToAxis(axes, options.HeadAxis);
+                height = SnapToAxis(axes, options.DorsalAxis);
+                height = (height - Vector3.Dot(height, length) * length).normalized;
+            }
 
             // 頭尾：兩端各 15% 的高度範圍，較高的一端是尾（尾鰭）。
             var along = new float[n];
@@ -131,7 +186,7 @@ namespace Aquarium.Editor.Setup
                 }
                 return hi > lo ? hi - lo : 0f;
             }
-            var headAtMax = HeightSpan(0f, 0.15f) >= HeightSpan(0.85f, 1f);
+            var headAtMax = hinted || HeightSpan(0f, 0.15f) >= HeightSpan(0.85f, 1f);
             if (options.FlipHead) headAtMax = !headAtMax;
             if (!headAtMax) length = -length;
 
@@ -144,7 +199,7 @@ namespace Aquarium.Editor.Setup
                 positive = Mathf.Max(positive, up[i]);
                 negative = Mathf.Max(negative, -up[i]);
             }
-            var dorsalPositive = positive >= negative;
+            var dorsalPositive = hinted || positive >= negative;
             if (options.FlipDorsal) dorsalPositive = !dorsalPositive;
             if (!dorsalPositive) height = -height;
             var lateral = Vector3.Cross(height, length).normalized; // 右手座標：x = y × z
@@ -162,14 +217,48 @@ namespace Aquarium.Editor.Setup
             for (var i = 0; i < n; i++) converted[i] -= bounds.center;
             bounds.center = Vector3.zero;
 
+            // 全長縮放（以包圍盒的 z 範圍為全長）。
+            if (options.TotalLength > 0f && bounds.size.z > 1e-6f)
+            {
+                var factor = options.TotalLength / bounds.size.z;
+                for (var i = 0; i < n; i++) converted[i] *= factor;
+                bounds = new Bounds(Vector3.zero, bounds.size * factor);
+            }
+
             var mesh = Object.Instantiate(source);
+            // 子網格合併成一個；指定為魚鰭的子網格，其頂點直接標成魚鰭。
+            var submeshFin = new bool[n];
+            var useSubmeshFins = options.FinSubmeshes != null && options.FinSubmeshes.Length > 0;
+            var triangles = new List<int>();
+            for (var sub = 0; sub < source.subMeshCount; sub++)
+            {
+                var indices = source.GetTriangles(sub);
+                triangles.AddRange(indices);
+                if (useSubmeshFins && System.Array.IndexOf(options.FinSubmeshes, sub) >= 0)
+                    foreach (var index in indices) submeshFin[index] = true;
+            }
+            var flippedTriangles = FixInvertedComponents(converted, triangles);
             mesh.vertices = converted;
+            mesh.subMeshCount = 1;
+            mesh.SetTriangles(triangles, 0);
             // 法線與切線直接重算（與原本的 Import Guppy Fish 相同的取捨：有機造型的全平滑可接受，也避開舊檔法線方向不一致）。
             mesh.RecalculateNormals();
             mesh.RecalculateTangents();
             mesh.RecalculateBounds();
 
-            var masks = FinMask(converted, bounds, options.FinCoreMargin, out var finCount);
+            List<Vector2> masks;
+            int finCount;
+            if (useSubmeshFins)
+            {
+                masks = new List<Vector2>(n);
+                finCount = 0;
+                for (var i = 0; i < n; i++)
+                {
+                    masks.Add(new Vector2(submeshFin[i] ? 1f : 0f, 0f));
+                    if (submeshFin[i]) finCount++;
+                }
+            }
+            else masks = FinMask(converted, bounds, options.FinCoreMargin, out finCount);
             mesh.SetUVs(1, masks);
             return new Result
             {
@@ -178,6 +267,7 @@ namespace Aquarium.Editor.Setup
                 TailZ = bounds.min.z,
                 BodyLength = bounds.size.z,
                 FinVertices = finCount,
+                FlippedTriangles = flippedTriangles,
                 FlippedHead = !headAtMax,
                 FlippedDorsal = !dorsalPositive,
                 Rotation = rotation,
@@ -266,6 +356,135 @@ namespace Aquarium.Editor.Setup
         }
 
         /// <summary>3×3 對稱矩陣的特徵向量，依特徵值由大到小排序（Jacobi 旋轉）。</summary>
+        /// <summary>
+        /// 修正繞向（AQ-97）：鏡像建模時，鏡像那一半的三角形繞向常是反的，重算法線後整半邊朝內；
+        /// FishSwim 為 Cull Off 且背面翻轉法線，那半邊的打光會整個反過來。
+        /// 1. 以位置焊接頂點（UV 接縫、FBX 匯入焊接後兩半在中線相連），沿著「恰好兩個三角形共用」的邊擴散，
+        ///    讓每個相連區塊內的繞向一致（相鄰三角形共用邊的方向相反）。
+        /// 2. 每個區塊計算面積加權的「面法線 · 離開區塊質心的方向」，明顯為負（平均 &lt; -0.2）的整塊翻轉；
+        ///    平片（魚鰭）的平均接近 0，維持原樣。
+        /// 回傳被翻轉的三角形數。
+        /// </summary>
+        private static int FixInvertedComponents(Vector3[] vertices, List<int> triangles)
+        {
+            var triangleCount = triangles.Count / 3;
+            // 位置焊接：1 µm 格。
+            var weld = new int[vertices.Length];
+            var ids = new Dictionary<Vector3Int, int>();
+            for (var i = 0; i < vertices.Length; i++)
+            {
+                var key = Vector3Int.RoundToInt(vertices[i] * 1e6f);
+                if (!ids.TryGetValue(key, out var id)) ids[key] = id = ids.Count;
+                weld[i] = id;
+            }
+            int Corner(int t, int k) => weld[triangles[t * 3 + k]];
+            long EdgeKey(int a, int b) => a < b ? ((long)a << 32) | (uint)b : ((long)b << 32) | (uint)a;
+
+            var edges = new Dictionary<long, List<int>>();
+            for (var t = 0; t < triangleCount; t++)
+            for (var k = 0; k < 3; k++)
+            {
+                var a = Corner(t, k);
+                var b = Corner(t, (k + 1) % 3);
+                if (a == b) continue;
+                var key = EdgeKey(a, b);
+                if (!edges.TryGetValue(key, out var list)) edges[key] = list = new List<int>(2);
+                list.Add(t);
+            }
+            // 三角形 t 是否含有 a→b 方向的邊（原始繞向）。
+            bool HasDirected(int t, int a, int b)
+            {
+                for (var k = 0; k < 3; k++)
+                    if (Corner(t, k) == a && Corner(t, (k + 1) % 3) == b) return true;
+                return false;
+            }
+
+            var flip = new bool[triangleCount];
+            var patch = new int[triangleCount];
+            for (var t = 0; t < triangleCount; t++) patch[t] = -1;
+            var patches = 0;
+            var flipped = 0;
+            var queue = new Queue<int>();
+            var members = new List<int>();
+            for (var seed = 0; seed < triangleCount; seed++)
+            {
+                if (patch[seed] >= 0) continue;
+                members.Clear();
+                patch[seed] = patches;
+                queue.Enqueue(seed);
+                while (queue.Count > 0)
+                {
+                    var t = queue.Dequeue();
+                    members.Add(t);
+                    for (var k = 0; k < 3; k++)
+                    {
+                        var a = Corner(t, k);
+                        var b = Corner(t, (k + 1) % 3);
+                        if (a == b || !edges.TryGetValue(EdgeKey(a, b), out var shared) || shared.Count != 2) continue;
+                        var other = shared[0] == t ? shared[1] : shared[0];
+                        if (other == t || patch[other] >= 0) continue;
+                        // t 的實際繞向含 a→b（未翻）或 b→a（已翻）；鄰居的實際繞向必須是相反方向。
+                        var tForward = !flip[t];
+                        var otherHasSame = HasDirected(other, a, b);
+                        flip[other] = tForward ? otherHasSame : !otherHasSame;
+                        patch[other] = patches;
+                        queue.Enqueue(other);
+                    }
+                }
+
+                // 區塊的朝向：面積加權的面法線 · 離開質心的方向。
+                var centroid = Vector3.zero;
+                var totalArea = 0f;
+                foreach (var t in members)
+                {
+                    var p0 = vertices[triangles[t * 3]];
+                    var p1 = vertices[triangles[t * 3 + 1]];
+                    var p2 = vertices[triangles[t * 3 + 2]];
+                    var area = Vector3.Cross(p1 - p0, p2 - p0).magnitude * 0.5f;
+                    centroid += (p0 + p1 + p2) / 3f * area;
+                    totalArea += area;
+                }
+                centroid /= Mathf.Max(totalArea, 1e-12f);
+                var score = 0f;
+                foreach (var t in members)
+                {
+                    var p0 = vertices[triangles[t * 3]];
+                    var p1 = vertices[triangles[t * 3 + 1]];
+                    var p2 = vertices[triangles[t * 3 + 2]];
+                    var halfCross = Vector3.Cross(p1 - p0, p2 - p0) * 0.5f; // 長度 = 面積
+                    if (flip[t]) halfCross = -halfCross;
+                    score += Vector3.Dot(halfCross, ((p0 + p1 + p2) / 3f - centroid).normalized);
+                }
+                if (score < -0.2f * totalArea)
+                    foreach (var t in members) flip[t] = !flip[t];
+                patches++;
+            }
+
+            for (var t = 0; t < triangleCount; t++)
+            {
+                if (!flip[t]) continue;
+                (triangles[t * 3 + 1], triangles[t * 3 + 2]) = (triangles[t * 3 + 2], triangles[t * 3 + 1]);
+                flipped++;
+            }
+            return flipped;
+        }
+
+        /// <summary>方向提示對齊到最接近的主軸（同號）；夾角超過 25° 時直接用提示方向。</summary>
+        private static Vector3 SnapToAxis(Vector3[] axes, Vector3 hint)
+        {
+            hint = hint.normalized;
+            var best = hint;
+            var bestDot = Mathf.Cos(25f * Mathf.Deg2Rad);
+            foreach (var axis in axes)
+            {
+                var d = Vector3.Dot(axis, hint);
+                if (Mathf.Abs(d) < bestDot) continue;
+                bestDot = Mathf.Abs(d);
+                best = d > 0f ? axis : -axis;
+            }
+            return best;
+        }
+
         private static Vector3[] PrincipalAxes(double[,] m)
         {
             var a = (double[,])m.Clone();
@@ -324,10 +543,20 @@ namespace Aquarium.Editor.Setup
             if (existing != null)
             {
                 EditorUtility.CopySerialized(mesh, existing);
-                // CopySerialized 不會重新上傳 GPU 端的頂點配置（見 GenerateFishMesh）：重設 UV2 讓網格重建並上傳。
-                var masks = new List<Vector2>();
-                mesh.GetUVs(1, masks);
-                existing.SetUVs(1, masks);
+                // CopySerialized 不會重新上傳 GPU 端的頂點與索引（見 GenerateFishMesh）：重新指定所有用到的頂點通道與三角形，
+                // 網格才會重建並上傳（AQ-97：只重設 UV2 時，繞向修正後的法線與索引仍是舊的，鏡像那半邊整個變暗）。
+                existing.SetVertices(mesh.vertices);
+                existing.SetNormals(mesh.normals);
+                existing.SetTangents(mesh.tangents);
+                var channel = new List<Vector2>();
+                for (var uv = 0; uv < 2; uv++)
+                {
+                    mesh.GetUVs(uv, channel);
+                    if (channel.Count == mesh.vertexCount) existing.SetUVs(uv, channel);
+                }
+                if (mesh.colors.Length == mesh.vertexCount) existing.SetColors(mesh.colors);
+                for (var sub = 0; sub < mesh.subMeshCount; sub++) existing.SetTriangles(mesh.GetTriangles(sub), sub, false);
+                existing.RecalculateBounds();
                 EditorUtility.SetDirty(existing);
                 Object.DestroyImmediate(mesh);
                 mesh = existing;

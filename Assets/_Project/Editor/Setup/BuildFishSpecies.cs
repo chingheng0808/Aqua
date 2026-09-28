@@ -51,6 +51,12 @@ namespace Aquarium.Editor.Setup
             public float StartleTightnessBoost;
 
             public Look Look;
+
+            /// <summary>
+            /// 外部模型的名稱（AQ-97）：Import Fish Models 由 Art/Models/Fish/&lt;名稱&gt;.fbx 產生的 Fish_&lt;名稱&gt; 網格與材質；
+            /// 尚未匯入時留空，沿用共用的 Fish_Basic。
+            /// </summary>
+            public string Model;
         }
 
         /// <summary>一個物種的外觀作者值（寫進 FishAppearance）。</summary>
@@ -127,7 +133,8 @@ namespace Aquarium.Editor.Setup
             {
                 FileName = "FishProfile_Corydoras",
                 Summary = "鼠魚：底棲、幾乎不成群",
-                BodyLength = 0.055f, StrideLength = 0.55f,
+                Model = "Corydoras",
+                BodyLength = 0.06f, StrideLength = 0.55f,
                 MinSpeed = 0.008f, CruiseSpeed = 0.03f, BurstSpeed = 0.1f, BurstAcceleration = 0.5f,
                 BurstDuration = 0.3f, BurstIntervalMin = 1.2f, BurstIntervalMax = 3.5f, DragCoefficient = 1.6f,
                 MaxTurnRate = 80f,
@@ -136,16 +143,15 @@ namespace Aquarium.Editor.Setup
                 SeparationWeight = 1.8f, AlignmentWeight = 0.3f, CohesionWeight = 0.2f,
                 SchoolingTightness = 0.15f, MaxNeighbors = 4,
                 FleeSpeedMultiplier = 2.6f, StartleDuration = 3f, StartleTightnessBoost = 0.15f,
-                // 青銅色、骨板較大較粗；側面帶一點青綠色的金屬光澤（光程約 800 nm，G 最亮 → 膜厚約 280～320 nm），鰭較不透明。
+                // AQ-97：改用外部的青銅鼠魚模型（貼圖已有青銅底色、體側暗綠斑帶與眼睛），色調不再染色、不畫程序化眼睛；
+                // 骨板的細節由貼圖提供，關閉程序化鱗片（體長 6 cm 的 5% 鱗片在微距下像一顆顆圓點）；虹彩只留一點，讓體側在斜光下帶青綠金屬光澤。
                 Look = new Look
                 {
-                    // AQ-93：原本色調太暗、虹彩範圍太大，整條魚呈深青色；調成灰青銅色，只在體側帶一點青綠光澤，骨板網紋也減弱。
-                    Tint = new Color(0.72f, 0.65f, 0.52f), Smoothness = 0.45f, Metallic = 0.15f,
-                    ScaleSize = 0.05f, ScaleNormal = 0.25f,
-                    Iridescence = 0.2f, Film = new Vector2(280f, 320f), Band = new Vector4(0.1f, 0.5f, 0.95f, 0.2f),
+                    Tint = new Color(0.92f, 0.92f, 0.9f), Smoothness = 0.45f, Metallic = 0.1f,
+                    ScaleSize = 0.05f, ScaleNormal = 0f,
+                    Iridescence = 0.12f, Film = new Vector2(280f, 320f), Band = new Vector4(0.1f, 0.5f, 0.95f, 0.2f),
                     FinColor = new Color(0.85f, 0.8f, 0.7f), FinOpacity = 0.6f, FinStrength = 0.8f,
-                    // 眼睛位置偏高（底棲魚），虹膜金褐色。
-                    EyePosition = new Vector2(0.84f, 0.55f), EyeRadius = 0.04f, Iris = new Color(0.62f, 0.52f, 0.35f),
+                    EyeRadius = 0f,
                 },
             },
         };
@@ -228,6 +234,9 @@ namespace Aquarium.Editor.Setup
         {
             var serialized = new SerializedObject(profile);
             serialized.FindProperty("appearance").objectReferenceValue = appearance;
+            var hasModel = !string.IsNullOrEmpty(species.Model);
+            serialized.FindProperty("mesh").objectReferenceValue = hasModel ? AssetDatabase.LoadAssetAtPath<Mesh>($"Assets/_Project/Art/Meshes/Fish_{species.Model}.asset") : null;
+            serialized.FindProperty("material").objectReferenceValue = hasModel ? AssetDatabase.LoadAssetAtPath<Material>($"Assets/_Project/Art/Materials/Fish_{species.Model}.mat") : null;
 
             serialized.FindProperty("bodyLength").floatValue = species.BodyLength;
             serialized.FindProperty("strideLength").floatValue = species.StrideLength;

@@ -1,0 +1,6 @@
+{
+    "finSubmeshes": [1],
+    "totalLength": 0.06,
+    "headAxis": { "x": 0, "y": -1, "z": 0 },
+    "dorsalAxis": { "x": 0, "y": 0, "z": 1 }
+}

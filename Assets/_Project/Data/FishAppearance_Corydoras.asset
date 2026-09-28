@@ -12,21 +12,21 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 5c060ebe0de9748089532f0e364ace72, type: 3}
   m_Name: FishAppearance_Corydoras
   m_EditorClassIdentifier: Aquarium.Runtime::Aquarium.Fish.FishAppearance
-  tint: {r: 0.72, g: 0.65, b: 0.52, a: 1}
+  tint: {r: 0.92, g: 0.92, b: 0.9, a: 1}
   baseMap: {fileID: 0}
   smoothness: 0.45
-  metallic: 0.15
+  metallic: 0.1
   scaleSize: 0.05
-  scaleNormalStrength: 0.25
-  iridescenceStrength: 0.2
+  scaleNormalStrength: 0
+  iridescenceStrength: 0.12
   filmThickness: {x: 280, y: 320}
   iridescenceBand: {x: 0.1, y: 0.5, z: 0.95, w: 0.2}
   iridescenceMask: {fileID: 0}
   finTransmission: {r: 0.85, g: 0.8, b: 0.7, a: 1}
   finOpacity: 0.6
   finTransmissionStrength: 0.8
-  eyePosition: {x: 0.84, y: 0.55}
-  eyeRadius: 0.04
-  irisColor: {r: 0.62, g: 0.52, b: 0.35, a: 1}
+  eyePosition: {x: 0.88, y: 0.35}
+  eyeRadius: 0
+  irisColor: {r: 0.75, g: 0.78, b: 0.8, a: 1}
   eyeSmoothness: 0.95
   eyeHighlight: 1.5

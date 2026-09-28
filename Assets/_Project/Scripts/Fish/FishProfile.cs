@@ -164,8 +164,14 @@ namespace Aquarium.Fish
         [Header("外觀（AQ-89）")]
         [Tooltip("這種魚的外觀參數；未指定時沿用材質上的設定")]
         [SerializeField] private FishAppearance appearance;
+        [Tooltip("這種魚的網格（AQ-97）；未指定時場景產生器使用共用的 Fish_Basic")]
+        [SerializeField] private Mesh mesh;
+        [Tooltip("這種魚的材質（FishSwim）；與網格一起指定")]
+        [SerializeField] private Material material;
 
         public FishAppearance Appearance => appearance;
+        public Mesh Mesh => mesh;
+        public Material Material => material;
 
         /// <summary>
         /// 每次 Inspector 修改（OnValidate）遞增。FishSchool 據此判斷是否要重烘 Job 用的參數，

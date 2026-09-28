@@ -34,7 +34,7 @@
 - `Aquarium/Setup/Build Test Scene` — 重建 Assets/_Project/Scenes/AquariumTest.unity（90×45×45 公分魚缸、前低後高的高度場底砂與水草泥材質、缸架、房間、燈具、攝影機）；內容與既有檔案只差 fileID 時保留原檔，不產生 git diff
 - `Aquarium/Setup/Build Atmosphere Scene` — 以 Build Test Scene 的流程重建 Assets/_Project/Scenes/AquariumAtmosphere.unity，再加入階段 4 氛圍與光柱；同樣只差 fileID 時保留原檔
 - `Aquarium/Setup/Build Aquascape Scene` — 以 Build Atmosphere Scene 的流程重建 Assets/_Project/Scenes/AquariumAquascape.unity（14 條燈科魚），再以固定種子加入示範造景物與水草（後景苦草、中景紅蝴蝶、前景牛毛氈、沉木上的莫絲）、魚推開水草的擾動場，以及造景模式（Tab 切換、擺放工具、水草筆刷、復原／重做、自動存讀檔）；階段 5 的驗收場景，同樣只差 fileID 時保留原檔
-- `Aquarium/Setup/Build Showcase Scene` — 以 Build Aquascape Scene 的流程重建 Assets/_Project/Scenes/AquariumShowcase.unity，再加入階段 6 的觀賞攝影機（Cinemachine：1 正面觀賞、2 微距、3 跟拍、C 循環、F 換目標魚；造景模式時暫停 Brain）、後製（ACES、Bloom、底片顆粒、暗角、依燈具色溫的白平衡、微距景深）與燈具日夜週期（] 加速、[ 減速、P 暫停；Inspector 可直接設定時刻）；階段 6 的驗收場景，同樣只差 fileID 時保留原檔
+- `Aquarium/Setup/Build Showcase Scene` — 以 Build Aquascape Scene 的流程重建 Assets/_Project/Scenes/AquariumShowcase.unity，再加入階段 6 的觀賞攝影機（Cinemachine：1 正面觀賞、2 微距、3 跟拍、C 循環、F 換目標魚；造景模式時暫停 Brain）、後製（ACES、Bloom、底片顆粒、暗角、依燈具色溫的白平衡、微距景深）與燈具日夜週期（] 加速、[ 減速、P 暫停；Inspector 可直接設定時刻），並在同一個魚群加入 5 條鼠魚（外部模型，起始位置避開造景物）；階段 6 的驗收場景，同樣只差 fileID 時保留原檔
 - `Aquarium/Setup/Build Aquascape Assets` — 產生石頭、沉木的佔位網格與 HardscapeProfile、造景目錄 Data/Aquascape/AquascapeCatalog.asset、造景 UI 的 PanelSettings 與選取圈材質；覆寫既有資產並保留 GUID
 - `Aquarium/Aquascape/Clear Saved Layout` — 刪除造景存檔（persistentDataPath/Aquascape/layout.json），下次 Play 回到示範造景；Play 中不可執行
 - `Aquarium/Setup/Setup Stage 4 Atmosphere` — 在目前場景刪除並重建 Stage4_Atmosphere（流場、過濾器出水管、打氣石、氣泡、懸浮微粒），重套 Atmosphere_* 材質參數
@@ -43,10 +43,10 @@
 - `Aquarium/Setup/Set Underwater Reflection View` — 把 Main Camera 移到水下反射的驗收視角
 - `Aquarium/Setup/Setup Fish Motor Test` — 在開啟中的 AquariumTest 加入（或重設）單條測試魚 __FishMotorTest，不存檔
 - `Aquarium/Setup/Generate Fish Mesh` — 產生程序化魚體網格 Art/Meshes/Fish_Basic.asset
-- `Aquarium/Setup/Build Fish Species` — 產生／覆寫 Data/ 下三個示範物種 FishProfile（燈科魚、孔雀魚、鼠魚）的所有欄位；自己調的數值請另存資產
+- `Aquarium/Setup/Build Fish Species` — 產生／覆寫 Data/ 下三個示範物種 FishProfile（燈科魚、孔雀魚、鼠魚）的所有欄位；鼠魚在已執行 Import Fish Models 時改用 Fish_Corydoras 網格與材質（FishProfile 的 mesh／material，Build 場景時優先使用）；自己調的數值請另存資產
 - `Aquarium/Setup/Generate Plant Meshes` — 產生程序化水草網格 Art/Meshes/Plants/（紅蝴蝶 4、苦草 3、牛毛氈 4、莫絲 3 個變體），覆寫既有資產並保留 GUID
 - `Aquarium/Setup/Build Plant Species` — 產生／覆寫 Data/Plants/ 下四種水草 PlantProfile（含附生的莫絲）的所有欄位，並建立共用材質 Art/Materials/Plant_Default.mat；自己調的數值請另存資產
-- `Aquarium/Setup/Import Fish Models` — 把 Art/Models/Fish/ 下的 FBX 轉成專案慣例的魚（主軸分析自動校正成頭 +Z、背 +Y，原點在包圍盒中心；推估魚鰭遮罩寫入 UV2.x）：產生 Art/Meshes/Fish_<名稱>.asset、FishSwim 材質（頭尾範圍、同名貼圖）與 FishAppearance（已存在則保留）；重跑結果一致
+- `Aquarium/Setup/Import Fish Models` — 把 Art/Models/Fish/ 下的 FBX 轉成專案慣例的魚（主軸分析自動校正成頭 +Z、背 +Y，原點在包圍盒中心；推估魚鰭遮罩寫入 UV2.x；鏡像建模造成的反向繞向會自動翻正）：產生 Art/Meshes/Fish_<名稱>.asset、FishSwim 材質（頭尾範圍、同名貼圖）與 FishAppearance（已存在則保留）；重跑結果一致。每個模型可放同名的 <名稱>.fish.json 設定：finSubmeshes（直接標成魚鰭的子網格）、totalLength（全長，公尺）、headAxis／dorsalAxis（主軸分析判斷錯時指定來源座標的頭、背方向）、flipHead／flipDorsal；目前有 Corydoras（青銅鼠魚，由 GLB 以 Blender 轉成 FBX）
 - `Aquarium/Setup/Import Guppy Fish` — 以 Import Fish Models 的轉換處理 Art/Models/Guppy.fbx，產生 Guppy_Mesh 與 Guppy 材質、設定貼圖匯入，並把開啟中場景的 Fish_* 改用孔雀魚（不存檔）
 - `Aquarium/Validation/`（Validate Atmosphere、Fish Motor、Fish Navigation、Fish Responses、Fish Schooling、Neighbor Grid、Plant Sway、Plant Fish Interaction、Aquascape、Camera Modes、Day Cycle、Fish Skin、Fish Import）與 `Aquarium/Setup/Validate Fish Flock`（10～200 魚各 60 秒的群游指標）— 停止 Play 後執行的固定步長驗證，結果輸出到 Console，不更動場景與資產
 - `Aquarium/Capture Screenshot`（Cmd+Alt+S）— 擷取 Game 視窗，存到 Screenshots/ 並覆寫 latest.png
