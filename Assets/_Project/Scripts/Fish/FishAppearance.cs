@@ -6,7 +6,8 @@ namespace Aquarium.Fish
     /// 一種魚的外觀參數（AQ-89），由 <see cref="FishProfile"/> 引用。FishMotor 在參數改變時以 MaterialPropertyBlock
     /// 寫進每條魚的 Renderer，不改共用材質；Inspector 修改（OnValidate）會遞增版本號，Play 中即時生效。
     ///
-    /// 鱗片、虹彩、魚鰭、眼睛的效果在 AQ-90／AQ-91 的 shader 實作；這裡先集中所有參數。
+    /// 鱗片、虹彩（AQ-90）與魚鰭、眼睛（AQ-91）的效果在 FishSwim shader。魚鰭需要網格的 UV2.x 標記
+    /// （程序化魚由 Generate Fish Mesh 寫入、外部模型由匯入工具推估）；眼睛是程序化畫在頭部兩側。
     /// 長度單位：鱗片尺寸以體長的比例表示；膜厚以奈米表示。
     /// </summary>
     [CreateAssetMenu(fileName = "FishAppearance", menuName = "Aquarium/Fish Appearance")]
@@ -23,6 +24,8 @@ namespace Aquarium.Fish
         private static readonly int FinColorId = Shader.PropertyToID("_FinTransmission");
         private static readonly int FinParamsId = Shader.PropertyToID("_FinParams");
         private static readonly int EyeParamsId = Shader.PropertyToID("_EyeParams");
+        private static readonly int EyePositionId = Shader.PropertyToID("_EyePosition");
+        private static readonly int IrisColorId = Shader.PropertyToID("_IrisColor");
 
         [Header("底色")]
         [Tooltip("乘在底色貼圖上的色調")]
@@ -56,7 +59,13 @@ namespace Aquarium.Fish
         [Tooltip("背光透射的強度")]
         [Range(0f, 4f)] [SerializeField] private float finTransmissionStrength = 1.2f;
 
-        [Header("眼睛（AQ-91）")]
+        [Header("眼睛（AQ-91，程序化：畫在頭部兩側）")]
+        [Tooltip("眼睛中心：x = 沿身體位置（0 尾 ～ 1 頭），y = 高度（-1 腹 ～ 1 背，以體長 15% 為 1）")]
+        [SerializeField] private Vector2 eyePosition = new Vector2(0.88f, 0.35f);
+        [Tooltip("眼睛半徑，以體長的比例表示；0 = 不畫（模型本身有眼睛時）")]
+        [Range(0f, 0.1f)] [SerializeField] private float eyeRadius = 0.04f;
+        [Tooltip("虹膜顏色（瞳孔固定為深色）")]
+        [SerializeField] private Color irisColor = new Color(0.75f, 0.78f, 0.8f, 1f);
         [Tooltip("眼睛表面的光滑度")]
         [Range(0f, 1f)] [SerializeField] private float eyeSmoothness = 0.95f;
         [Tooltip("濕潤高光（清漆層）的強度")]
@@ -76,6 +85,8 @@ namespace Aquarium.Fish
         public Color FinTransmission => finTransmission;
         public float FinOpacity => finOpacity;
         public float EyeHighlight => eyeHighlight;
+        public Vector2 EyePosition => eyePosition;
+        public float EyeRadius => eyeRadius;
 
         /// <summary>每次 Inspector 修改遞增；FishMotor 比對版本決定是否重寫 MaterialPropertyBlock。</summary>
         public int Version => version;
@@ -99,7 +110,9 @@ namespace Aquarium.Fish
             if (iridescenceMask != null) block.SetTexture(IridescenceMaskId, iridescenceMask);
             block.SetColor(FinColorId, finTransmission);
             block.SetVector(FinParamsId, new Vector4(finOpacity, finTransmissionStrength, 0f, 0f));
-            block.SetVector(EyeParamsId, new Vector4(eyeSmoothness, eyeHighlight, 0f, 0f));
+            block.SetVector(EyeParamsId, new Vector4(eyeSmoothness, eyeHighlight, eyeRadius, 0f));
+            block.SetVector(EyePositionId, new Vector4(eyePosition.x, eyePosition.y, 0f, 0f));
+            block.SetColor(IrisColorId, irisColor);
         }
     }
 }

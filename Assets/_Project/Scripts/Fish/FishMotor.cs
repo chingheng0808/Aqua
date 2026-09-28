@@ -22,6 +22,7 @@ namespace Aquarium.Fish
         private static readonly int AmplitudeId = Shader.PropertyToID("_Amplitude");
         private static readonly int TurnBendId = Shader.PropertyToID("_TurnBend");
         private static readonly int CurrentPoseId = Shader.PropertyToID("_CurrentPose");
+        private static readonly int FishMaskModeId = Shader.PropertyToID("_FishMaskMode");
 
         private const float TwoPi = Mathf.PI * 2f;
 
@@ -161,6 +162,11 @@ namespace Aquarium.Fish
                 Random = new Unity.Mathematics.Random((uint)Random.Range(1, int.MaxValue)),
             };
             initialHeading = transform.rotation;
+            // 網格有 UV2（魚鰭標記，AQ-91）時讓 shader 讀取；沒有的網格保持全身都是身體。
+            var mesh = GetComponent<MeshFilter>() != null ? GetComponent<MeshFilter>().sharedMesh : null;
+            cachedRenderer.GetPropertyBlock(propertyBlock);
+            propertyBlock.SetFloat(FishMaskModeId, mesh != null && mesh.HasVertexAttribute(UnityEngine.Rendering.VertexAttribute.TexCoord1) ? 1f : 0f);
+            cachedRenderer.SetPropertyBlock(propertyBlock);
             if (!externallySteered)
             {
                 desiredForward = transform.forward;

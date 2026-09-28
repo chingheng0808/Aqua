@@ -65,6 +65,9 @@ namespace Aquarium.Editor.Setup
             public Color FinColor;
             public float FinOpacity, FinStrength;
             public float EyeSmoothness = 0.95f, EyeHighlight = 1.5f;
+            public Vector2 EyePosition = new Vector2(0.88f, 0.35f);
+            public float EyeRadius = 0.04f;
+            public Color Iris = new Color(0.75f, 0.78f, 0.8f);
         }
 
         // 速度以體長／秒思考：巡航約 1 BL/s、衝刺約 3 BL/s，小型魚轉向較靈活。
@@ -85,13 +88,15 @@ namespace Aquarium.Editor.Setup
                 FleeSpeedMultiplier = 2.4f, StartleDuration = 2.5f, StartleTightnessBoost = 0.4f,
                 // 銀色身體、細鱗；側線上一條從眼後延伸到脂鰭前的霓虹藍帶，鰭幾乎透明。
                 // 薄膜干涉：常見的觀看角度（cos ≈ 0.85）下光程約 650 nm（R 一個整波長最暗、B 接近半波長最亮）
-                // → 膜厚 245～270 nm 為藍到青，正面看偏青、斜看往藍紫偏。鱗片法線 0.08（傾角 10° 以內，太強會變成一顆顆亮點）。
+                // → 膜厚 245～270 nm 為藍到青，正面看偏青、斜看往藍紫偏。鱗片法線 0.3（邊緣網紋的傾角約 10°）。
                 Look = new Look
                 {
                     Tint = new Color(0.78f, 0.82f, 0.86f), Smoothness = 0.7f, Metallic = 0.25f,
-                    ScaleSize = 0.04f, ScaleNormal = 0.08f,
+                    ScaleSize = 0.04f, ScaleNormal = 0.3f,
                     Iridescence = 1.2f, Film = new Vector2(245f, 270f), Band = new Vector4(0.2f, 0.18f, 0.95f, 0.3f),
                     FinColor = new Color(0.9f, 0.92f, 0.95f), FinOpacity = 0.35f, FinStrength = 1f,
+                    // 眼睛大（約體長的 9%），虹膜銀藍色。
+                    EyePosition = new Vector2(0.88f, 0.3f), EyeRadius = 0.045f, Iris = new Color(0.72f, 0.8f, 0.88f),
                 },
             },
             new Species
@@ -111,9 +116,11 @@ namespace Aquarium.Editor.Setup
                 Look = new Look
                 {
                     Tint = Color.white, Smoothness = 0.6f, Metallic = 0.1f,
-                    ScaleSize = 0.03f, ScaleNormal = 0.06f,
+                    ScaleSize = 0.03f, ScaleNormal = 0.2f,
                     Iridescence = 0.35f, Film = new Vector2(350f, 550f), Band = new Vector4(0f, 0.6f, 1f, 0.3f),
                     FinColor = new Color(1f, 0.6f, 0.35f), FinOpacity = 0.45f, FinStrength = 1.8f,
+                    // 模型本身的貼圖已經有眼睛，不畫程序化眼睛。
+                    EyeRadius = 0f,
                 },
             },
             new Species
@@ -133,9 +140,11 @@ namespace Aquarium.Editor.Setup
                 Look = new Look
                 {
                     Tint = new Color(0.62f, 0.56f, 0.45f), Smoothness = 0.45f, Metallic = 0.15f,
-                    ScaleSize = 0.05f, ScaleNormal = 0.12f,
+                    ScaleSize = 0.05f, ScaleNormal = 0.4f,
                     Iridescence = 0.4f, Film = new Vector2(280f, 320f), Band = new Vector4(0.1f, 0.5f, 0.95f, 0.2f),
                     FinColor = new Color(0.85f, 0.8f, 0.7f), FinOpacity = 0.6f, FinStrength = 0.8f,
+                    // 眼睛位置偏高（底棲魚），虹膜金褐色。
+                    EyePosition = new Vector2(0.84f, 0.55f), EyeRadius = 0.04f, Iris = new Color(0.62f, 0.52f, 0.35f),
                 },
             },
         };
@@ -206,6 +215,9 @@ namespace Aquarium.Editor.Setup
             serialized.FindProperty("finTransmissionStrength").floatValue = look.FinStrength;
             serialized.FindProperty("eyeSmoothness").floatValue = look.EyeSmoothness;
             serialized.FindProperty("eyeHighlight").floatValue = look.EyeHighlight;
+            serialized.FindProperty("eyePosition").vector2Value = look.EyePosition;
+            serialized.FindProperty("eyeRadius").floatValue = look.EyeRadius;
+            serialized.FindProperty("irisColor").colorValue = look.Iris;
             serialized.ApplyModifiedPropertiesWithoutUndo();
             EditorUtility.SetDirty(appearance);
             return appearance;

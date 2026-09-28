@@ -51,8 +51,9 @@ float FishFilmThickness(float3 body, float2 range)
 }
 
 // ---------------------------------------------------------------
-// 鱗片：以沿身體（z）與高度（y）排成交錯排列的圓鱗，高度場 h² 在每片的後緣（往尾）隆起。
-// 回傳高度場對 (z, y) 的斜率（以一片鱗片的大小為單位，無因次），乘上強度後擾動法線。
+// 鱗片：以沿身體（z）與高度（y）排成交錯排列的鱗片，每片的邊緣是一圈隆起（高斯環），
+// 光線打在鱗片邊緣形成網紋，而不是每片中央一個亮點。環是對稱的，斜率在一個週期內的平均為零。
+// 回傳高度場對 (z, y) 的斜率（以一片鱗片為單位的無因次值，最大約 0.6），乘上強度後擾動法線。
 // scaleSize 為體長的比例、bodyLength 為體長（公尺）。
 // ---------------------------------------------------------------
 float2 FishScaleSlope(float3 positionOS, float bodyLength, float scaleSize)
@@ -62,13 +63,25 @@ float2 FishScaleSlope(float3 positionOS, float bodyLength, float scaleSize)
     // 相鄰兩列錯開半片。
     float row = floor(p.y);
     p.x += 0.5 * fmod(abs(row), 2.0);
-    // 中心略偏頭側（cell 的 +z），半徑 0.45 片，整片落在格子內：不會被格子邊界截斷，
-    // 斜率在一個週期內的平均為零，整條魚的法線不會系統性地偏向一邊。
-    float2 d = frac(p) - float2(0.55, 0.5);
-    float r2 = dot(d, d) / 0.2025;
-    float h = saturate(1.0 - r2);
-    // d(h²)/dp = 2h · (−2d / 0.2025)
-    return (r2 < 1.0) ? (-4.0 * h * d / 0.2025) : float2(0.0, 0.0);
+    float2 d = frac(p) - float2(0.5, 0.5);
+    float dist = length(d);
+    // 以半徑 0.45 片正規化；環的位置在 0.85、寬度 σ² = 0.02，整圈都落在格子內。
+    float r = dist / 0.45;
+    float x = r - 0.85;
+    float f = exp(-x * x / 0.02);
+    float dfdr = f * (-2.0 * x / 0.02);
+    return dist > 1e-5 ? (d / dist) * dfdr * 0.1 : float2(0.0, 0.0);
+}
+
+// 程序化眼睛（AQ-91）：eyePosition = (沿身體 0 尾～1 頭, 高度 -1 腹～1 背)，radius 為體長的比例。
+// 回傳 (r, dz, dy)：r = 到眼睛中心的距離 / 半徑（> 1 在眼睛外），dz、dy 為以半徑正規化的偏移（眼球凸面的法線用）。
+float3 FishEyeCoords(float3 positionOS, float headZ, float tailZ, float2 eyePosition, float radius)
+{
+    float bodyLength = max(headZ - tailZ, 1e-4);
+    float2 center = float2(tailZ + eyePosition.x * bodyLength, eyePosition.y * 0.15 * bodyLength);
+    float r = max(radius * bodyLength, 1e-5);
+    float2 d = (float2(positionOS.z, positionOS.y) - center) / r;
+    return float3(length(d), d);
 }
 
 #endif

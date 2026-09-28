@@ -45,17 +45,20 @@ namespace Aquarium.Fish
             return math.lerp(range.x, range.y, t);
         }
 
-        /// <summary>鱗片高度場 h² 對 (z, y) 的斜率（以一片鱗片為單位，無因次）。</summary>
+        /// <summary>鱗片邊緣的高斯環對 (z, y) 的斜率（以一片鱗片為單位，無因次，最大約 0.6）。</summary>
         public static float2 ScaleSlope(float3 positionOS, float bodyLength, float scaleSize)
         {
             var size = math.max(scaleSize * bodyLength, 1e-5f);
             var p = new float2(positionOS.z, positionOS.y) / size;
             var row = math.floor(p.y);
             p.x += 0.5f * math.fmod(math.abs(row), 2f);
-            var d = math.frac(p) - new float2(0.55f, 0.5f);
-            var r2 = math.dot(d, d) / 0.2025f;
-            var h = math.saturate(1f - r2);
-            return r2 < 1f ? -4f * h * d / 0.2025f : float2.zero;
+            var d = math.frac(p) - new float2(0.5f, 0.5f);
+            var dist = math.length(d);
+            var r = dist / 0.45f;
+            var x = r - 0.85f;
+            var f = math.exp(-x * x / 0.02f);
+            var dfdr = f * (-2f * x / 0.02f);
+            return dist > 1e-5f ? d / dist * dfdr * 0.1f : float2.zero;
         }
     }
 }

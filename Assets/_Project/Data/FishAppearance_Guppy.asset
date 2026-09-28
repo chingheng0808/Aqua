@@ -17,7 +17,7 @@ MonoBehaviour:
   smoothness: 0.6
   metallic: 0.1
   scaleSize: 0.03
-  scaleNormalStrength: 0.06
+  scaleNormalStrength: 0.2
   iridescenceStrength: 0.35
   filmThickness: {x: 350, y: 550}
   iridescenceBand: {x: 0, y: 0.6, z: 1, w: 0.3}
@@ -25,5 +25,8 @@ MonoBehaviour:
   finTransmission: {r: 1, g: 0.6, b: 0.35, a: 1}
   finOpacity: 0.45
   finTransmissionStrength: 1.8
+  eyePosition: {x: 0.88, y: 0.35}
+  eyeRadius: 0
+  irisColor: {r: 0.75, g: 0.78, b: 0.8, a: 1}
   eyeSmoothness: 0.95
   eyeHighlight: 1.5

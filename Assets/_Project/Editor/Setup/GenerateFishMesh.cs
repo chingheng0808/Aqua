@@ -63,12 +63,18 @@ namespace Aquarium.Editor.Setup
             var triangles = new List<int>();
 
             BuildBody(vertices, uvs, triangles);
+            var bodyVertexCount = vertices.Count;
             BuildTailFin(vertices, uvs, triangles);
             BuildDorsalFin(vertices, uvs, triangles);
+
+            // UV2.x = 魚鰭遮罩（AQ-91）：身體 0、魚鰭 1，FishSwim 以此做鰭的透光與半透明，並排除鱗片與虹彩。
+            var masks = new List<Vector2>(vertices.Count);
+            for (var i = 0; i < vertices.Count; i++) masks.Add(new Vector2(i < bodyVertexCount ? 0f : 1f, 0f));
 
             var mesh = new Mesh { name = "Fish_Basic" };
             mesh.SetVertices(vertices);
             mesh.SetUVs(0, uvs);
+            mesh.SetUVs(1, masks);
             mesh.SetTriangles(triangles, 0);
             mesh.RecalculateNormals();
             mesh.RecalculateTangents();
@@ -254,6 +260,11 @@ namespace Aquarium.Editor.Setup
                 // 覆寫既有資產而非重建，GUID 才不會變 ——
                 // 否則每次重新產生都會讓材質與場景的引用斷掉。
                 EditorUtility.CopySerialized(mesh, existing);
+                // CopySerialized 不會重新上傳 GPU 端的頂點配置：新增的 UV2（魚鰭遮罩，AQ-91）在重新開啟專案前
+                // 都讀不到（Unity 會以 UV0 代替缺少的 UV 通道）。重設一次 UV2 讓網格重建頂點配置並上傳。
+                var masks = new List<Vector2>();
+                mesh.GetUVs(1, masks);
+                existing.SetUVs(1, masks);
                 EditorUtility.SetDirty(existing);
             }
             else
