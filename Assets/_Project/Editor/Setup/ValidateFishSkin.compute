@@ -1,0 +1,32 @@
+// Validate Fish Skin 用（AQ-90）：在 GPU 上執行 FishSkin.hlsl，讀回後與 C# 的 FishSkin 比對。
+#pragma kernel SkinParity
+
+#include "../../Shaders/FishSkin.hlsl"
+
+struct SkinSample
+{
+    float3 positionOS;
+    float cosTheta;
+    float headZ;
+    float tailZ;
+    float scaleSize;
+    float thicknessMin;
+    float thicknessMax;
+    float4 band;
+};
+
+StructuredBuffer<SkinSample> _Samples;
+// 每個樣本兩筆：[2i] = (薄膜干涉 RGB, 帶狀遮罩)，[2i+1] = (鱗片斜率 xy, 膜厚, 0)
+RWStructuredBuffer<float4> _Result;
+uint _Count;
+
+[numthreads(64, 1, 1)]
+void SkinParity(uint3 id : SV_DispatchThreadID)
+{
+    if (id.x >= _Count) return;
+    SkinSample s = _Samples[id.x];
+    float3 body = FishBodyCoords(s.positionOS, s.headZ, s.tailZ);
+    float thickness = FishFilmThickness(body, float2(s.thicknessMin, s.thicknessMax));
+    _Result[id.x * 2] = float4(FishThinFilm(s.cosTheta, thickness), FishIridescenceBand(body, s.band));
+    _Result[id.x * 2 + 1] = float4(FishScaleSlope(s.positionOS, body.z, s.scaleSize), thickness, 0.0);
+}

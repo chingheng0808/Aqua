@@ -17,9 +17,9 @@ MonoBehaviour:
   smoothness: 0.45
   metallic: 0.15
   scaleSize: 0.05
-  scaleNormalStrength: 0.5
+  scaleNormalStrength: 0.12
   iridescenceStrength: 0.4
-  filmThickness: {x: 400, y: 520}
+  filmThickness: {x: 280, y: 320}
   iridescenceBand: {x: 0.1, y: 0.5, z: 0.95, w: 0.2}
   iridescenceMask: {fileID: 0}
   finTransmission: {r: 0.85, g: 0.8, b: 0.7, a: 1}

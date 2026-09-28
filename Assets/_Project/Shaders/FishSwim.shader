@@ -31,6 +31,12 @@ Shader "Aquarium/Fish Swim"
         _HeadZ("Head Z (物件空間)", Float) = 0.0268
         _TailZ("Tail Z (物件空間)", Float) = -0.043
         _TailStart("Tail Start (振幅包絡飽和點)", Range(0.1, 1)) = 0.75
+
+        [Header(Skin AQ90 FishAppearance)]
+        _ScaleParams("Scales (x = 鱗片尺寸／體長, y = 法線強度)", Vector) = (0.03, 0, 0, 0)
+        _IridescenceParams("Iridescence (x = 強度, y/z = 膜厚 nm, w = 用遮罩貼圖)", Vector) = (0, 250, 400, 0)
+        _IridescenceBand("Iridescence Band (中心高度, 帶寬, 頭端, 尾端)", Vector) = (0.15, 0.25, 0.9, 0.2)
+        _IridescenceMask("Iridescence Mask (R)", 2D) = "white" {}
     }
 
     SubShader
@@ -46,6 +52,7 @@ Shader "Aquarium/Fish Swim"
         HLSLINCLUDE
         #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
         #include "FishDeform.hlsl"
+        #include "FishSkin.hlsl"
 
         CBUFFER_START(UnityPerMaterial)
             half4 _BaseColor;
@@ -58,6 +65,9 @@ Shader "Aquarium/Fish Swim"
             float _HeadZ;
             float _TailZ;
             float _TailStart;
+            float4 _ScaleParams;
+            float4 _IridescenceParams;
+            float4 _IridescenceBand;
         CBUFFER_END
 
         TEXTURE2D(_BaseMap);
@@ -68,6 +78,8 @@ Shader "Aquarium/Fish Swim"
         SAMPLER(sampler_AOMap);
         TEXTURE2D(_GlossMap);
         SAMPLER(sampler_GlossMap);
+        TEXTURE2D(_IridescenceMask);
+        SAMPLER(sampler_IridescenceMask);
 
         // 逐實例參數：階段 2 大量的魚各自有不同的相位，才不會整群同步擺尾
         UNITY_INSTANCING_BUFFER_START(PerInstance)
@@ -139,6 +151,8 @@ Shader "Aquarium/Fish Swim"
                 // 法線貼圖需要完整的 TBN 才能從切線空間轉到世界空間
                 float3 tangentWS   : TEXCOORD4;
                 float3 bitangentWS : TEXCOORD5;
+                // 變形前的靜止姿態物件座標：鱗片與虹彩的位置跟著身體，不隨擺尾滑動（AQ-90）
+                float3 restOS      : TEXCOORD6;
                 UNITY_VERTEX_INPUT_INSTANCE_ID
             };
 
@@ -151,6 +165,7 @@ Shader "Aquarium/Fish Swim"
                 float3 positionOS = input.positionOS.xyz;
                 float3 normalOS = input.normalOS;
                 float4 tangentOS = input.tangentOS;
+                output.restOS = positionOS;
                 DeformVertex(positionOS, normalOS, tangentOS);
 
                 VertexPositionInputs positionInputs = GetVertexPositionInputs(positionOS);
@@ -200,6 +215,32 @@ Shader "Aquarium/Fish Swim"
                 inputData.normalWS = normalize(TransformTangentToWorld(surfaceData.normalTS, tangentToWorld));
                 inputData.tangentToWorld = tangentToWorld;
                 inputData.viewDirectionWS = GetWorldSpaceNormalizeViewDir(input.positionWS);
+
+                // 魚皮（AQ-90）：鱗片擾動法線；虹彩帶依觀看角度的薄膜干涉色偏移底色並提高金屬度，
+                // 燈光與環境反射都會帶出結構色。參數來自 FishAppearance（強度 0 時完全不影響）。
+                float3 body = FishBodyCoords(input.restOS, _HeadZ, _TailZ);
+                if (_ScaleParams.y > 0.0)
+                {
+                    float2 slope = FishScaleSlope(input.restOS, body.z, _ScaleParams.x) * _ScaleParams.y;
+                    float3 n = inputData.normalWS;
+                    float3 alongWS = TransformObjectToWorldDir(float3(0.0, 0.0, 1.0));
+                    float3 upWS = TransformObjectToWorldDir(float3(0.0, 1.0, 0.0));
+                    alongWS = normalize(alongWS - n * dot(n, alongWS) + 1e-5);
+                    upWS = normalize(upWS - n * dot(n, upWS) + 1e-5);
+                    inputData.normalWS = normalize(n - slope.x * alongWS - slope.y * upWS);
+                }
+                if (_IridescenceParams.x > 0.0)
+                {
+                    half mask = _IridescenceParams.w > 0.5
+                        ? SAMPLE_TEXTURE2D(_IridescenceMask, sampler_IridescenceMask, input.uv).r
+                        : FishIridescenceBand(body, _IridescenceBand);
+                    half k = saturate(mask * _IridescenceParams.x);
+                    float cosView = saturate(dot(inputData.normalWS, inputData.viewDirectionWS));
+                    half3 film = FishThinFilm(cosView, FishFilmThickness(body, _IridescenceParams.yz));
+                    surfaceData.albedo = lerp(surfaceData.albedo, film, k * 0.85h);
+                    surfaceData.metallic = lerp(surfaceData.metallic, 0.85h, k * 0.6h);
+                    surfaceData.smoothness = lerp(surfaceData.smoothness, max(surfaceData.smoothness, 0.8h), k);
+                }
                 inputData.shadowCoord = TransformWorldToShadowCoord(input.positionWS);
                 inputData.fogCoord = input.fogFactor;
                 inputData.bakedGI = SampleSH(inputData.normalWS);

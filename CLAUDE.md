@@ -47,7 +47,7 @@
 - `Aquarium/Setup/Generate Plant Meshes` — 產生程序化水草網格 Art/Meshes/Plants/（紅蝴蝶 4、苦草 3、牛毛氈 4、莫絲 3 個變體），覆寫既有資產並保留 GUID
 - `Aquarium/Setup/Build Plant Species` — 產生／覆寫 Data/Plants/ 下四種水草 PlantProfile（含附生的莫絲）的所有欄位，並建立共用材質 Art/Materials/Plant_Default.mat；自己調的數值請另存資產
 - `Aquarium/Setup/Import Guppy Fish` — 由 Art/Models/Guppy.fbx 產生 Guppy_Mesh 與 Guppy 材質、設定貼圖匯入，並把開啟中場景的 Fish_* 改用孔雀魚（不存檔）
-- `Aquarium/Validation/`（Validate Atmosphere、Fish Motor、Fish Navigation、Fish Responses、Fish Schooling、Neighbor Grid、Plant Sway、Plant Fish Interaction、Aquascape、Camera Modes、Day Cycle）與 `Aquarium/Setup/Validate Fish Flock`（10～200 魚各 60 秒的群游指標）— 停止 Play 後執行的固定步長驗證，結果輸出到 Console，不更動場景與資產
+- `Aquarium/Validation/`（Validate Atmosphere、Fish Motor、Fish Navigation、Fish Responses、Fish Schooling、Neighbor Grid、Plant Sway、Plant Fish Interaction、Aquascape、Camera Modes、Day Cycle、Fish Skin）與 `Aquarium/Setup/Validate Fish Flock`（10～200 魚各 60 秒的群游指標）— 停止 Play 後執行的固定步長驗證，結果輸出到 Console，不更動場景與資產
 - `Aquarium/Capture Screenshot`（Cmd+Alt+S）— 擷取 Game 視窗，存到 Screenshots/ 並覆寫 latest.png
 - `Aquarium/Dev/Frame Limit/`（30 fps、60 fps、不限制）— 限制 Editor Play 模式的幀率，降低主機發熱；預設 60，存在 EditorPrefs（只在本機，不寫入 ProjectSettings），Play 中切換立即生效。量效能前先切到「不限制」
 

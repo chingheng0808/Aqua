@@ -83,12 +83,14 @@ namespace Aquarium.Editor.Setup
                 SeparationWeight = 1.6f, AlignmentWeight = 1.4f, CohesionWeight = 0.8f,
                 SchoolingTightness = 0.9f, MaxNeighbors = 10,
                 FleeSpeedMultiplier = 2.4f, StartleDuration = 2.5f, StartleTightnessBoost = 0.4f,
-                // 銀色身體、細鱗；側線上一條從眼後延伸到脂鰭前的霓虹藍帶（薄膜干涉，膜厚約 280～380 nm 偏藍綠），鰭幾乎透明。
+                // 銀色身體、細鱗；側線上一條從眼後延伸到脂鰭前的霓虹藍帶，鰭幾乎透明。
+                // 薄膜干涉：常見的觀看角度（cos ≈ 0.85）下光程約 650 nm（R 一個整波長最暗、B 接近半波長最亮）
+                // → 膜厚 245～270 nm 為藍到青，正面看偏青、斜看往藍紫偏。鱗片法線 0.08（傾角 10° 以內，太強會變成一顆顆亮點）。
                 Look = new Look
                 {
                     Tint = new Color(0.78f, 0.82f, 0.86f), Smoothness = 0.7f, Metallic = 0.25f,
-                    ScaleSize = 0.04f, ScaleNormal = 0.3f,
-                    Iridescence = 1.2f, Film = new Vector2(280f, 380f), Band = new Vector4(0.2f, 0.18f, 0.95f, 0.3f),
+                    ScaleSize = 0.04f, ScaleNormal = 0.08f,
+                    Iridescence = 1.2f, Film = new Vector2(245f, 270f), Band = new Vector4(0.2f, 0.18f, 0.95f, 0.3f),
                     FinColor = new Color(0.9f, 0.92f, 0.95f), FinOpacity = 0.35f, FinStrength = 1f,
                 },
             },
@@ -109,7 +111,7 @@ namespace Aquarium.Editor.Setup
                 Look = new Look
                 {
                     Tint = Color.white, Smoothness = 0.6f, Metallic = 0.1f,
-                    ScaleSize = 0.03f, ScaleNormal = 0.25f,
+                    ScaleSize = 0.03f, ScaleNormal = 0.06f,
                     Iridescence = 0.35f, Film = new Vector2(350f, 550f), Band = new Vector4(0f, 0.6f, 1f, 0.3f),
                     FinColor = new Color(1f, 0.6f, 0.35f), FinOpacity = 0.45f, FinStrength = 1.8f,
                 },
@@ -127,12 +129,12 @@ namespace Aquarium.Editor.Setup
                 SeparationWeight = 1.8f, AlignmentWeight = 0.3f, CohesionWeight = 0.2f,
                 SchoolingTightness = 0.15f, MaxNeighbors = 4,
                 FleeSpeedMultiplier = 2.6f, StartleDuration = 3f, StartleTightnessBoost = 0.15f,
-                // 青銅色、骨板較大較粗；側面帶一點青綠色的金屬光澤，鰭較不透明。
+                // 青銅色、骨板較大較粗；側面帶一點青綠色的金屬光澤（光程約 800 nm，G 最亮 → 膜厚約 280～320 nm），鰭較不透明。
                 Look = new Look
                 {
                     Tint = new Color(0.62f, 0.56f, 0.45f), Smoothness = 0.45f, Metallic = 0.15f,
-                    ScaleSize = 0.05f, ScaleNormal = 0.5f,
-                    Iridescence = 0.4f, Film = new Vector2(400f, 520f), Band = new Vector4(0.1f, 0.5f, 0.95f, 0.2f),
+                    ScaleSize = 0.05f, ScaleNormal = 0.12f,
+                    Iridescence = 0.4f, Film = new Vector2(280f, 320f), Band = new Vector4(0.1f, 0.5f, 0.95f, 0.2f),
                     FinColor = new Color(0.85f, 0.8f, 0.7f), FinOpacity = 0.6f, FinStrength = 0.8f,
                 },
             },
