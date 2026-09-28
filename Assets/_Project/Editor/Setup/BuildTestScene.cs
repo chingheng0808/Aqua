@@ -335,6 +335,10 @@ namespace Aquarium.Editor.Setup
             RenderSettings.skybox = null;
             RenderSettings.ambientMode = AmbientMode.Flat;
             RenderSettings.ambientLight = new Color(0.04f, 0.045f, 0.055f);
+            // URP 間接光讀取 SH 探針，須與環境色同步並轉為線性空間。
+            var probe = new SphericalHarmonicsL2();
+            probe.AddAmbientLight(RenderSettings.ambientLight.linear);
+            RenderSettings.ambientProbe = probe;
             RenderSettings.fog = false;
         }
 
