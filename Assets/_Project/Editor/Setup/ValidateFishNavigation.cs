@@ -43,6 +43,16 @@ namespace Aquarium.Editor.Setup
                 ValidateSlope(60, 1f, false);
                 ValidateSlope(10, 10f, false);
                 Debug.Log("[AQ-54] 坡地底砂驗證通過：鼠魚 12 條與三種測試魚 6 條各 2 分鐘，60／30 fps 與 10 倍速度 10 fps。魚體頭、尾、中心都不穿進底下的底砂、零硬夾回、俯仰與轉向上限通過，鼠魚沿坡貼底游到後段。");
+                foreach (var fps in new[] { 60, 30 })
+                {
+                    ValidateInsideClearance(fps, "Assets/_Project/Data/FishProfile_Corydoras.asset", SwimObstacleShape.Box, false);
+                    ValidateInsideClearance(fps, "Assets/_Project/Data/FishProfile_Corydoras.asset", SwimObstacleShape.Sphere, false);
+                    ValidateInsideClearance(fps, "Assets/_Project/Data/FishProfile_NeonTetra.asset", SwimObstacleShape.Box, false);
+                    ValidateInsideClearance(fps, "Assets/_Project/Data/FishProfile_Corydoras.asset", SwimObstacleShape.Box, true);
+                    ValidateInsideClearance(fps, "Assets/_Project/Data/FishProfile_NeonTetra.asset", SwimObstacleShape.Box, true);
+                    ValidateShowcasePocket(fps);
+                }
+                Debug.Log("[AQ-99] 障礙物留白脫困驗證通過：鼠魚與燈科魚生在造景物留白內（含夾在造景物與前玻璃之間、兩邊留白重疊，以及 Showcase 石頭與沉木圍成的口袋），航向略朝向或正對障礙物，60／30 fps 都在時限內恢復游速並離開留白，零硬夾回。");
             }
             catch (Exception exception)
             {
@@ -392,6 +402,222 @@ namespace Aquarium.Editor.Setup
                 Object.DestroyImmediate(root);
                 foreach (var profile in profiles)
                     if (profile != null) Object.DestroyImmediate(profile);
+            }
+        }
+
+        /// <summary>
+        /// 魚生在造景物的避讓留白內（AQ-99）。每條魚單獨模擬，離表面只有 0.6 倍留白，
+        /// 航向從幾乎平行表面（朝內 10°）到正對表面，底層與中層各一條：
+        /// 2 秒內要恢復游速（正對表面時要先轉約 90°），時限內魚中心要離開留白，全程零硬夾回。
+        ///
+        /// nearGlass 重現 Showcase 卡住的情況：造景物離前玻璃 1.9 倍留白，兩邊的留白重疊，
+        /// 魚夾在中間離造景物 0.7 倍留白。缸壁最後處理，把期望方向壓回略朝向造景物；
+        /// 修正前限速因此永遠是 0，魚停在原地。修正後要沿表面滑出夾縫。
+        /// </summary>
+        private static void ValidateInsideClearance(int fps, string profilePath, SwimObstacleShape shape, bool nearGlass)
+        {
+            var source = AssetDatabase.LoadAssetAtPath<FishProfile>(profilePath);
+            Require(source != null, "請先執行 Build Fish Species");
+            var bodyLength = source.BodyLength;
+            var clearance = Mathf.Max(
+                FishNavigationSettings.Default.ClearanceBodyLengths * bodyLength,
+                bodyLength * 0.9f + source.WaveAmplitude + source.MaxTurnBend);
+            var timeLimit = nearGlass ? 12f : 4f;
+            var slowestExit = 0f;
+            var cases = 0;
+            foreach (var azimuth in nearGlass ? new[] { 180f } : new[] { 0f, 90f, 200f, 300f })
+            foreach (var inward in new[] { 10f, 35f, 90f })
+            foreach (var level in new[] { 0f, 0.5f })
+            {
+                cases++;
+                UnityEngine.Random.InitState(9900 + fps + cases);
+                var root = new GameObject("__AQ99Validation") { hideFlags = HideFlags.HideAndDontSave };
+                FishProfile profile = null;
+                try
+                {
+                    root.transform.position = new Vector3(0f, 0.7f, 0f);
+                    var bounds = root.AddComponent<SwimBounds>();
+                    bounds.Configure(new Vector3(0.9f, 0.45f, 0.45f), 0.008f, 0.05f, 0.03f);
+                    var water = bounds.WorldBounds;
+                    var school = root.AddComponent<FishSchool>();
+                    school.Configure(bounds);
+
+                    // 放在底砂上的石頭：盒子 14×10×12 cm 斜 25°（貼近玻璃時不斜），或半徑 6 cm、中心略低於底層魚的球。
+                    var rock = new GameObject("Rock");
+                    rock.transform.SetParent(root.transform);
+                    var rockZ = nearGlass ? water.min.z + clearance * 1.9f + 0.06f : water.center.z;
+                    if (shape == SwimObstacleShape.Box)
+                    {
+                        rock.transform.position = new Vector3(water.center.x, water.min.y + 0.05f, rockZ);
+                        rock.transform.rotation = Quaternion.Euler(0f, nearGlass ? 0f : 25f, 0f);
+                        rock.transform.localScale = new Vector3(0.14f, 0.1f, 0.12f);
+                    }
+                    else
+                    {
+                        rock.transform.position = new Vector3(water.center.x, water.min.y + 0.01f, rockZ);
+                        rock.transform.localScale = Vector3.one * 0.12f;
+                    }
+                    var obstacle = rock.AddComponent<SwimObstacle>();
+                    obstacle.Configure(school, shape);
+                    school.RegisterObstacle(obstacle);
+                    var data = obstacle.Bake();
+
+                    profile = Object.Instantiate(source);
+                    var centerBounds = CenterBounds(bounds, profile);
+                    // 從障礙物中心沿方位角往外，找到離表面指定倍數留白的位置。
+                    var direction = Quaternion.Euler(0f, azimuth, 0f) * Vector3.forward;
+                    var y = Mathf.Lerp(centerBounds.min.y + 0.002f, rock.transform.position.y + 0.06f, level);
+                    var origin = new Vector3(data.Center.x, y, data.Center.z);
+                    var start = origin;
+                    for (var t = 0f; t < 0.5f; t += 0.0005f)
+                    {
+                        start = origin + direction * t;
+                        if (data.Distance(start, out _) >= clearance * (nearGlass ? 0.7f : 0.6f)) break;
+                    }
+                    Require(centerBounds.Contains(start), "測試起點在缸壁留白外");
+                    data.Distance(start, out var normal);
+                    var outward = new Vector3(normal.x, 0f, normal.z).normalized;
+                    var tangent = Vector3.Cross(Vector3.up, outward);
+                    var heading = tangent * Mathf.Cos(inward * Mathf.Deg2Rad) - outward * Mathf.Sin(inward * Mathf.Deg2Rad);
+
+                    var fish = new GameObject("Probe");
+                    fish.transform.SetParent(root.transform);
+                    fish.transform.position = start;
+                    fish.transform.rotation = Quaternion.LookRotation(heading, Vector3.up);
+                    fish.AddComponent<MeshRenderer>().sharedMaterial = AssetDatabase.LoadAssetAtPath<Material>(SetupFishMotorTest.MaterialPath);
+                    var motor = fish.AddComponent<FishMotor>();
+                    Set(motor, "profile", profile);
+                    Set(motor, "currentResponse", 0f);
+                    var agent = fish.AddComponent<FishAgent>();
+                    agent.Configure(school, 4111 + cases * 17);
+                    typeof(FishMotor).GetMethod("Awake", Flags).Invoke(motor, null);
+                    Require(school.Register(agent) == 0, "註冊槽位與預期不符");
+
+                    var step = typeof(FishSchool).GetMethod("Simulate", Flags);
+                    var args = new object[] { 1f / fps };
+                    var movedAt = -1f;
+                    var exitedAt = -1f;
+                    for (var frame = 0; frame < timeLimit * fps && exitedAt < 0f; frame++)
+                    {
+                        step.Invoke(school, args);
+                        var time = (frame + 1f) / fps;
+                        if (movedAt < 0f && motor.Speed > 0.2f * profile.CruiseSpeed) movedAt = time;
+                        if (data.Distance(fish.transform.position, out _) >= clearance - 1e-4f) exitedAt = time;
+                        Require(school.HardClampCount == 0, "脫困時觸發硬夾回");
+                    }
+                    var label = $"{fps} fps／{source.name}／{shape}{(nearGlass ? "／貼近玻璃" : "")}／方位 {azimuth}°、朝內 {inward}°、{(level > 0f ? "中層" : "底層")}";
+                    Require(movedAt >= 0f && movedAt <= 2f, $"魚在留白內被限速卡住：{label}，2 秒內游速未恢復（目前 {motor.Speed * 100f:F2} cm/s）");
+                    Require(exitedAt >= 0f, $"魚沒有離開留白：{label}，{timeLimit} 秒後離障礙物表面 {data.Distance(fish.transform.position, out _) * 100f:F2} cm（留白 {clearance * 100f:F2} cm）");
+                    slowestExit = Mathf.Max(slowestExit, exitedAt);
+                }
+                finally
+                {
+                    var temporarySchool = root.GetComponent<FishSchool>();
+                    if (temporarySchool != null) temporarySchool.ReleaseBuffers();
+                    Object.DestroyImmediate(root);
+                    if (profile != null) Object.DestroyImmediate(profile);
+                }
+            }
+            Debug.Log($"[AQ-99] {fps} fps／{source.name}／{shape}{(nearGlass ? "／貼近玻璃" : "")}：{cases} 個起始狀態都脫離留白，最慢 {slowestExit:F2} 秒");
+        }
+
+        /// <summary>
+        /// Showcase 實測卡住的口袋（AQ-99）：鼠魚在兩顆青龍石與沉木之間，貼著青龍石 2 的留白邊界、
+        /// 略在青龍石 0 的留白內。造景物的法線都帶向上分量，舊的切線（水平 side 投影到法線平面）
+        /// 因此大幅朝下，把魚壓向底砂，水平方向又轉不出去，限速為 0、俯仰逐幀上下翻轉。
+        /// 避障盒的中心、旋轉與半尺寸取自 Showcase 烘出的資料，缸底與 Showcase 該處的底砂幾乎同高（0.758／0.759 m）。
+        /// 修正後魚先沿表面滑行，在口袋深處停住時由卡住保險接手、轉向開闊處游出。
+        /// 要求 2 秒內恢復游速、15 秒內游離起點 5 cm 以上且曾離開所有留白、
+        /// 連續停住不超過 2.5 秒（保險 1 秒後啟動，加上最多約 1.5 秒的原地轉身），全程零硬夾回。
+        /// </summary>
+        private static void ValidateShowcasePocket(int fps)
+        {
+            var boxes = new[]
+            {
+                // 青龍石 2、青龍石 0、沉木 Obstacle_10／11／0／4
+                (new Vector3(-0.07727921f, 0.8165117f, 0.0257934555f), new Quaternion(0.0362310372f, 0.177242413f, -0.09476748f, 0.9789237f), new Vector3(0.0491626672f, 0.07989107f, 0.04666852f)),
+                (new Vector3(-0.179935724f, 0.77509284f, -0.0509450249f), new Quaternion(0f, 0.819152f, 0f, -0.57357645f), new Vector3(0.0264827479f, 0.035885103f, 0.027500879f)),
+                (new Vector3(-0.2420382f, 0.794114f, 0.1231393f), new Quaternion(0.126973644f, 0.9345658f, 0.3100674f, -0.119677231f), new Vector3(0.00720000034f, 0.00720000034f, 0.0221551266f)),
+                (new Vector3(-0.246316507f, 0.790119767f, 0.159183443f), new Quaternion(-0.192529455f, -0.2066944f, -0.147360235f, 0.9478898f), new Vector3(0.00720000127f, 0.007200001f, 0.0223504119f)),
+                (new Vector3(-0.242592379f, 0.8214001f, 0.158898875f), new Quaternion(-0.500772953f, -0.208511859f, -0.25027895f, 0.801941156f), new Vector3(0.0099f, 0.009899999f, 0.0449555926f)),
+                (new Vector3(-0.245623738f, 0.863832235f, 0.185068518f), new Quaternion(-0.450851232f, -0.153116822f, -0.197267413f, 0.8569562f), new Vector3(0.00467775f, 0.0046777497f, 0.0349524f)),
+            };
+            var source = AssetDatabase.LoadAssetAtPath<FishProfile>("Assets/_Project/Data/FishProfile_Corydoras.asset");
+            Require(source != null, "請先執行 Build Fish Species");
+            var clearance = Mathf.Max(
+                FishNavigationSettings.Default.ClearanceBodyLengths * source.BodyLength,
+                source.BodyLength * 0.9f + source.WaveAmplitude + source.MaxTurnBend);
+            var root = new GameObject("__AQ99Pocket") { hideFlags = HideFlags.HideAndDontSave };
+            FishProfile profile = null;
+            try
+            {
+                // 與 Showcase 相同的水平範圍與水面，缸底 0.758 m。
+                root.transform.position = new Vector3(0f, 0.7f, 0f);
+                var bounds = root.AddComponent<SwimBounds>();
+                bounds.Configure(new Vector3(0.9f, 0.45f, 0.45f), 0.008f, 0.05f, 0.03f);
+                var school = root.AddComponent<FishSchool>();
+                school.Configure(bounds);
+                var data = new FishObstacleData[boxes.Length];
+                for (var i = 0; i < boxes.Length; i++)
+                {
+                    var rock = new GameObject("Obstacle" + i);
+                    rock.transform.SetParent(root.transform);
+                    rock.transform.SetPositionAndRotation(boxes[i].Item1, boxes[i].Item2);
+                    var obstacle = rock.AddComponent<SwimObstacle>();
+                    obstacle.ConfigureBox(school, Vector3.zero, boxes[i].Item3 * 2f);
+                    school.RegisterObstacle(obstacle);
+                    data[i] = obstacle.Bake();
+                }
+
+                profile = Object.Instantiate(source);
+                var fish = new GameObject("Probe");
+                fish.transform.SetParent(root.transform);
+                var start = new Vector3(-0.199946791f, 0.8286149f, 0.0263988283f);
+                fish.transform.SetPositionAndRotation(start, Quaternion.LookRotation(new Vector3(0.839578f, -0.09070933f, 0.535612464f), Vector3.up));
+                fish.AddComponent<MeshRenderer>().sharedMaterial = AssetDatabase.LoadAssetAtPath<Material>(SetupFishMotorTest.MaterialPath);
+                var motor = fish.AddComponent<FishMotor>();
+                Set(motor, "profile", profile);
+                Set(motor, "currentResponse", 0f);
+                var agent = fish.AddComponent<FishAgent>();
+                agent.Configure(school, 9701 + 4 * 137);
+                typeof(FishMotor).GetMethod("Awake", Flags).Invoke(motor, null);
+                Require(school.Register(agent) == 0, "註冊槽位與預期不符");
+                Require(CenterBounds(bounds, profile).Contains(start), "口袋起點在缸壁留白外");
+
+                var step = typeof(FishSchool).GetMethod("Simulate", Flags);
+                var args = new object[] { 1f / fps };
+                var movedAt = -1f;
+                var exitedAt = -1f;
+                var farthest = 0f;
+                var stalledSince = 0f;
+                var longestStall = 0f;
+                for (var frame = 0; frame < 15 * fps; frame++)
+                {
+                    step.Invoke(school, args);
+                    var time = (frame + 1f) / fps;
+                    var position = fish.transform.position;
+                    var moving = motor.Speed > 0.2f * profile.CruiseSpeed;
+                    if (movedAt < 0f && moving) movedAt = time;
+                    if (moving) stalledSince = time;
+                    longestStall = Mathf.Max(longestStall, time - stalledSince);
+                    var nearest = float.PositiveInfinity;
+                    foreach (var box in data) nearest = Mathf.Min(nearest, box.Distance(position, out _));
+                    if (exitedAt < 0f && nearest >= clearance - 1e-4f) exitedAt = time;
+                    farthest = Mathf.Max(farthest, (position - start).magnitude);
+                    Require(school.HardClampCount == 0, "口袋脫困時觸發硬夾回");
+                }
+                var label = $"{fps} fps／Showcase 口袋";
+                Require(movedAt >= 0f && movedAt <= 2f, $"魚在留白內被限速卡住：{label}，2 秒內游速未恢復（目前 {motor.Speed * 100f:F2} cm/s）");
+                Require(exitedAt >= 0f && farthest > 0.05f, $"魚沒有游出口袋：{label}，15 秒內最遠離起點 {farthest * 100f:F2} cm");
+                Require(longestStall <= 2.5f, $"魚在口袋裡停住太久：{label}，最長連續 {longestStall:F2} 秒");
+                Debug.Log($"[AQ-99] {label}：{movedAt:F2} 秒恢復游速、{exitedAt:F2} 秒離開所有留白，最長連續停住 {longestStall:F2} 秒，最遠離起點 {farthest * 100f:F1} cm");
+            }
+            finally
+            {
+                var temporarySchool = root.GetComponent<FishSchool>();
+                if (temporarySchool != null) temporarySchool.ReleaseBuffers();
+                Object.DestroyImmediate(root);
+                if (profile != null) Object.DestroyImmediate(profile);
             }
         }
 

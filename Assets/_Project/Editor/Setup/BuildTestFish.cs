@@ -105,7 +105,7 @@ namespace Aquarium.Editor.Setup
             var substrate = school.Substrate;
             var random = new System.Random(seed);
             var world = bounds.WorldBounds;
-            // 起始位置要離開造景物的避讓距離：魚在留白內且略朝向障礙物時會被限速到 0（AQ-99），
+            // 起始位置要離開造景物的避讓距離：生在留白內的魚開場就要先轉身滑出來（AQ-99 之後不會再卡住），
             // 底棲魚貼近底砂、最容易生在石頭旁邊。
             var obstacles = Object.FindObjectsByType<SwimObstacle>();
             var clearance = Mathf.Max(profile.BodyLength * 1.1f, profile.BodyLength * .9f + profile.WaveAmplitude + profile.MaxTurnBend) + .015f;

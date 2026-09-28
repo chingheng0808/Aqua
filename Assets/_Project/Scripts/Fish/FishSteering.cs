@@ -166,6 +166,10 @@ namespace Aquarium.Fish
         public float StartleLevel;
         public float3 FleeDirection;
         public uint LastStartleSequence;
+        /// <summary>速度上限連續低於停住門檻的時間（AQ-99）。</summary>
+        public float StallTime;
+        /// <summary>脫困模式的剩餘時間，大於 0 時期望方向改朝開闊處（AQ-99）。</summary>
+        public float EscapeTime;
 
         public static FishNavState Create(int seed)
         {
@@ -402,6 +406,16 @@ namespace Aquarium.Fish
             direction -= wallNormal * math.min(0f, math.dot(direction, wallNormal)) * urgency;
             direction += wall * p.AvoidanceWeight;
 
+            // 卡住保險（AQ-99）：各項力剛好互相抵消時（石頭與沉木圍成的口袋、造景物貼近玻璃），
+            // 期望方向可能一直指向障礙物或隨航向逐幀翻轉，魚被限速在原地。停住超過 StallSeconds 後
+            // 改朝開闊處游一段：方向只看位置、不看航向，所以不會翻轉；魚轉離障礙物後限速自然解除。
+            if (nav.EscapeTime > 0f)
+            {
+                nav.EscapeTime -= deltaTime;
+                var escape = EscapeDirection(position, p, obstacles, obstacleCount, min, max, postureMin.y, postureMax.y);
+                if (math.lengthsq(escape) > 1e-6f) direction = escape;
+            }
+
             // 正面朝牆時給側向轉彎一個確定方向，避免 180 度方向的旋轉軸不穩定。
             if (math.dot(math.normalizesafe(direction), forward) < -0.85f)
             {
@@ -422,10 +436,47 @@ namespace Aquarium.Fish
             var verticalLimit = math.length(horizontal) * math.min(p.MaxPitchTangent, pitchTangent);
             direction.y = math.clamp(direction.y, -verticalLimit, verticalLimit);
 
+            var speedLimit = math.min(math.min(neighborSpeedLimit, plantLimit),
+                math.min(obstacleLimit, SpeedLimit(position, forward, postureMin, postureMax, p, deltaTime)));
+            // 只計造景物造成的停住：貼底的鼠魚常被缸底限速壓得很低，那是缸壁投影會自行解開的正常滑行。
+            var stalled = obstacleLimit <= speedLimit && speedLimit < p.BurstSpeed * StallSpeedFraction;
+            nav.StallTime = stalled ? nav.StallTime + deltaTime : 0f;
+            if (nav.StallTime >= StallSeconds)
+            {
+                nav.EscapeTime = EscapeSeconds;
+                nav.StallTime = 0f;
+            }
+
             navStates[i] = nav;
             desiredForwards[i] = math.normalizesafe(direction);
-            speedLimits[i] = math.min(math.min(neighborSpeedLimit, plantLimit),
-                math.min(obstacleLimit, SpeedLimit(position, forward, postureMin, postureMax, p, deltaTime)));
+            speedLimits[i] = speedLimit;
+        }
+
+        /// <summary>造景物造成的速度上限低於爆發速度的這個比例就算停住（AQ-99）。</summary>
+        private const float StallSpeedFraction = .05f;
+        /// <summary>連續停住多久進入脫困模式（秒）。</summary>
+        private const float StallSeconds = 1f;
+        /// <summary>脫困模式持續時間（秒）。</summary>
+        private const float EscapeSeconds = 2f;
+
+        /// <summary>
+        /// 脫困方向：附近造景物（避讓距離內，越深越強）與缸壁的外法線加權和，再加一點向上 ——
+        /// 缸內開闊處通常在上方，底棲魚貼著底砂時水平方向常被石頭與沉木包住。
+        /// </summary>
+        private static float3 EscapeDirection(float3 position, in FishSteeringParams p,
+            NativeArray<FishObstacleData> obstacles, int count, float3 min, float3 max, float minY, float maxY)
+        {
+            var escape = Up * .3f;
+            for (var o = 0; o < count; o++)
+            {
+                var distance = obstacles[o].Distance(position, out var normal) - p.ClearanceRadius;
+                escape += normal * math.clamp(1f - distance / p.AvoidanceDistance, 0f, 2f);
+            }
+            escape += new float3(
+                WallWeight(position.x - min.x, p.AvoidanceDistance) - WallWeight(max.x - position.x, p.AvoidanceDistance),
+                WallWeight(position.y - minY, p.VerticalAvoidanceDistance) - WallWeight(maxY - position.y, p.VerticalAvoidanceDistance),
+                WallWeight(position.z - min.z, p.AvoidanceDistance) - WallWeight(max.z - position.z, p.AvoidanceDistance));
+            return escape;
         }
 
         /// <summary>
@@ -462,7 +513,14 @@ namespace Aquarium.Fish
                 var distance = obstacle.Distance(position, out var normal) - p.ClearanceRadius;
                 var toward = -math.dot(forward, normal);
                 if (toward > .001f)
-                    speedLimit = math.min(speedLimit, math.max(0f, distance) * math.min(turnRate * .6f, .7f / dt) / toward);
+                {
+                    var limit = math.max(0f, distance) * math.min(turnRate * .6f, .7f / dt) / toward;
+                    // 留白內只靠接近速率限速會得到 0（AQ-99）：魚夾在造景物與玻璃之間、兩邊留白重疊時，
+                    // 缸壁最後處理，會把期望方向壓回略朝向造景物，魚永遠停在原地。
+                    // 航向接近切線時保留滑行速度，朝內的分量只有 speed × toward，魚能沿表面滑出留白。
+                    var slide = p.BurstSpeed * SlideSpeedFraction * math.saturate(1f - toward / SlideMaxToward);
+                    speedLimit = math.min(speedLimit, math.max(limit, slide));
+                }
                 var weight = 0f;
                 for (var sample = 0; sample <= 4; sample++)
                 {
@@ -478,12 +536,30 @@ namespace Aquarium.Fish
                 var sideDot = math.dot(side, normal);
                 side *= math.abs(sideDot) > .05f ? math.sign(sideDot) : ((seed & 1u) == 0u ? 1f : -1f);
                 // 投影成障礙物表面的切線，持續繞行而不是停在正前方。
-                var tangent = math.normalizesafe(math.cross(normal, math.cross(side, normal)));
+                // 切線留在水平面（AQ-99）：水平的 side 投影到帶向上分量的法線平面時，切線會大幅朝下，
+                // 把貼底的鼠魚壓向底砂、水平方向轉不出去。上下交給法線與缸底閃避，繞行只負責水平繞過造景物；
+                // 法線本來就水平時（盒子側面）結果與原本相同，法線朝正上方時 side 本身就是切線。
+                var flatNormal = math.normalizesafe(new float3(normal.x, 0f, normal.z));
+                var tangent = math.lengthsq(flatNormal) > 0f
+                    ? math.normalizesafe(side - flatNormal * math.dot(side, flatNormal))
+                    : side;
                 cruise -= normal * math.min(0f, math.dot(cruise, normal)) * weight;
-                force += (normal + tangent * 1.2f) * (weight * p.AvoidanceWeight);
+                // 已經在留白內時法線優先，越深推得越強，把魚推出留白而不是只沿表面繞行。
+                var inside = math.saturate(-distance / math.max(p.ClearanceRadius, 1e-4f));
+                // 背對障礙物時 side 與法線幾乎垂直，切線的左右每轉一度就翻一次，期望方向逐幀左右切換，
+                // 魚在缸壁留白邊界原地抖動、被限速到 0（AQ-99）。背離時依左右判斷的明確程度淡出切線，
+                // 大小隨 |sideDot| 連續歸零，翻面時不會跳動；朝向或平行障礙物時維持原本的繞行。
+                var away = math.saturate(-toward / .2f);
+                var orbit = 1.2f * math.lerp(1f, math.saturate(math.abs(sideDot) / .3f), away);
+                force += (normal * (1f + 2f * inside) + tangent * orbit) * (weight * p.AvoidanceWeight);
             }
             return force;
         }
+
+        /// <summary>留白內航向接近切線時保留的滑行速度，以爆發速度的倍數表示（AQ-99）。</summary>
+        private const float SlideSpeedFraction = .5f;
+        /// <summary>保留滑行速度的航向上限：航向朝向障礙物的分量達到此值（約偏入表面 30°）時滑行速度降為 0。</summary>
+        private const float SlideMaxToward = .5f;
 
         /// <summary>
         /// Boids 三法則。只和同種魚成群，鄰居由呼叫端先查好放在暫存區的 [offset, offset + neighborCount)。
