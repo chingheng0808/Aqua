@@ -139,9 +139,10 @@ namespace Aquarium.Editor.Setup
                 // 青銅色、骨板較大較粗；側面帶一點青綠色的金屬光澤（光程約 800 nm，G 最亮 → 膜厚約 280～320 nm），鰭較不透明。
                 Look = new Look
                 {
-                    Tint = new Color(0.62f, 0.56f, 0.45f), Smoothness = 0.45f, Metallic = 0.15f,
-                    ScaleSize = 0.05f, ScaleNormal = 0.4f,
-                    Iridescence = 0.4f, Film = new Vector2(280f, 320f), Band = new Vector4(0.1f, 0.5f, 0.95f, 0.2f),
+                    // AQ-93：原本色調太暗、虹彩範圍太大，整條魚呈深青色；調成灰青銅色，只在體側帶一點青綠光澤，骨板網紋也減弱。
+                    Tint = new Color(0.72f, 0.65f, 0.52f), Smoothness = 0.45f, Metallic = 0.15f,
+                    ScaleSize = 0.05f, ScaleNormal = 0.25f,
+                    Iridescence = 0.2f, Film = new Vector2(280f, 320f), Band = new Vector4(0.1f, 0.5f, 0.95f, 0.2f),
                     FinColor = new Color(0.85f, 0.8f, 0.7f), FinOpacity = 0.6f, FinStrength = 0.8f,
                     // 眼睛位置偏高（底棲魚），虹膜金褐色。
                     EyePosition = new Vector2(0.84f, 0.55f), EyeRadius = 0.04f, Iris = new Color(0.62f, 0.52f, 0.35f),
