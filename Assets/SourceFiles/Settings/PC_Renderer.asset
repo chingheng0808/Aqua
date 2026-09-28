@@ -27,7 +27,8 @@ MonoBehaviour:
   m_RendererFeatures:
   - {fileID: 7833122117494664109}
   - {fileID: 3797287219159563078}
-  m_RendererFeatureMap: ad6b866f10d7b46c46fb22609bacb234l
+  - {fileID: 5551005210897726747}
+  m_RendererFeatureMap: ad6b866f10d7b46c46fb22609bacb2341bbde62dd421094dl
   xrSystemData: {fileID: 0}
   postProcessData: {fileID: 11400000, guid: 41439944d30ece34e96484bdb6645b55, type: 2}
   m_AssetVersion: 3
@@ -73,6 +74,20 @@ MonoBehaviour:
   volumetricShader: {fileID: 4800000, guid: 2ae1e9be9780e4700a535fd8c7b5a2a1, type: 3}
   causticsBakeShader: {fileID: 4800000, guid: 0b9a45f8ea7d8486496cefe3d0f92f50, type: 3}
   injectionPoint: 400
+--- !u!114 &5551005210897726747
+MonoBehaviour:
+  m_ObjectHideFlags: 1
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: a2094c282cb914c209645c6a28190073, type: 3}
+  m_Name: FishFinFeature
+  m_EditorClassIdentifier: Aquarium.Runtime::Aquarium.Rendering.FishFinFeature
+  m_Active: 1
+  injectionPoint: 350
 --- !u!114 &7833122117494664109
 MonoBehaviour:
   m_ObjectHideFlags: 1

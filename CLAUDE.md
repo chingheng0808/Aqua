@@ -30,7 +30,7 @@
 
 ## 現有選單工具（Aquarium/）
 以下皆可重複執行，重跑結果一致
-- `Aquarium/Setup/Configure URP` — 校正所有 RP Asset 的 Depth/Opaque Texture、HDR，以及 Renderer 的 Forward+
+- `Aquarium/Setup/Configure URP` — 校正所有 RP Asset 的 Depth/Opaque Texture、HDR、HDR 調色（Color Grading Mode = High Dynamic Range、LUT 32），以及 Renderer 的 Forward+ 與 Renderer Feature（水中光學、半透明魚鰭）
 - `Aquarium/Setup/Build Test Scene` — 重建 Assets/_Project/Scenes/AquariumTest.unity（90×45×45 公分魚缸與四角矽利康接縫、前低後高的高度場底砂與水草泥材質、缸架、房間、燈具、攝影機）；內容與既有檔案只差 fileID 時保留原檔，不產生 git diff
 - `Aquarium/Setup/Build Atmosphere Scene` — 以 Build Test Scene 的流程重建 Assets/_Project/Scenes/AquariumAtmosphere.unity，再加入階段 4 氛圍與光柱；同樣只差 fileID 時保留原檔
 - `Aquarium/Setup/Build Aquascape Scene` — 以 Build Atmosphere Scene 的流程重建 Assets/_Project/Scenes/AquariumAquascape.unity（14 條燈科魚），再以固定種子加入示範造景物與水草（後景苦草、中景紅蝴蝶、前景牛毛氈、沉木上的莫絲）、魚推開水草的擾動場，以及造景模式（Tab 切換、擺放工具、水草筆刷、復原／重做、自動存讀檔）；階段 5 的驗收場景，同樣只差 fileID 時保留原檔

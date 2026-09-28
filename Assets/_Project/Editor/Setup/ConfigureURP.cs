@@ -81,6 +81,7 @@ namespace Aquarium.Editor.Setup
                 }
 
                 EnsureUnderwaterFeature(rendererData, changes);
+                EnsureFishFinFeature(rendererData, changes);
             }
 
             if (changes.Count == 0)
@@ -96,9 +97,6 @@ namespace Aquarium.Editor.Setup
         /// <summary>
         /// 確保 Renderer 上有水中光學 Renderer Feature（AQ-27/34），並指定 shader 參照
         /// （Hidden shader 沒被材質引用時不會進 build，靠序列化參照保留）。
-        ///
-        /// 加入方式比照 URP 的 ScriptableRendererDataEditor.AddComponent：
-        /// 存成 sub-asset，並同步 m_RendererFeatures 與 m_RendererFeatureMap。
         /// </summary>
         private static void EnsureUnderwaterFeature(UniversalRendererData rendererData, List<string> changes)
         {
@@ -140,6 +138,27 @@ namespace Aquarium.Editor.Setup
             feature.Shader = shader;
             feature.VolumetricShader = volumetricShader;
             feature.CausticsBakeShader = causticsBakeShader;
+            AddFeature(rendererData, feature);
+            changes.Add($"{rendererData.name}：加入水中吸收 Renderer Feature");
+        }
+
+        /// <summary>確保 Renderer 上有半透明魚鰭的 Renderer Feature（AQ-94）。</summary>
+        private static void EnsureFishFinFeature(UniversalRendererData rendererData, List<string> changes)
+        {
+            foreach (var existing in rendererData.rendererFeatures)
+                if (existing is FishFinFeature) return;
+            var feature = ScriptableObject.CreateInstance<FishFinFeature>();
+            feature.name = nameof(FishFinFeature);
+            AddFeature(rendererData, feature);
+            changes.Add($"{rendererData.name}：加入半透明魚鰭 Renderer Feature");
+        }
+
+        /// <summary>
+        /// 加入方式比照 URP 的 ScriptableRendererDataEditor.AddComponent：
+        /// 存成 sub-asset，並同步 m_RendererFeatures 與 m_RendererFeatureMap。
+        /// </summary>
+        private static void AddFeature(UniversalRendererData rendererData, ScriptableRendererFeature feature)
+        {
             AssetDatabase.AddObjectToAsset(feature, rendererData);
             AssetDatabase.TryGetGUIDAndLocalFileIdentifier(feature, out _, out long localId);
 
@@ -154,7 +173,6 @@ namespace Aquarium.Editor.Setup
 
             rendererData.SetDirty();
             EditorUtility.SetDirty(rendererData);
-            changes.Add($"{rendererData.name}：加入水中吸收 Renderer Feature");
         }
 
         /// <summary>
