@@ -1,5 +1,6 @@
 using System;
 using Aquarium.Aquascape;
+using Aquarium.Tank;
 using Unity.Cinemachine;
 using UnityEngine;
 using UnityEngine.InputSystem;
@@ -15,12 +16,14 @@ namespace Aquarium.Viewing
         Macro,
         /// <summary>跟拍：沿玻璃跟著一條魚移動（AQ-80）。</summary>
         Follow,
+        /// <summary>作品構圖：以前玻璃內框填滿畫面。</summary>
+        Portrait,
     }
 
     /// <summary>
     /// 觀賞攝影機架構（AQ-77）：主攝影機掛 CinemachineBrain，每個模式一台 CinemachineCamera，
     /// 以優先權切換、由 Brain 的預設 blend 平滑過渡。按鍵在 Input Actions 的 Viewing 動作表：
-    /// 1 正面觀賞、2 微距、3 跟拍、C 依序循環。
+    /// 1 正面觀賞、2 微距、3 跟拍、4 作品構圖、C 依序循環。
     ///
     /// 造景模式（Tab）啟用時切回正面觀賞並停用 Brain，交給 AquascapeCamera 操作主攝影機；
     /// 離開後 AquascapeCamera 平滑回到正面觀賞的位置，回到後才重新啟用 Brain，交接不跳鏡。
@@ -36,6 +39,12 @@ namespace Aquarium.Viewing
         [SerializeField] private CinemachineCamera frontCamera;
         [SerializeField] private CinemachineCamera macroCamera;
         [SerializeField] private CinemachineCamera followCamera;
+        [SerializeField] private CinemachineCamera portraitCamera;
+        [SerializeField] private SwimBounds portraitBounds;
+        [Range(20f, 75f)] [SerializeField] private float portraitHorizontalFov = 50f;
+        [Range(3f, 5f)] [SerializeField] private float portraitPitch = 4f;
+        [Range(0.01f, 0.03f)] [SerializeField] private float portraitCrop = 0.02f;
+        [SerializeField] private float portraitHeightOffset = 0.02f;
         [SerializeField] private InputActionAsset actions;
         [Tooltip("造景模式；未指定時用場景中啟用的 AquascapeMode")]
         [SerializeField] private AquascapeMode aquascape;
@@ -49,7 +58,7 @@ namespace Aquarium.Viewing
         private bool suspended;
         private AquascapeCamera aquascapeCamera;
         private InputActionMap viewingMap;
-        private InputAction frontAction, macroAction, followAction, cycleAction;
+        private InputAction frontAction, macroAction, followAction, portraitAction, cycleAction;
         private bool ownsMap;
 
         public ViewMode Mode => mode;
@@ -64,6 +73,7 @@ namespace Aquarium.Viewing
             {
                 case ViewMode.Macro: return macroCamera;
                 case ViewMode.Follow: return followCamera;
+                case ViewMode.Portrait: return portraitCamera;
                 default: return frontCamera;
             }
         }
@@ -78,6 +88,29 @@ namespace Aquarium.Viewing
             actions = inputActions;
             aquascape = aquascapeMode;
             ApplyBlend();
+        }
+
+        public void ConfigurePortrait(CinemachineCamera camera, SwimBounds bounds)
+        {
+            portraitCamera = camera;
+            portraitBounds = bounds;
+            UpdatePortraitFraming();
+        }
+
+        public void UpdatePortraitFraming()
+        {
+            if (portraitCamera == null || portraitBounds == null || brain == null) return;
+            var output = brain.GetComponent<Camera>();
+            var aspect = Mathf.Max(0.1f, output.aspect);
+            var bounds = portraitBounds.WorldBounds;
+            var halfWidth = bounds.extents.x / (1f + 2f * portraitCrop);
+            var distance = halfWidth / Mathf.Tan(portraitHorizontalFov * Mathf.Deg2Rad * 0.5f);
+            var target = new Vector3(bounds.center.x, bounds.center.y + portraitHeightOffset, bounds.min.z);
+            portraitCamera.transform.rotation = Quaternion.Euler(portraitPitch, 0f, 0f);
+            portraitCamera.transform.position = target - portraitCamera.transform.forward * distance;
+            var lens = portraitCamera.Lens;
+            lens.FieldOfView = 2f * Mathf.Atan(halfWidth / (distance * aspect)) * Mathf.Rad2Deg;
+            portraitCamera.Lens = lens;
         }
 
         private void OnEnable()
@@ -107,6 +140,7 @@ namespace Aquarium.Viewing
 
         private void Update()
         {
+            UpdatePortraitFraming();
             // 造景攝影機回到觀賞位置後才交還 Brain。
             if (!suspended || brain == null) return;
             if (aquascape != null && aquascape.IsActive) return;
@@ -119,6 +153,7 @@ namespace Aquarium.Viewing
         /// <summary>切換模式；active 的相機提高優先權，Brain 以預設 blend 過渡。</summary>
         public void SetMode(ViewMode viewMode)
         {
+            if (viewMode == ViewMode.Portrait) UpdatePortraitFraming();
             mode = viewMode;
             foreach (ViewMode candidate in Enum.GetValues(typeof(ViewMode)))
             {
@@ -133,7 +168,7 @@ namespace Aquarium.Viewing
             ModeChanged?.Invoke(viewMode);
         }
 
-        /// <summary>依 正面 → 微距 → 跟拍 循環。</summary>
+        /// <summary>依 正面 → 微距 → 跟拍 → 作品構圖 循環。</summary>
         public void Cycle() => SetMode((ViewMode)(((int)mode + 1) % Enum.GetValues(typeof(ViewMode)).Length));
 
         private void OnAquascapeChanged(bool active)
@@ -166,10 +201,12 @@ namespace Aquarium.Viewing
             frontAction = viewingMap.FindAction("CameraFront");
             macroAction = viewingMap.FindAction("CameraMacro");
             followAction = viewingMap.FindAction("CameraFollow");
+            portraitAction = viewingMap.FindAction("CameraPortrait");
             cycleAction = viewingMap.FindAction("CameraCycle");
             if (frontAction != null) frontAction.performed += OnFront;
             if (macroAction != null) macroAction.performed += OnMacro;
             if (followAction != null) followAction.performed += OnFollow;
+            if (portraitAction != null) portraitAction.performed += OnPortrait;
             if (cycleAction != null) cycleAction.performed += OnCycle;
             // 沒有造景模式管理動作表時自己啟用（造景模式會在進出時切換 Viewing／Aquascape）。
             if (aquascape == null && !viewingMap.enabled)
@@ -184,15 +221,17 @@ namespace Aquarium.Viewing
             if (frontAction != null) frontAction.performed -= OnFront;
             if (macroAction != null) macroAction.performed -= OnMacro;
             if (followAction != null) followAction.performed -= OnFollow;
+            if (portraitAction != null) portraitAction.performed -= OnPortrait;
             if (cycleAction != null) cycleAction.performed -= OnCycle;
             if (ownsMap && viewingMap != null) viewingMap.Disable();
             ownsMap = false;
-            frontAction = macroAction = followAction = cycleAction = null;
+            frontAction = macroAction = followAction = portraitAction = cycleAction = null;
         }
 
         private void OnFront(InputAction.CallbackContext context) => SetMode(ViewMode.Front);
         private void OnMacro(InputAction.CallbackContext context) => SetMode(ViewMode.Macro);
         private void OnFollow(InputAction.CallbackContext context) => SetMode(ViewMode.Follow);
+        private void OnPortrait(InputAction.CallbackContext context) => SetMode(ViewMode.Portrait);
         private void OnCycle(InputAction.CallbackContext context) => Cycle();
     }
 }

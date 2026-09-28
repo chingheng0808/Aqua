@@ -105,6 +105,9 @@ namespace Aquarium.Editor.Setup
                 AssetDatabase.LoadAssetAtPath<UnityEngine.InputSystem.InputActionAsset>(BuildAquascapeAssets.InputActionsPath),
                 Object.FindAnyObjectByType<AquascapeMode>());
             rig.SetMode(ViewMode.Front);
+            var portrait = CreateCamera("CM_Portrait", cameras, camera.transform.position, camera.transform.rotation, 30f, camera);
+            rig.ConfigurePortrait(portrait, swim);
+            rig.SetMode(ViewMode.Front);
 
             var school = Object.FindAnyObjectByType<FishSchool>();
             var corydoras = AssetDatabase.LoadAssetAtPath<FishProfile>("Assets/_Project/Data/FishProfile_Corydoras.asset");
@@ -118,7 +121,7 @@ namespace Aquarium.Editor.Setup
             BuildDayCycle(root.transform, grading);
             BuildBackdrop(root.transform, swim);
 
-            Debug.Log("[Aquarium] Build Showcase Scene：觀賞攝影機（正面觀賞、微距、跟拍）已建立；按 1／2／3／C 切換，F 換目標魚。");
+            Debug.Log("[Aquarium] Build Showcase Scene：觀賞攝影機（正面觀賞、微距、跟拍、作品構圖）已建立；按 1／2／3／4／C 切換，F 換目標魚。");
             return root;
         }
 

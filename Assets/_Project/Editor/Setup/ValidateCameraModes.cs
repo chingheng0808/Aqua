@@ -14,7 +14,7 @@ namespace Aquarium.Editor.Setup
     /// <summary>
     /// 觀賞攝影機的固定步長驗證（AQ-77）：在開啟中的 AquariumShowcase 執行，Brain 暫時改成 ManualUpdate 逐幀推進。
     /// ① 每個模式切換後，過渡中途位於兩台相機之間，過渡結束時主攝影機與該模式的相機一致，且在前玻璃外。
-    /// ② C 依序循環三個模式。
+    /// ② C 依序循環四個模式。
     /// ③ 造景模式：進入時切回正面並暫停 Brain；離開後造景攝影機回到正面觀賞位置，才交還 Brain，交接不跳鏡。
     /// 結束後還原攝影機、模式與 Brain 設定，不更動場景檔。
     /// </summary>
@@ -63,7 +63,7 @@ namespace Aquarium.Editor.Setup
 
                 rig.SetMode(ViewMode.Front);
                 Advance(3f);
-                foreach (var mode in new[] { ViewMode.Macro, ViewMode.Follow, ViewMode.Front })
+                foreach (var mode in new[] { ViewMode.Macro, ViewMode.Follow, ViewMode.Portrait, ViewMode.Front })
                 {
                     var from = cameraTransform.position;
                     var target = rig.CameraFor(mode);
@@ -86,15 +86,34 @@ namespace Aquarium.Editor.Setup
                     reports.Add($"{mode} 距前玻璃 {(frontGlassZ - cameraTransform.position.z) * 100f:F0} cm");
                 }
 
-                // C 循環：正面 → 微距 → 跟拍 → 正面。
+                // C 循環：正面 → 微距 → 跟拍 → 作品構圖 → 正面。
                 rig.SetMode(ViewMode.Front);
                 var order = new List<ViewMode>();
-                for (var i = 0; i < 3; i++)
+                for (var i = 0; i < 4; i++)
                 {
                     rig.Cycle();
                     order.Add(rig.Mode);
                 }
-                Require(order[0] == ViewMode.Macro && order[1] == ViewMode.Follow && order[2] == ViewMode.Front, $"循環順序錯誤：{string.Join("→", order)}");
+                Require(order[0] == ViewMode.Macro && order[1] == ViewMode.Follow && order[2] == ViewMode.Portrait && order[3] == ViewMode.Front, $"循環順序錯誤：{string.Join("→", order)}");
+                var outputCamera = brain.GetComponent<Camera>();
+                var savedAspect = outputCamera.aspect;
+                try
+                {
+                    foreach (var aspect in new[] { 16f / 9f, 4f / 3f, 21f / 9f })
+                    {
+                        outputCamera.aspect = aspect;
+                        rig.SetMode(ViewMode.Portrait);
+                        Advance(3f);
+                        var bounds = swim.WorldBounds;
+                        var y = bounds.center.y + 0.02f;
+                        var left = outputCamera.WorldToViewportPoint(new Vector3(bounds.min.x, y, bounds.min.z));
+                        var right = outputCamera.WorldToViewportPoint(new Vector3(bounds.max.x, y, bounds.min.z));
+                        Require(Mathf.Abs(left.x) <= 0.031f && Mathf.Abs(right.x - 1f) <= 0.031f,
+                            $"作品構圖邊界錯誤（aspect {aspect:F2}，左右 {left.x:F3}/{right.x:F3}）");
+                        Require(outputCamera.transform.position.z < bounds.min.z - 0.05f, "作品相機不在前玻璃外");
+                    }
+                }
+                finally { outputCamera.aspect = savedAspect; rig.UpdatePortraitFraming(); }
 
                 var aquascapeReport = "場景沒有造景模式，略過交接檢查";
                 var aquascapeCamera = brain.GetComponent<AquascapeCamera>();
