@@ -53,8 +53,9 @@ namespace Aquarium.Editor.Setup
             public Look Look;
 
             /// <summary>
-            /// 外部模型的名稱（AQ-97）：Import Fish Models 由 Art/Models/Fish/&lt;名稱&gt;.fbx 產生的 Fish_&lt;名稱&gt; 網格與材質；
-            /// 尚未匯入時留空，沿用共用的 Fish_Basic。
+            /// 物種網格的名稱：Art/Meshes/Fish_&lt;名稱&gt;.asset 與 Art/Materials/Fish_&lt;名稱&gt;.mat。
+            /// 外部模型由 Import Fish Models 產生（AQ-97），程序化的由 Generate Fish Mesh 產生（AQ-96）；
+            /// 留空或資產還不存在時沿用共用的 Fish_Basic。
             /// </summary>
             public string Model;
         }
@@ -89,6 +90,8 @@ namespace Aquarium.Editor.Setup
             {
                 FileName = "FishProfile_NeonTetra",
                 Summary = "燈科魚：緊密群游、泳層中段",
+                // 專屬的程序化網格（AQ-96）：Generate Fish Mesh 產生的 Fish_NeonTetra，細長、全長 3.5 cm，有脂鰭與臀鰭。
+                Model = "NeonTetra",
                 BodyLength = 0.035f, StrideLength = 0.65f,
                 MinSpeed = 0.012f, CruiseSpeed = 0.035f, BurstSpeed = 0.12f, BurstAcceleration = 0.7f,
                 BurstDuration = 0.25f, BurstIntervalMin = 0.6f, BurstIntervalMax = 1.6f, DragCoefficient = 1.4f,

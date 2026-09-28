@@ -44,5 +44,5 @@ MonoBehaviour:
   wanderPitchRange: 0
   wanderFrequency: 0.15
   appearance: {fileID: 11400000, guid: 01eddf9ebc3054e6182b233e6bf747f7, type: 2}
-  mesh: {fileID: 0}
-  material: {fileID: 0}
+  mesh: {fileID: 4300000, guid: 14283573f95aa4b1085a7a8b7ef04eac, type: 2}
+  material: {fileID: 2100000, guid: 3acba9a5ad0d44de6aca496b3d335a48, type: 2}

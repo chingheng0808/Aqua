@@ -214,18 +214,21 @@ namespace Aquarium.Editor.Setup
         }
 
         /// <summary>
-        /// 魚鰭遮罩（AQ-91）：Fish_Basic 網格有 UV2，身體頂點為 0、魚鰭頂點為 1；
-        /// 尾鰭（身體後端之後）與背鰭（身體頂端之上）的頂點都標成魚鰭。
+        /// 魚鰭遮罩（AQ-91）：程序化網格（Fish_Basic、AQ-96 的 Fish_NeonTetra）有 UV2，身體頂點為 0、魚鰭頂點為 1；
+        /// 尾鰭（身體後端之後）、背鰭與脂鰭（身體頂端之上）、臀鰭（身體底部之下）的頂點都標成魚鰭。
         /// </summary>
-        private static string ValidateFinMask()
+        private static string ValidateFinMask() =>
+            ValidateFinMask("Fish_Basic") + "；" + ValidateFinMask("Fish_NeonTetra");
+
+        private static string ValidateFinMask(string name)
         {
-            var mesh = AssetDatabase.LoadAssetAtPath<Mesh>("Assets/_Project/Art/Meshes/Fish_Basic.asset");
-            Require(mesh != null, "找不到 Fish_Basic 網格，請先執行 Generate Fish Mesh");
-            Require(mesh.HasVertexAttribute(UnityEngine.Rendering.VertexAttribute.TexCoord1), "Fish_Basic 沒有 UV2 魚鰭遮罩");
+            var mesh = AssetDatabase.LoadAssetAtPath<Mesh>($"Assets/_Project/Art/Meshes/{name}.asset");
+            Require(mesh != null, $"找不到 {name} 網格，請先執行 Generate Fish Mesh");
+            Require(mesh.HasVertexAttribute(UnityEngine.Rendering.VertexAttribute.TexCoord1), $"{name} 沒有 UV2 魚鰭遮罩");
             var masks = new System.Collections.Generic.List<Vector2>();
             mesh.GetUVs(1, masks);
             var vertices = mesh.vertices;
-            float bodyTail = float.PositiveInfinity, bodyTop = float.NegativeInfinity;
+            float bodyTail = float.PositiveInfinity, bodyTop = float.NegativeInfinity, bodyBottom = float.PositiveInfinity;
             var fins = 0;
             for (var i = 0; i < vertices.Length; i++)
             {
@@ -233,12 +236,13 @@ namespace Aquarium.Editor.Setup
                 if (masks[i].x > 0.5f) { fins++; continue; }
                 bodyTail = math.min(bodyTail, vertices[i].z);
                 bodyTop = math.max(bodyTop, vertices[i].y);
+                bodyBottom = math.min(bodyBottom, vertices[i].y);
             }
             for (var i = 0; i < vertices.Length; i++)
-                if (vertices[i].z < bodyTail - 1e-4f || vertices[i].y > bodyTop + 1e-4f)
+                if (vertices[i].z < bodyTail - 1e-4f || vertices[i].y > bodyTop + 1e-4f || vertices[i].y < bodyBottom - 1e-4f)
                     Require(masks[i].x > 0.5f, $"身體範圍外的頂點沒有標成魚鰭（{vertices[i]}）");
             Require(fins > 0, "沒有任何魚鰭頂點");
-            return $"Fish_Basic 魚鰭遮罩：{fins}／{vertices.Length} 個頂點為魚鰭，身體範圍外的都已標記";
+            return $"{name} 魚鰭遮罩：{fins}／{vertices.Length} 個頂點為魚鰭，身體範圍外的都已標記";
         }
 
         private static float HueDistance(float3 a, float3 b)
