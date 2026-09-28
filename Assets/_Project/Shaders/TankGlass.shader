@@ -9,6 +9,12 @@ Shader "Aquarium/TankGlass"
         _ReflectionStrength("Reflection Strength", Range(0, 3)) = 0.8
         _Smoothness("Reflection Smoothness", Range(0, 1)) = 0.92
         _RefractionStrength("Refraction Strength", Range(0, 1)) = 0.45
+        // AQ-85 玻璃邊緣：邊緣帶內的光沿玻璃平面走得遠，吸收成青綠色；折射偏移依波長拆開成彩邊。
+        [Toggle] _EdgeEffects("Edge Effects", Float) = 1
+        _EdgeWidth("Edge Width (m)", Range(0.001, 0.02)) = 0.008
+        _EdgeAbsorption("Edge Path Multiplier", Range(0, 50)) = 20
+        _Dispersion("Edge Dispersion (relative)", Range(0, 0.2)) = 0.06
+        _EdgeGuideDistance("Edge Light Guide Distance (m)", Range(0, 0.2)) = 0.04
     }
 
     SubShader
@@ -42,6 +48,11 @@ Shader "Aquarium/TankGlass"
                 half _ReflectionStrength;
                 half _Smoothness;
                 float _RefractionStrength;
+                float _EdgeEffects;
+                float _EdgeWidth;
+                float _EdgeAbsorption;
+                float _Dispersion;
+                float _EdgeGuideDistance;
             CBUFFER_END
 
             struct Attributes
@@ -56,6 +67,8 @@ Shader "Aquarium/TankGlass"
                 float4 positionCS : SV_POSITION;
                 float3 positionWS : TEXCOORD0;
                 half3 normalWS : TEXCOORD1;
+                float3 positionOS : TEXCOORD2;
+                nointerpolation float3 paneSize : TEXCOORD3;
                 UNITY_VERTEX_INPUT_INSTANCE_ID
             };
 
@@ -68,6 +81,9 @@ Shader "Aquarium/TankGlass"
                 output.positionCS = position.positionCS;
                 output.positionWS = position.positionWS;
                 output.normalWS = TransformObjectToWorldNormal(input.normalOS);
+                output.positionOS = input.positionOS.xyz;
+                output.paneSize = float3(length(unity_ObjectToWorld._m00_m10_m20),
+                    length(unity_ObjectToWorld._m01_m11_m21), length(unity_ObjectToWorld._m02_m12_m22));
                 return output;
             }
 
@@ -108,7 +124,14 @@ Shader "Aquarium/TankGlass"
 
                 // 厚度 / cosθ：側視時光在玻璃內走得更長，紅藍通道比綠光吸收得快。
                 float pathLength = _GlassThickness / max(cosTheta, 0.08);
-                half3 glassTransmittance = exp(-max(_GlassAbsorption.rgb, 0.0) * pathLength);
+                // 忽略最薄軸，只在玻璃平面的實際邊界計算額外吸收與色散。
+                float3 edgeDistance = (0.5 - abs(input.positionOS)) * input.paneSize;
+                float smallest = min(input.paneSize.x, min(input.paneSize.y, input.paneSize.z));
+                edgeDistance += step(input.paneSize, smallest + 0.0001) * 10;
+                float nearestEdge = min(edgeDistance.x, min(edgeDistance.y, edgeDistance.z));
+                float edge = (1 - smoothstep(0, _EdgeWidth, nearestEdge)) * _EdgeEffects;
+                // 邊緣帶等同從側面看進玻璃：光在玻璃平面內走的距離遠大於厚度，超白玻璃調低吸收即可變淡。
+                half3 glassTransmittance = exp(-max(_GlassAbsorption.rgb, 0.0) * pathLength * (1 + edge * _EdgeAbsorption));
 
                 // 玻璃兩側各是什麼介質：沿法線往兩側探一小段，落在水體內就是水。
                 // 前玻璃從外面看是 空氣→玻璃→水；隔著水看到的後玻璃、側玻璃則是 水→玻璃→空氣，折射方向相反。
@@ -133,7 +156,8 @@ Shader "Aquarium/TankGlass"
                 float2 straightUV = ProjectUV(input.positionWS + incident * distanceBehind);
                 float2 bentUV = ProjectUV(input.positionWS + throughFar * distanceBehind
                     + throughGlass * pathLength);
-                float2 sampleUV = clamp(uv + (bentUV - straightUV) * _RefractionStrength, 0.001, 0.999);
+                float2 refractionOffset = (bentUV - straightUV) * _RefractionStrength;
+                float2 sampleUV = clamp(uv + refractionOffset, 0.001, 0.999);
 
                 // 螢幕空間折射只能拿畫面上已有的像素：取樣點必須和玻璃背後是同一種介質，
                 // 否則（例如前玻璃邊緣取到缸外的房間）退回不折射的位置。
@@ -142,10 +166,30 @@ Shader "Aquarium/TankGlass"
                     bool sampleHasDepth;
                     float3 sampledPosition = SceneWorldPosition(sampleUV, sampleHasDepth);
                     bool sampleInWater = sampleHasDepth && InsideWater(sampledPosition, 0.01);
-                    sampleUV = sampleInWater == farIsWater ? sampleUV : uv;
+                    bool keepRefraction = sampleInWater == farIsWater;
+                    sampleUV = keepRefraction ? sampleUV : uv;
+                    refractionOffset = keepRefraction ? refractionOffset : 0;
                 }
                 // opaque texture 由 CopyColor 產生，已含水中吸收、體積光與水面（WaterSurfacePass）。
-                half3 transmitted = SampleSceneColor(sampleUV) * glassTransmittance;
+                half3 transmitted = SampleSceneColor(sampleUV);
+                // 中央面只取樣一次，邊緣帶才多取三次。
+                [branch] if (edge > 0.001)
+                {
+                    // 導光：從側面看進玻璃邊緣時，看到的是缸內光線在玻璃平面內全反射導過來的影像，
+                    // 以「沿玻璃平面往內一小段」的畫面近似，暗房中邊緣也能呈現青綠色。
+                    float3 nearestAxis = step(edgeDistance, nearestEdge + 1e-5);
+                    float3 inwardOS = -sign(input.positionOS) * nearestAxis;
+                    float3 inwardWS = SafeNormalize(TransformObjectToWorldDir(inwardOS, false));
+                    float2 guidedUV = ProjectUV(input.positionWS + inwardWS * _EdgeGuideDistance) + refractionOffset;
+                    // 邊緣色散：紅光折射得少、藍光折射得多，偏移量與主折射成比例，彩邊寬度隨視角與背景距離連續變化。
+                    float2 dispersionOffset = refractionOffset * _Dispersion;
+                    half3 guided;
+                    guided.r = SampleSceneColor(clamp(guidedUV - dispersionOffset, 0.001, 0.999)).r;
+                    guided.g = SampleSceneColor(clamp(guidedUV, 0.001, 0.999)).g;
+                    guided.b = SampleSceneColor(clamp(guidedUV + dispersionOffset, 0.001, 0.999)).b;
+                    transmitted = lerp(transmitted, guided, edge);
+                }
+                transmitted *= glassTransmittance;
 
                 // 玻璃／空氣 n≈1.5／1.0，Schlick F0≈0.04；全反射時反射率 = 1。
                 half fresnel = 0.04h + 0.96h * pow(1.0h - cosTheta, 5.0h);

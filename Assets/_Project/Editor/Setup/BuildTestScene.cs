@@ -177,6 +177,18 @@ namespace Aquarium.Editor.Setup
             var glassCenterOffset = halfDepth - GlassThickness * 0.5f;
             var sideCenterOffset = halfWidth - GlassThickness * 0.5f;
 
+            var seams = new GameObject("SiliconeSeams").transform;
+            seams.SetParent(tank.transform, false);
+            foreach (var x in new[] { -1f, 1f })
+                foreach (var z in new[] { -1f, 1f })
+                {
+                    var seam = CreateBox($"Seam_{x}_{z}", seams,
+                        new Vector3(x * (halfWidth - GlassThickness), StandHeight + TankHeight * 0.5f, z * (halfDepth - GlassThickness)),
+                        new Vector3(0.003f, TankHeight - GlassThickness, 0.003f), materials.Silicone);
+                    Object.DestroyImmediate(seam.GetComponent<Collider>());
+                    seam.GetComponent<Renderer>().shadowCastingMode = ShadowCastingMode.Off;
+                }
+
             // 底面
             CreateBox("Bottom", glass.transform,
                 position: new Vector3(0f, StandHeight + GlassThickness * 0.5f, 0f),
@@ -392,6 +404,7 @@ namespace Aquarium.Editor.Setup
             public Material Wall;
             public Material Stand;
             public Material Glass;
+            public Material Silicone;
             public Material Substrate;
             public Material WaterSurface;
             public Material FixtureEmissive;
@@ -419,6 +432,8 @@ namespace Aquarium.Editor.Setup
                     shaderName: SubstrateShader),
                 WaterSurface = SaveWaterSurfaceMaterial(),
                 Glass = SaveTankGlassMaterial(),
+                Silicone = SaveMaterial("TestScene_Silicone", new Color(0.22f, 0.25f, 0.24f, 0.45f),
+                    smoothness: 0.6f, shaderName: "Aquarium/TankSilicone"),
                 FixtureEmissive = SaveMaterial("TestScene_Fixture", new Color(0.9f, 0.95f, 1f), smoothness: 0.5f,
                     emission: new Color(0.9f, 0.96f, 1f) * 1.5f),
             };
