@@ -24,6 +24,14 @@ namespace Aquarium.Editor.Setup
         /// <summary>水草撒點的空間格：邊長要大於最大的間距。</summary>
         private const float CellSize = 0.03f;
 
+        /// <summary>
+        /// 示範造景的間距倍率（AQ-103）：乘在 PlantProfile.MinSpacing 上，株數約與倍率平方成反比，
+        /// 1.12 倍約少 20%，讓石頭、沉木與底砂多露出一些。只影響示範造景，玩家的水草筆刷仍用原本的間距。
+        /// 撒點是填滿式的 dart throwing，減少嘗試次數不會等比減少株數，所以改間距。
+        /// 間距乘上倍率後不可超過 CellSize，鄰居查詢只看 3×3 格。
+        /// </summary>
+        private const float DemoSpacingScale = 1.12f;
+
         [MenuItem("Aquarium/Setup/Build Aquascape Scene")]
         public static void Run()
         {
@@ -150,8 +158,9 @@ namespace Aquarium.Editor.Setup
                 if (!HardscapeObject.Raycast(new Ray(origin, Vector3.down), 3f, null, out var hit, out _, out var hitObject) ||
                     hitObject != item || hit.normal.y < 0.25f) continue;
                 var tooClose = false;
+                var spacing = moss.MinSpacing * DemoSpacingScale;
                 foreach (var other in placed)
-                    if ((other - hit.point).sqrMagnitude < moss.MinSpacing * moss.MinSpacing) { tooClose = true; break; }
+                    if ((other - hit.point).sqrMagnitude < spacing * spacing) { tooClose = true; break; }
                 if (tooClose) continue;
                 placed.Add(hit.point);
                 var host = item.transform;
@@ -266,7 +275,7 @@ namespace Aquarium.Editor.Setup
                 if (Mathf.Abs(p.x - origin.x) > half.x - 0.01f || Mathf.Abs(p.y - origin.z) > half.y - 0.01f) return;
                 foreach (var zone in keepOut)
                     if ((p - new Vector2(zone.x, zone.z)).sqrMagnitude < zone.y * zone.y) return;
-                var spacing = profile.MinSpacing;
+                var spacing = profile.MinSpacing * DemoSpacingScale;
                 var cell = new Vector2Int(Mathf.FloorToInt(p.x / CellSize), Mathf.FloorToInt(p.y / CellSize));
                 for (var dz = -1; dz <= 1; dz++)
                 for (var dx = -1; dx <= 1; dx++)
