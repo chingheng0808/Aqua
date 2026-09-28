@@ -507,9 +507,23 @@ namespace Aquarium.Fish
             var force = float3.zero;
             var turnRate = math.max(.01f, math.radians(p.MaxTurnRate));
             var reach = math.max(p.BodyLength * 2f, speed * p.LookAheadSeconds + speed / turnRate);
+            // 逐組合併（AQ-102）：同一個造景物的避障盒在陣列中相鄰，推力取「依權重加權平均的方向 × 組內最大權重」。
+            // 單一避障盒的組與原本完全相同；沉木由十幾個小盒子組成，不再同時給魚好幾份推力，方向也在盒子之間連續。
+            var group = int.MinValue;
+            var groupForce = float3.zero;
+            var groupWeight = 0f;
+            var groupMax = 0f;
             for (var o = 0; o < count; o++)
             {
                 var obstacle = obstacles[o];
+                if (obstacle.Group != group)
+                {
+                    force += FlushGroup(groupForce, groupWeight, groupMax);
+                    group = obstacle.Group;
+                    groupForce = float3.zero;
+                    groupWeight = 0f;
+                    groupMax = 0f;
+                }
                 var distance = obstacle.Distance(position, out var normal) - p.ClearanceRadius;
                 var toward = -math.dot(forward, normal);
                 if (toward > .001f)
@@ -551,10 +565,16 @@ namespace Aquarium.Fish
                 // 大小隨 |sideDot| 連續歸零，翻面時不會跳動；朝向或平行障礙物時維持原本的繞行。
                 var away = math.saturate(-toward / .2f);
                 var orbit = 1.2f * math.lerp(1f, math.saturate(math.abs(sideDot) / .3f), away);
-                force += (normal * (1f + 2f * inside) + tangent * orbit) * (weight * p.AvoidanceWeight);
+                groupForce += (normal * (1f + 2f * inside) + tangent * orbit) * (weight * p.AvoidanceWeight);
+                groupWeight += weight;
+                groupMax = math.max(groupMax, weight);
             }
-            return force;
+            return force + FlushGroup(groupForce, groupWeight, groupMax);
         }
+
+        /// <summary>一組避障盒的合力：加權總和除以權重和（加權平均的方向與大小），再乘組內最大權重。</summary>
+        private static float3 FlushGroup(float3 weightedForce, float weightSum, float weightMax) =>
+            weightSum > 0f ? weightedForce * (weightMax / weightSum) : float3.zero;
 
         /// <summary>留白內航向接近切線時保留的滑行速度，以爆發速度的倍數表示（AQ-99）。</summary>
         private const float SlideSpeedFraction = .5f;

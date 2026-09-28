@@ -1,3 +1,4 @@
+using Aquarium.Aquascape;
 using Aquarium.Fish;
 using Unity.Mathematics;
 using UnityEngine;
@@ -15,7 +16,26 @@ namespace Aquarium.Tank
         [SerializeField] private Vector3 center;
         [Min(0.001f)] [SerializeField] private float radius = 0.5f;
         [SerializeField] private Vector3 size = Vector3.one;
+        [Tooltip("同一組的避障盒只給魚一份推力（AQ-102）；留空時自動取父層的造景物，沒有就自成一組")]
+        [SerializeField] private Object group;
         internal FishSchool School => school;
+
+        /// <summary>
+        /// 群組的擁有者（AQ-102）：沉木由多個小避障盒組成，魚靠近時不能同時受到每個盒子各一份推力。
+        /// 明確指定的優先，其次是父層的 HardscapeObject，都沒有時以自己為一組。
+        /// </summary>
+        internal Object GroupOwner
+        {
+            get
+            {
+                if (group != null) return group;
+                var hardscape = GetComponentInParent<HardscapeObject>();
+                return hardscape != null ? hardscape : this;
+            }
+        }
+
+        /// <summary>把這個避障盒與其他共用同一個擁有者的盒子歸為一組（AQ-102）。</summary>
+        public void SetGroup(Object owner) => group = owner;
 
         public void Configure(FishSchool target, SwimObstacleShape geometry)
         {
@@ -76,6 +96,8 @@ namespace Aquarium.Tank
         public quaternion Rotation;
         public float3 HalfSize;
         public float Radius;
+        /// <summary>群組索引（AQ-102），由 FishSchool 烘焙時填入；同組的資料在陣列中相鄰。</summary>
+        public int Group;
 
         // 球／OBB 的有號距離及外法線，內部為負值。
         internal float Distance(float3 point, out float3 normal)

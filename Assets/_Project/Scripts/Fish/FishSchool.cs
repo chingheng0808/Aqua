@@ -236,6 +236,9 @@ namespace Aquarium.Fish
 
         [System.NonSerialized] private int count;
         [System.NonSerialized] private SwimObstacle[] obstacles = new SwimObstacle[8];
+        // 烘焙時的群組暫存（AQ-102），與 obstacles 同長度，只在容量不足時重新配置。
+        [System.NonSerialized] private Object[] obstacleGroupOwners = new Object[8];
+        [System.NonSerialized] private int[] obstacleGroups = new int[8];
         [System.NonSerialized] private int obstacleCount;
         // 受驚事件的環形緩衝，gather Job 直接讀。
         [System.NonSerialized] private NativeArray<StartleEvent> startles;
@@ -680,7 +683,32 @@ namespace Aquarium.Fish
             }
             if (!obstacleData.IsCreated || obstacleData.Length < obstacleCount)
                 Resize(ref obstacleData, Mathf.Max(8, obstacleCount), 0);
-            for (var i = 0; i < obstacleCount; i++) obstacleData[i] = obstacles[i].Bake();
+            if (obstacleGroups.Length < obstacleCount)
+            {
+                System.Array.Resize(ref obstacleGroups, obstacles.Length);
+                System.Array.Resize(ref obstacleGroupOwners, obstacles.Length);
+            }
+
+            // 依群組重排（AQ-102）：同一個造景物的避障盒相鄰，steering 逐組合併推力，Job 內不必配置暫存。
+            var groupCount = 0;
+            for (var i = 0; i < obstacleCount; i++)
+            {
+                var owner = obstacles[i].GroupOwner;
+                var group = 0;
+                while (group < groupCount && obstacleGroupOwners[group] != owner) group++;
+                if (group == groupCount) obstacleGroupOwners[groupCount++] = owner;
+                obstacleGroups[i] = group;
+            }
+            var write = 0;
+            for (var group = 0; group < groupCount; group++)
+            for (var i = 0; i < obstacleCount; i++)
+            {
+                if (obstacleGroups[i] != group) continue;
+                var data = obstacles[i].Bake();
+                data.Group = group;
+                obstacleData[write++] = data;
+            }
+            System.Array.Clear(obstacleGroupOwners, 0, groupCount);
         }
 
         /// <summary>

@@ -525,7 +525,8 @@ namespace Aquarium.Editor.Setup
         /// Showcase 實測卡住的口袋（AQ-99）：鼠魚在兩顆青龍石與沉木之間，貼著青龍石 2 的留白邊界、
         /// 略在青龍石 0 的留白內。造景物的法線都帶向上分量，舊的切線（水平 side 投影到法線平面）
         /// 因此大幅朝下，把魚壓向底砂，水平方向又轉不出去，限速為 0、俯仰逐幀上下翻轉。
-        /// 避障盒的中心、旋轉與半尺寸取自 Showcase 烘出的資料，缸底與 Showcase 該處的底砂幾乎同高（0.758／0.759 m）。
+        /// 避障盒的中心、旋轉與半尺寸取自 Showcase 烘出的資料，缸底與 Showcase 該處的底砂幾乎同高（0.758／0.759 m）；
+        /// 沉木的 4 個盒子設為同一組（AQ-102）。
         /// 修正後魚先沿表面滑行，在口袋深處停住時由卡住保險接手、轉向開闊處游出。
         /// 要求 2 秒內恢復游速、15 秒內游離起點 5 cm 以上且曾離開所有留白、
         /// 連續停住不超過 2.5 秒（保險 1 秒後啟動，加上最多約 1.5 秒的原地轉身），全程零硬夾回。
@@ -558,6 +559,7 @@ namespace Aquarium.Editor.Setup
                 var school = root.AddComponent<FishSchool>();
                 school.Configure(bounds);
                 var data = new FishObstacleData[boxes.Length];
+                GameObject wood = null;
                 for (var i = 0; i < boxes.Length; i++)
                 {
                     var rock = new GameObject("Obstacle" + i);
@@ -565,6 +567,12 @@ namespace Aquarium.Editor.Setup
                     rock.transform.SetPositionAndRotation(boxes[i].Item1, boxes[i].Item2);
                     var obstacle = rock.AddComponent<SwimObstacle>();
                     obstacle.ConfigureBox(school, Vector3.zero, boxes[i].Item3 * 2f);
+                    // 沉木的 4 個避障盒屬於同一個造景物（AQ-102），和 Showcase 裡掛在同一個 HardscapeObject 下相同。
+                    if (i >= 2)
+                    {
+                        wood ??= rock;
+                        obstacle.SetGroup(wood);
+                    }
                     school.RegisterObstacle(obstacle);
                     data[i] = obstacle.Bake();
                 }
