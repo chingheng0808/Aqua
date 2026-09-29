@@ -1,4 +1,5 @@
 using System;
+using Aquarium.Fish;
 using UnityEngine;
 
 namespace Aquarium.Shop
@@ -13,6 +14,8 @@ namespace Aquarium.Shop
     {
         [SerializeField] private ShopCatalog catalog;
         [SerializeField] private EconomySettings economy;
+        [Tooltip("購買活體時放魚入缸（AQ-118）；留空則只記庫存")]
+        [SerializeField] private FishSpawner spawner;
 
         /// <summary>場景中啟用的遊戲狀態；沒有時為 null（例如驗收場景）。</summary>
         public static AquariumGame Current { get; private set; }
@@ -22,6 +25,7 @@ namespace Aquarium.Shop
 
         public ShopCatalog Catalog => catalog;
         public EconomySettings Economy => economy;
+        public FishSpawner Spawner => spawner;
         // 第一次取用時建立：其他元件的 OnEnable 可能早於這裡的 Awake。
         public PlayerWallet Wallet { get { EnsureState(); return wallet; } }
         public PlayerInventory Inventory { get { EnsureState(); return inventory; } }
@@ -29,13 +33,26 @@ namespace Aquarium.Shop
         /// <summary>購買成功後觸發（扣款與加庫存都已完成）。</summary>
         public event Action<PurchaseResult> Purchased;
 
-        public void Configure(ShopCatalog shopCatalog, EconomySettings economySettings)
+        public void Configure(ShopCatalog shopCatalog, EconomySettings economySettings, FishSpawner fishSpawner = null)
         {
             catalog = shopCatalog;
             economy = economySettings;
+            spawner = fishSpawner;
         }
 
         private void OnEnable() => Current = this;
+
+        /// <summary>場景中已有的魚（例如示範魚）計入活體庫存，擁有上限才會正確（AQ-118）。</summary>
+        private void Start() => SyncLivestock();
+
+        /// <summary>以缸中實際的條數覆寫每種活體的庫存數量。</summary>
+        public void SyncLivestock()
+        {
+            if (catalog == null || spawner == null) return;
+            foreach (var product in catalog.Products)
+                if (product != null && product.Category == ProductCategory.Livestock)
+                    Inventory.SetCount(product.Id, spawner.CountOf(product.Fish));
+        }
 
         private void OnDisable()
         {
@@ -54,8 +71,24 @@ namespace Aquarium.Shop
         public PurchaseResult Purchase(ProductDefinition product)
         {
             var result = ShopTransaction.TryPurchase(catalog, product, Wallet, Inventory);
-            if (result.Succeeded) Purchased?.Invoke(result);
+            if (!result.Succeeded) return result;
+            // 活體直接放入缸中（AQ-118）；放不進去的（例如缺網格）從庫存扣回，庫存永遠等於缸中的條數。
+            if (product.Category == ProductCategory.Livestock && spawner != null)
+            {
+                for (var i = 0; i < product.QuantityPerPurchase; i++)
+                    if (spawner.Release(product.Fish) == null) Inventory.TryRemove(product.Id, 1);
+            }
+            Purchased?.Invoke(result);
             return result;
+        }
+
+        /// <summary>從缸中撈出一條這種魚（不退款）；沒有時回傳 false。</summary>
+        public bool RemoveFish(ProductDefinition product)
+        {
+            if (product == null || product.Category != ProductCategory.Livestock || spawner == null) return false;
+            if (!spawner.Remove(product.Fish)) return false;
+            Inventory.TryRemove(product.Id, 1);
+            return true;
         }
     }
 }

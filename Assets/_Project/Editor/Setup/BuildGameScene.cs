@@ -40,9 +40,18 @@ namespace Aquarium.Editor.Setup
         {
             var root = new GameObject(RootName);
             SceneManager.MoveGameObjectToScene(root, scene);
+            // 放魚（AQ-118）：掛在魚群上，購買活體時從水面附近入缸。
+            var school = Object.FindAnyObjectByType<FishSchool>();
+            FishSpawner spawner = null;
+            if (school != null)
+            {
+                spawner = school.gameObject.AddComponent<FishSpawner>();
+                spawner.Configure(school, AssetDatabase.LoadAssetAtPath<Mesh>(SetupFishMotorTest.MeshPath),
+                    AssetDatabase.LoadAssetAtPath<Material>(SetupFishMotorTest.MaterialPath));
+            }
             var game = root.AddComponent<AquariumGame>();
             game.Configure(AssetDatabase.LoadAssetAtPath<ShopCatalog>(BuildShopCatalog.CatalogPath),
-                AssetDatabase.LoadAssetAtPath<EconomySettings>(BuildShopCatalog.EconomyPath));
+                AssetDatabase.LoadAssetAtPath<EconomySettings>(BuildShopCatalog.EconomyPath), spawner);
 
             // 商店 UI：與造景 UI 共用 PanelSettings（同一個面板），排序在上面。
             var shop = new GameObject("ShopUI");

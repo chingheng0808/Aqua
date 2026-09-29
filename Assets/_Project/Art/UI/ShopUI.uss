@@ -175,6 +175,12 @@
     background-color: rgba(20, 30, 32, 0.4);
 }
 
+.shop-remove {
+    margin-top: 4px;
+    font-size: 12px;
+    padding: 4px 10px;
+}
+
 .shop-reason {
     font-size: 11px;
     color: rgb(230, 150, 130);

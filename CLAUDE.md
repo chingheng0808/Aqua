@@ -35,7 +35,7 @@
 - `Aquarium/Setup/Build Atmosphere Scene` — 以 Build Test Scene 的流程重建 Assets/_Project/Scenes/AquariumAtmosphere.unity，再加入階段 4 氛圍與光柱；同樣只差 fileID 時保留原檔
 - `Aquarium/Setup/Build Aquascape Scene` — 以 Build Atmosphere Scene 的流程重建 Assets/_Project/Scenes/AquariumAquascape.unity（14 條燈科魚），再以固定種子加入示範造景物與水草（後景苦草、中景紅蝴蝶、前景牛毛氈、沉木上的莫絲）、魚推開水草的擾動場，以及造景模式（Tab 切換、擺放工具、水草筆刷、復原／重做、自動存讀檔）；階段 5 的驗收場景，同樣只差 fileID 時保留原檔
 - `Aquarium/Setup/Build Showcase Scene` — 以 Build Aquascape Scene 的流程重建 Assets/_Project/Scenes/AquariumShowcase.unity，再加入階段 6 的觀賞攝影機（Cinemachine：1 正面觀賞、2 微距、3 跟拍、C 循環、F 換目標魚；造景模式時暫停 Brain）、後製（ACES、Bloom、底片顆粒、暗角、依燈具色溫的白平衡、微距景深）與燈具日夜週期（] 加速、[ 減速、P 暫停；Inspector 可直接設定時刻），並在同一個魚群加入 5 條鼠魚（外部模型，起始位置避開造景物）；階段 6 的驗收場景，同樣只差 fileID 時保留原檔
-- `Aquarium/Setup/Build Game Scene` — 以 Build Showcase Scene 的流程重建 Assets/_Project/Scenes/AquariumGame.unity，再加入階段 8 的遊戲狀態（AquariumGame：錢包、庫存）與商店 UI（B 開關、分類分頁、購買；與造景模式互斥，開啟時只啟用 Shop action map）；階段 8 的遊戲場景，同樣只差 fileID 時保留原檔
+- `Aquarium/Setup/Build Game Scene` — 以 Build Showcase Scene 的流程重建 Assets/_Project/Scenes/AquariumGame.unity，再加入階段 8 的遊戲狀態（AquariumGame：錢包、庫存）與商店 UI（B 開關、分類分頁、購買；與造景模式互斥，開啟時只啟用 Shop action map），買活體時由魚群上的 FishSpawner 從水面附近放入（場景原有的示範魚計入庫存）；階段 8 的遊戲場景，同樣只差 fileID 時保留原檔
 - `Aquarium/Setup/Build Aquascape Assets` — 產生石頭、沉木的佔位網格與 HardscapeProfile、造景目錄 Data/Aquascape/AquascapeCatalog.asset、造景 UI 的 PanelSettings 與選取圈材質；覆寫既有資產並保留 GUID
 - `Aquarium/Setup/Build Shop Catalog` — 產生／覆寫 Data/Shop/ 下的示範商品 ProductDefinition（活體、水草、設備、造景材料、耗材共 17 項，引用既有的 FishProfile／PlantProfile／HardscapeProfile）與商店目錄 ShopCatalog；商品 id 是存檔的對應鍵，發布後不要改；覆寫既有資產並保留 GUID，重跑結果一致
 - `Aquarium/Aquascape/Clear Saved Layout` — 刪除造景存檔（persistentDataPath/Aquascape/layout.json），下次 Play 回到示範造景；Play 中不可執行
@@ -50,7 +50,7 @@
 - `Aquarium/Setup/Build Plant Species` — 產生／覆寫 Data/Plants/ 下四種水草 PlantProfile（含附生的莫絲）的所有欄位，並建立共用材質 Art/Materials/Plant_Default.mat；自己調的數值請另存資產
 - `Aquarium/Setup/Import Fish Models` — 把 Art/Models/Fish/ 下的 FBX 轉成專案慣例的魚（主軸分析自動校正成頭 +Z、背 +Y，原點在包圍盒中心；推估魚鰭遮罩寫入 UV2.x；鏡像建模造成的反向繞向會自動翻正）：產生 Art/Meshes/Fish_<名稱>.asset、FishSwim 材質（頭尾範圍、同名貼圖）與 FishAppearance（已存在則保留）；重跑結果一致。每個模型可放同名的 <名稱>.fish.json 設定：finSubmeshes（直接標成魚鰭的子網格）、totalLength（全長，公尺）、headAxis／dorsalAxis（主軸分析判斷錯時指定來源座標的頭、背方向）、flipHead／flipDorsal；目前有 Corydoras（青銅鼠魚，由 GLB 以 Blender 轉成 FBX）
 - `Aquarium/Setup/Import Guppy Fish` — 以 Import Fish Models 的轉換處理 Art/Models/Guppy.fbx，產生 Guppy_Mesh 與 Guppy 材質、設定貼圖匯入，並把開啟中場景的 Fish_* 改用孔雀魚（不存檔）
-- `Aquarium/Validation/`（Validate Atmosphere、Fish Motor、Fish Navigation、Fish Responses、Fish Schooling、Neighbor Grid、Plant Sway、Plant Fish Interaction、Aquascape、Camera Modes、Day Cycle、Fish Skin、Fish Import、Shop）與 `Aquarium/Setup/Validate Fish Flock`（10～200 魚各 60 秒的群游指標）— 停止 Play 後執行的固定步長驗證，結果輸出到 Console，不更動場景與資產
+- `Aquarium/Validation/`（Validate Atmosphere、Fish Motor、Fish Navigation、Fish Responses、Fish Schooling、Neighbor Grid、Plant Sway、Plant Fish Interaction、Aquascape、Camera Modes、Day Cycle、Fish Skin、Fish Import、Shop、Fish Spawner）與 `Aquarium/Setup/Validate Fish Flock`（10～200 魚各 60 秒的群游指標）— 停止 Play 後執行的固定步長驗證，結果輸出到 Console，不更動場景與資產
 - `Aquarium/Capture Screenshot`（Cmd+Alt+S）— 擷取 Game 視窗，存到 Screenshots/ 並覆寫 latest.png
 - `Aquarium/Dev/Frame Limit/`（30 fps、60 fps、不限制）— 限制 Editor Play 模式的幀率，降低主機發熱；預設 60，存在 EditorPrefs（只在本機，不寫入 ProjectSettings），Play 中切換立即生效。量效能前先切到「不限制」
 

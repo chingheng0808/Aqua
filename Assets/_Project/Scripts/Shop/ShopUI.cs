@@ -51,6 +51,7 @@ namespace Aquarium.Shop
             public ProductDefinition Product;
             public Label Owned;
             public Button Buy;
+            public Button Remove;
             public Label Reason;
         }
 
@@ -184,6 +185,14 @@ namespace Aquarium.Shop
             return result;
         }
 
+        /// <summary>從缸中撈出一條魚（UI 按鈕與驗證共用）。</summary>
+        public bool RemoveFish(ProductDefinition product)
+        {
+            var removed = game != null && game.RemoveFish(product);
+            if (messageLabel != null) messageLabel.text = removed ? $"已撈出一條 {product.DisplayName}" : "缸中沒有這種魚";
+            return removed;
+        }
+
         /// <summary>螢幕座標（左下原點）是否落在商店 UI 上（HUD 或開啟的面板）。</summary>
         public bool IsPointerOverUI(Vector2 screenPosition)
         {
@@ -280,10 +289,20 @@ namespace Aquarium.Shop
             reason.AddToClassList("shop-reason");
             side.Add(price);
             side.Add(buy);
+            // 活體可以撈出（AQ-118），不退款。
+            Button remove = null;
+            if (product.Category == ProductCategory.Livestock)
+            {
+                remove = new Button { text = "撈出一條" };
+                remove.AddToClassList("shop-buy");
+                remove.AddToClassList("shop-remove");
+                remove.clicked += () => RemoveFish(product);
+                side.Add(remove);
+            }
             side.Add(reason);
             card.Add(side);
 
-            cards.Add(new Card { Product = product, Owned = owned, Buy = buy, Reason = reason });
+            cards.Add(new Card { Product = product, Owned = owned, Buy = buy, Remove = remove, Reason = reason });
             return card;
         }
 
@@ -292,7 +311,9 @@ namespace Aquarium.Shop
             if (game == null) return;
             foreach (var card in cards)
             {
-                card.Owned.text = OwnedText(card.Product, game.Inventory.Count(card.Product.Id));
+                var count = game.Inventory.Count(card.Product.Id);
+                card.Owned.text = OwnedText(card.Product, count);
+                card.Remove?.SetEnabled(count > 0);
                 var check = game.Check(card.Product);
                 card.Buy.SetEnabled(check.Succeeded);
                 card.Buy.text = check.Succeeded && check.Replaced != null ? "升級" : "購買";

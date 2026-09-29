@@ -86,6 +86,16 @@ namespace Aquarium.Fish
             }
         }
 
+        /// <summary>
+        /// 執行期建立的魚（AQ-118）設定物種與種子；須在 GameObject 啟用（Awake）之前呼叫，與 Build 場景時的序列化設定相同。
+        /// </summary>
+        public void Configure(FishProfile fishProfile, float randomSeed, bool wander)
+        {
+            profile = fishProfile;
+            seed = randomSeed;
+            wanderWhenUnsteered = wander;
+        }
+
         /// <summary>解除外部導航，恢復 Inspector 設定的漂移行為。</summary>
         public void ClearSteering()
         {
