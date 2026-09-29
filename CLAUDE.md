@@ -35,6 +35,7 @@
 - `Aquarium/Setup/Build Atmosphere Scene` — 以 Build Test Scene 的流程重建 Assets/_Project/Scenes/AquariumAtmosphere.unity，再加入階段 4 氛圍與光柱；同樣只差 fileID 時保留原檔
 - `Aquarium/Setup/Build Aquascape Scene` — 以 Build Atmosphere Scene 的流程重建 Assets/_Project/Scenes/AquariumAquascape.unity（14 條燈科魚），再以固定種子加入示範造景物與水草（後景苦草、中景紅蝴蝶、前景牛毛氈、沉木上的莫絲）、魚推開水草的擾動場，以及造景模式（Tab 切換、擺放工具、水草筆刷、復原／重做、自動存讀檔）；階段 5 的驗收場景，同樣只差 fileID 時保留原檔
 - `Aquarium/Setup/Build Showcase Scene` — 以 Build Aquascape Scene 的流程重建 Assets/_Project/Scenes/AquariumShowcase.unity，再加入階段 6 的觀賞攝影機（Cinemachine：1 正面觀賞、2 微距、3 跟拍、C 循環、F 換目標魚；造景模式時暫停 Brain）、後製（ACES、Bloom、底片顆粒、暗角、依燈具色溫的白平衡、微距景深）與燈具日夜週期（] 加速、[ 減速、P 暫停；Inspector 可直接設定時刻），並在同一個魚群加入 5 條鼠魚（外部模型，起始位置避開造景物）；階段 6 的驗收場景，同樣只差 fileID 時保留原檔
+- `Aquarium/Setup/Build Game Scene` — 以 Build Showcase Scene 的流程重建 Assets/_Project/Scenes/AquariumGame.unity，再加入階段 8 的遊戲狀態（AquariumGame：錢包、庫存）與商店 UI（B 開關、分類分頁、購買；與造景模式互斥，開啟時只啟用 Shop action map）；階段 8 的遊戲場景，同樣只差 fileID 時保留原檔
 - `Aquarium/Setup/Build Aquascape Assets` — 產生石頭、沉木的佔位網格與 HardscapeProfile、造景目錄 Data/Aquascape/AquascapeCatalog.asset、造景 UI 的 PanelSettings 與選取圈材質；覆寫既有資產並保留 GUID
 - `Aquarium/Setup/Build Shop Catalog` — 產生／覆寫 Data/Shop/ 下的示範商品 ProductDefinition（活體、水草、設備、造景材料、耗材共 17 項，引用既有的 FishProfile／PlantProfile／HardscapeProfile）與商店目錄 ShopCatalog；商品 id 是存檔的對應鍵，發布後不要改；覆寫既有資產並保留 GUID，重跑結果一致
 - `Aquarium/Aquascape/Clear Saved Layout` — 刪除造景存檔（persistentDataPath/Aquascape/layout.json），下次 Play 回到示範造景；Play 中不可執行

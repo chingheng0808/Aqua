@@ -1,0 +1,20 @@
+<ui:UXML xmlns:ui="UnityEngine.UIElements">
+    <!-- 商店 UI（AQ-108）：右上角的金錢與商店按鈕，以及分類瀏覽的商店面板。商品卡片由 ShopUI 依 ShopCatalog 填入。 -->
+    <Style src="ShopUI.uss" />
+    <ui:VisualElement name="shop-root" class="shop-root" picking-mode="Ignore">
+        <ui:VisualElement name="shop-hud" class="shop-hud">
+            <ui:Label name="shop-money" class="shop-money" text="0 元" />
+            <ui:Button name="shop-open" class="shop-open" text="商店（B）" />
+        </ui:VisualElement>
+        <ui:VisualElement name="shop-panel" class="shop-panel">
+            <ui:VisualElement class="shop-header">
+                <ui:Label text="水族店" class="shop-title" />
+                <ui:Label name="shop-panel-money" class="shop-panel-money" text="0 元" />
+                <ui:Button name="shop-close" class="shop-close" text="關閉（B）" />
+            </ui:VisualElement>
+            <ui:VisualElement name="shop-tabs" class="shop-tabs" />
+            <ui:ScrollView name="shop-list" class="shop-list" />
+            <ui:Label name="shop-message" class="shop-message" text="" />
+        </ui:VisualElement>
+    </ui:VisualElement>
+</ui:UXML>

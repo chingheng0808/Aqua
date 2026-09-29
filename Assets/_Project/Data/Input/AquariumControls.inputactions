@@ -112,6 +112,15 @@
                     "processors": "",
                     "interactions": "",
                     "initialStateCheck": false
+                },
+                {
+                    "name": "ToggleShop",
+                    "type": "Button",
+                    "id": "d904a67b-c478-50a3-bfa4-056c21a63fd0",
+                    "expectedControlType": "Button",
+                    "processors": "",
+                    "interactions": "",
+                    "initialStateCheck": false
                 }
             ],
             "bindings": [
@@ -246,6 +255,17 @@
                     "action": "CameraPortrait",
                     "isComposite": false,
                     "isPartOfComposite": false
+                },
+                {
+                    "name": "",
+                    "id": "48ee3b86-5bc8-5f56-8114-72b2b6c3f050",
+                    "path": "<Keyboard>/b",
+                    "interactions": "",
+                    "processors": "",
+                    "groups": "",
+                    "action": "ToggleShop",
+                    "isComposite": false,
+                    "isPartOfComposite": false
                 }
             ]
         },
@@ -365,6 +385,15 @@
                     "name": "Undo",
                     "type": "Button",
                     "id": "563aa3f6-f56e-583c-a116-fcc4f1012bf0",
+                    "expectedControlType": "Button",
+                    "processors": "",
+                    "interactions": "",
+                    "initialStateCheck": false
+                },
+                {
+                    "name": "ToggleShop",
+                    "type": "Button",
+                    "id": "9c32c50f-3180-5737-bc9c-33157ffdedc4",
                     "expectedControlType": "Button",
                     "processors": "",
                     "interactions": "",
@@ -613,6 +642,85 @@
                     "action": "Undo",
                     "isComposite": false,
                     "isPartOfComposite": true
+                },
+                {
+                    "name": "",
+                    "id": "7cc6ad83-abe0-54db-a4d7-33b33ef0ecc6",
+                    "path": "<Keyboard>/b",
+                    "interactions": "",
+                    "processors": "",
+                    "groups": "",
+                    "action": "ToggleShop",
+                    "isComposite": false,
+                    "isPartOfComposite": false
+                }
+            ]
+        },
+        {
+            "name": "Shop",
+            "id": "31809998-7756-5921-a6cd-c61148e9240f",
+            "actions": [
+                {
+                    "name": "ToggleShop",
+                    "type": "Button",
+                    "id": "405b3542-7f0b-58bd-8557-9ceb3df576ba",
+                    "expectedControlType": "Button",
+                    "processors": "",
+                    "interactions": "",
+                    "initialStateCheck": false
+                },
+                {
+                    "name": "Cancel",
+                    "type": "Button",
+                    "id": "c060e680-8e5d-5d21-bee1-298859032944",
+                    "expectedControlType": "Button",
+                    "processors": "",
+                    "interactions": "",
+                    "initialStateCheck": false
+                },
+                {
+                    "name": "ToggleAquascape",
+                    "type": "Button",
+                    "id": "3d9b0386-9879-5ecc-b76c-953460ffdb3d",
+                    "expectedControlType": "Button",
+                    "processors": "",
+                    "interactions": "",
+                    "initialStateCheck": false
+                }
+            ],
+            "bindings": [
+                {
+                    "name": "",
+                    "id": "f933b10d-304d-5337-963a-8a7be88b5d6e",
+                    "path": "<Keyboard>/b",
+                    "interactions": "",
+                    "processors": "",
+                    "groups": "",
+                    "action": "ToggleShop",
+                    "isComposite": false,
+                    "isPartOfComposite": false
+                },
+                {
+                    "name": "",
+                    "id": "22214867-a32f-5bde-b4ba-4b50d34f7a0f",
+                    "path": "<Keyboard>/escape",
+                    "interactions": "",
+                    "processors": "",
+                    "groups": "",
+                    "action": "Cancel",
+                    "isComposite": false,
+                    "isPartOfComposite": false
+                },
+                {
+                    "name": "",
+                    "id": "fa1aebb8-e2a8-528b-b8c3-d15ee3d08c8a",
+                    "path": "<Keyboard>/tab",
+                    "interactions": "",
+                    "processors": "",
+                    "groups": "",
+                    "action": "ToggleAquascape",
+                    "isComposite": false,
+                    "isPartOfComposite": false
                 }
             ]
         }

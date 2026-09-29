@@ -1,0 +1,344 @@
+using System.Collections.Generic;
+using Aquarium.Aquascape;
+using UnityEngine;
+using UnityEngine.InputSystem;
+using UnityEngine.UIElements;
+
+namespace Aquarium.Shop
+{
+    /// <summary>
+    /// 商店 UI（AQ-108）：右上角的金錢與商店按鈕，以及依分類瀏覽、購買的商店面板。
+    ///
+    /// 輸入：Viewing／Aquascape map 的 ToggleShop（B）開啟商店；開啟時只啟用 Shop map（B、Esc 關閉，Tab 關閉並進入造景模式），
+    /// 攝影機、時間加速與敲玻璃都在 Viewing map，因此商店開著時不會觸發。與造景模式互斥：開一個會關另一個。
+    /// 與造景 UI 共用 PanelSettings（同一個面板），排序在造景 UI 之上。
+    /// </summary>
+    [DisallowMultipleComponent]
+    [DefaultExecutionOrder(110)]
+    public sealed class ShopUI : MonoBehaviour
+    {
+        public const string ShopMapName = "Shop";
+
+        [SerializeField] private AquariumGame game;
+        [SerializeField] private InputActionAsset actions;
+        [SerializeField] private UIDocument document;
+
+        private static readonly (ProductCategory category, string label)[] Tabs =
+        {
+            (ProductCategory.Livestock, "活體"),
+            (ProductCategory.Plant, "水草"),
+            (ProductCategory.Equipment, "設備"),
+            (ProductCategory.Hardscape, "造景材料"),
+            (ProductCategory.Consumable, "耗材"),
+        };
+
+        private readonly List<ProductDefinition> visible = new List<ProductDefinition>();
+        private readonly List<Card> cards = new List<Card>();
+        private readonly List<Button> tabButtons = new List<Button>();
+        private InputActionMap viewingMap;
+        private InputActionMap aquascapeMap;
+        private InputActionMap shopMap;
+        private AquascapeMode aquascape;
+        private VisualElement panel;
+        private ScrollView list;
+        private Label moneyLabel;
+        private Label panelMoneyLabel;
+        private Label messageLabel;
+        private Button openButton;
+
+        private sealed class Card
+        {
+            public ProductDefinition Product;
+            public Label Owned;
+            public Button Buy;
+            public Label Reason;
+        }
+
+        public bool IsOpen { get; private set; }
+        public ProductCategory Category { get; private set; } = ProductCategory.Livestock;
+        /// <summary>目前分頁的商品數（驗證用）。</summary>
+        public int VisibleCount => visible.Count;
+        public string Message => messageLabel != null ? messageLabel.text : string.Empty;
+
+        public void Configure(AquariumGame aquariumGame, InputActionAsset inputActions, UIDocument uiDocument)
+        {
+            game = aquariumGame;
+            actions = inputActions;
+            document = uiDocument;
+        }
+
+        private void OnEnable()
+        {
+            if (game == null) game = AquariumGame.Current;
+            aquascape = AquascapeMode.Current != null ? AquascapeMode.Current : FindAnyObjectByType<AquascapeMode>();
+            if (actions != null)
+            {
+                viewingMap = actions.FindActionMap(AquascapeMode.ViewingMapName, true);
+                aquascapeMap = actions.FindActionMap(AquascapeMode.AquascapeMapName, true);
+                shopMap = actions.FindActionMap(ShopMapName, true);
+                viewingMap.FindAction("ToggleShop", true).performed += OnToggle;
+                aquascapeMap.FindAction("ToggleShop", true).performed += OnToggle;
+                shopMap.FindAction("ToggleShop", true).performed += OnToggle;
+                shopMap.FindAction("Cancel", true).performed += OnCancel;
+                shopMap.FindAction("ToggleAquascape", true).performed += OnAquascape;
+                // 沒有造景模式管理 map 時自行啟用觀賞 map。
+                if (aquascape == null) viewingMap.Enable();
+            }
+            if (aquascape != null) aquascape.ModeChanged += OnAquascapeChanged;
+            if (game != null)
+            {
+                game.Wallet.Changed += OnMoneyChanged;
+                game.Inventory.Changed += OnInventoryChanged;
+            }
+            BuildUI();
+            SetOpen(false);
+        }
+
+        private void OnDisable()
+        {
+            if (viewingMap != null)
+            {
+                viewingMap.FindAction("ToggleShop").performed -= OnToggle;
+                aquascapeMap.FindAction("ToggleShop").performed -= OnToggle;
+                shopMap.FindAction("ToggleShop").performed -= OnToggle;
+                shopMap.FindAction("Cancel").performed -= OnCancel;
+                shopMap.FindAction("ToggleAquascape").performed -= OnAquascape;
+                if (IsOpen)
+                {
+                    shopMap.Disable();
+                    if (aquascape == null || !aquascape.IsActive) viewingMap.Enable();
+                }
+            }
+            if (aquascape != null) aquascape.ModeChanged -= OnAquascapeChanged;
+            if (game != null)
+            {
+                game.Wallet.Changed -= OnMoneyChanged;
+                game.Inventory.Changed -= OnInventoryChanged;
+            }
+            IsOpen = false;
+        }
+
+        private void OnToggle(InputAction.CallbackContext context) => SetOpen(!IsOpen);
+        private void OnCancel(InputAction.CallbackContext context) => SetOpen(false);
+
+        private void OnAquascape(InputAction.CallbackContext context)
+        {
+            SetOpen(false);
+            if (aquascape != null) aquascape.SetActive(true);
+        }
+
+        private void OnAquascapeChanged(bool active)
+        {
+            if (active && IsOpen) SetOpen(false);
+        }
+
+        /// <summary>開啟或關閉商店。開啟時先離開造景模式，並只啟用 Shop map。</summary>
+        public void SetOpen(bool open)
+        {
+            if (open && aquascape != null && aquascape.IsActive) aquascape.SetActive(false);
+            IsOpen = open;
+            if (shopMap != null)
+            {
+                if (open)
+                {
+                    viewingMap.Disable();
+                    aquascapeMap.Disable();
+                    shopMap.Enable();
+                }
+                else
+                {
+                    shopMap.Disable();
+                    // 由造景模式觸發的關閉：造景模式已啟用它自己的 map，不要再打開觀賞 map。
+                    if (aquascape == null || !aquascape.IsActive) viewingMap.Enable();
+                }
+            }
+            panel?.EnableInClassList("shop-visible", open);
+            openButton?.EnableInClassList("shop-active", open);
+            if (open)
+            {
+                if (messageLabel != null) messageLabel.text = "";
+                ShowCategory(Category);
+            }
+        }
+
+        /// <summary>切換分頁並重建商品卡片。</summary>
+        public void ShowCategory(ProductCategory category)
+        {
+            Category = category;
+            for (var i = 0; i < tabButtons.Count; i++) tabButtons[i].EnableInClassList("shop-active", Tabs[i].category == category);
+            visible.Clear();
+            if (game != null && game.Catalog != null) game.Catalog.GetByCategory(category, visible);
+            if (list == null) return;
+            list.Clear();
+            cards.Clear();
+            foreach (var product in visible) list.Add(CreateCard(product));
+            RefreshCards();
+            list.scrollOffset = Vector2.zero;
+        }
+
+        /// <summary>購買（UI 按鈕與驗證共用）。結果顯示在面板底部。</summary>
+        public PurchaseResult Buy(ProductDefinition product)
+        {
+            var result = game != null ? game.Purchase(product) : new PurchaseResult(PurchaseStatus.Invalid, product);
+            if (messageLabel != null) messageLabel.text = result.Message;
+            return result;
+        }
+
+        /// <summary>螢幕座標（左下原點）是否落在商店 UI 上（HUD 或開啟的面板）。</summary>
+        public bool IsPointerOverUI(Vector2 screenPosition)
+        {
+            var root = document != null ? document.rootVisualElement : null;
+            if (root?.panel == null) return false;
+            var position = RuntimePanelUtils.ScreenToPanel(root.panel, new Vector2(screenPosition.x, Screen.height - screenPosition.y));
+            var picked = root.panel.Pick(position);
+            for (var e = picked; e != null; e = e.parent)
+                if (e.name == "shop-hud" || e.name == "shop-panel") return true;
+            return false;
+        }
+
+        private void BuildUI()
+        {
+            if (document == null || document.rootVisualElement == null) return;
+            var root = document.rootVisualElement;
+            // 文件根容器鋪滿畫面；不擋住場景與造景 UI 的點擊。
+            root.pickingMode = PickingMode.Ignore;
+            UI.RuntimeFont.Apply(root);
+            panel = root.Q<VisualElement>("shop-panel");
+            list = root.Q<ScrollView>("shop-list");
+            moneyLabel = root.Q<Label>("shop-money");
+            panelMoneyLabel = root.Q<Label>("shop-panel-money");
+            messageLabel = root.Q<Label>("shop-message");
+            openButton = root.Q<Button>("shop-open");
+            if (openButton != null)
+            {
+                openButton.clicked -= ToggleFromButton;
+                openButton.clicked += ToggleFromButton;
+            }
+            var close = root.Q<Button>("shop-close");
+            if (close != null)
+            {
+                close.clicked -= CloseFromButton;
+                close.clicked += CloseFromButton;
+            }
+            var tabs = root.Q<VisualElement>("shop-tabs");
+            tabButtons.Clear();
+            if (tabs != null)
+            {
+                tabs.Clear();
+                foreach (var (category, label) in Tabs)
+                {
+                    var button = new Button { text = label };
+                    button.AddToClassList("shop-tab");
+                    button.clicked += () => ShowCategory(category);
+                    tabs.Add(button);
+                    tabButtons.Add(button);
+                }
+            }
+            OnMoneyChanged(game != null ? game.Wallet.Money : 0);
+        }
+
+        private void ToggleFromButton() => SetOpen(!IsOpen);
+        private void CloseFromButton() => SetOpen(false);
+
+        private VisualElement CreateCard(ProductDefinition product)
+        {
+            var card = new VisualElement();
+            card.AddToClassList("shop-card");
+
+            var icon = new Label();
+            icon.AddToClassList("shop-icon");
+            if (product.Icon != null)
+                icon.style.backgroundImage = new StyleBackground(product.Icon);
+            else
+            {
+                icon.text = IconGlyph(product.Category);
+                icon.AddToClassList(IconClass(product.Category));
+            }
+            card.Add(icon);
+
+            var info = new VisualElement();
+            info.AddToClassList("shop-info");
+            var name = new Label(product.DisplayName);
+            name.AddToClassList("shop-name");
+            var description = new Label(product.Description);
+            description.AddToClassList("shop-description");
+            var owned = new Label();
+            owned.AddToClassList("shop-owned");
+            info.Add(name);
+            info.Add(description);
+            info.Add(owned);
+            card.Add(info);
+
+            var side = new VisualElement();
+            side.AddToClassList("shop-side");
+            var price = new Label($"{product.Price:N0} 元");
+            price.AddToClassList("shop-price");
+            var buy = new Button { text = "購買" };
+            buy.AddToClassList("shop-buy");
+            buy.clicked += () => Buy(product);
+            var reason = new Label();
+            reason.AddToClassList("shop-reason");
+            side.Add(price);
+            side.Add(buy);
+            side.Add(reason);
+            card.Add(side);
+
+            cards.Add(new Card { Product = product, Owned = owned, Buy = buy, Reason = reason });
+            return card;
+        }
+
+        private void RefreshCards()
+        {
+            if (game == null) return;
+            foreach (var card in cards)
+            {
+                card.Owned.text = OwnedText(card.Product, game.Inventory.Count(card.Product.Id));
+                var check = game.Check(card.Product);
+                card.Buy.SetEnabled(check.Succeeded);
+                card.Buy.text = check.Succeeded && check.Replaced != null ? "升級" : "購買";
+                card.Reason.text = check.Succeeded ? (check.Replaced != null ? $"取代 {check.Replaced.DisplayName}" : "") : check.Message;
+            }
+        }
+
+        private void OnMoneyChanged(int money)
+        {
+            var text = $"{money:N0} 元";
+            if (moneyLabel != null) moneyLabel.text = text;
+            if (panelMoneyLabel != null) panelMoneyLabel.text = text;
+            RefreshCards();
+        }
+
+        private void OnInventoryChanged(string id, int count) => RefreshCards();
+
+        /// <summary>依分類顯示擁有數量：缸中條數、可種叢數、可擺件數、安裝狀態、剩餘次數。</summary>
+        public static string OwnedText(ProductDefinition product, int count)
+        {
+            switch (product.Category)
+            {
+                case ProductCategory.Livestock: return count > 0 ? $"缸中 {count} 條" : "缸中沒有";
+                case ProductCategory.Plant: return $"庫存 {count} 叢";
+                case ProductCategory.Equipment: return count > 0 ? "已安裝" : "未安裝";
+                case ProductCategory.Hardscape: return $"庫存 {count} 件";
+                default: return $"剩 {count} 次";
+            }
+        }
+
+        private static string IconGlyph(ProductCategory category) => category switch
+        {
+            ProductCategory.Livestock => "魚",
+            ProductCategory.Plant => "草",
+            ProductCategory.Equipment => "器",
+            ProductCategory.Hardscape => "石",
+            _ => "耗",
+        };
+
+        private static string IconClass(ProductCategory category) => category switch
+        {
+            ProductCategory.Livestock => "shop-icon-livestock",
+            ProductCategory.Plant => "shop-icon-plant",
+            ProductCategory.Equipment => "shop-icon-equipment",
+            ProductCategory.Hardscape => "shop-icon-hardscape",
+            _ => "shop-icon-consumable",
+        };
+    }
+}

@@ -1,0 +1,61 @@
+using Aquarium.Fish;
+using Aquarium.Shop;
+using UnityEditor;
+using UnityEngine;
+using UnityEngine.InputSystem;
+using UnityEngine.SceneManagement;
+using UnityEngine.UIElements;
+
+namespace Aquarium.Editor.Setup
+{
+    /// <summary>
+    /// 階段 8 的遊戲場景（AQ-108）：以 Build Showcase Scene 的流程重建 AquariumGame.unity，再加入遊戲狀態（錢包、庫存）與商店 UI。
+    /// Showcase 維持階段 6 的驗收用途，不修改。內容與既有檔案只差 fileID 時保留原檔。
+    /// </summary>
+    public static class BuildGameScene
+    {
+        internal const string ScenePath = "Assets/_Project/Scenes/AquariumGame.unity";
+        internal const string VisualTreePath = BuildAquascapeAssets.UIFolder + "/ShopUI.uxml";
+        private const string RootName = "Game";
+        private const int FishCount = 14;
+
+        [MenuItem("Aquarium/Setup/Build Game Scene")]
+        public static void Run()
+        {
+            if (AssetDatabase.LoadAssetAtPath<ShopCatalog>(BuildShopCatalog.CatalogPath) == null ||
+                AssetDatabase.LoadAssetAtPath<EconomySettings>(BuildShopCatalog.EconomyPath) == null)
+                BuildShopCatalog.Run();
+            var tetra = AssetDatabase.LoadAssetAtPath<FishProfile>("Assets/_Project/Data/FishProfile_NeonTetra.asset");
+            BuildTestScene.Run(FishCount, tetra, scenePath: ScenePath, afterBuild: scene =>
+            {
+                if (SetupStage4Atmosphere.Build(scene) != null) SetupLightShafts.Build(scene);
+                BuildAquascapeScene.Build(scene);
+                BuildShowcaseScene.Build(scene);
+                Build(scene);
+            });
+        }
+
+        /// <summary>在場景中加入階段 8 的內容。</summary>
+        internal static GameObject Build(Scene scene)
+        {
+            var root = new GameObject(RootName);
+            SceneManager.MoveGameObjectToScene(root, scene);
+            var game = root.AddComponent<AquariumGame>();
+            game.Configure(AssetDatabase.LoadAssetAtPath<ShopCatalog>(BuildShopCatalog.CatalogPath),
+                AssetDatabase.LoadAssetAtPath<EconomySettings>(BuildShopCatalog.EconomyPath));
+
+            // 商店 UI：與造景 UI 共用 PanelSettings（同一個面板），排序在上面。
+            var shop = new GameObject("ShopUI");
+            shop.transform.SetParent(root.transform, false);
+            var document = shop.AddComponent<UIDocument>();
+            document.panelSettings = BuildAquascapeAssets.SavePanelSettings();
+            document.visualTreeAsset = AssetDatabase.LoadAssetAtPath<VisualTreeAsset>(VisualTreePath);
+            document.sortingOrder = 10;
+            shop.AddComponent<ShopUI>().Configure(game,
+                AssetDatabase.LoadAssetAtPath<InputActionAsset>(BuildAquascapeAssets.InputActionsPath), document);
+
+            Debug.Log("[AQ-108] Build Game Scene：遊戲狀態與商店 UI 已建立；Play 後按 B 開啟商店。");
+            return root;
+        }
+    }
+}
