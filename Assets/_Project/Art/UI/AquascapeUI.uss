@@ -81,6 +81,10 @@
     background-color: rgba(255, 255, 255, 0.12);
 }
 
+.aq-palette-item.aq-depleted {
+    color: rgba(225, 232, 230, 0.4);
+}
+
 .aq-palette-item.aq-selected {
     background-color: rgba(46, 110, 96, 0.9);
     border-color: rgba(150, 230, 200, 0.7);

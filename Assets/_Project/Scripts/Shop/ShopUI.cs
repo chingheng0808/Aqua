@@ -337,9 +337,9 @@ namespace Aquarium.Shop
             switch (product.Category)
             {
                 case ProductCategory.Livestock: return count > 0 ? $"缸中 {count} 條" : "缸中沒有";
-                case ProductCategory.Plant: return $"庫存 {count} 叢";
+                case ProductCategory.Plant: return $"擁有 {count} 叢（造景模式中種植）";
                 case ProductCategory.Equipment: return count > 0 ? "已安裝" : "未安裝";
-                case ProductCategory.Hardscape: return $"庫存 {count} 件";
+                case ProductCategory.Hardscape: return $"擁有 {count} 件（造景模式中擺放）";
                 default: return $"剩 {count} 次";
             }
         }

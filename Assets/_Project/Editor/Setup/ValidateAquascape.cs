@@ -54,7 +54,9 @@ namespace Aquarium.Editor.Setup
                 var tool = ValidatePlacementTool(catalog, school, root.transform);
                 var brush = ValidateBrush(catalog, school, root.transform);
                 var epiphyte = ValidateEpiphytes(catalog, school, root.transform);
+                var stock = ValidateStock(catalog, school, root.transform);
                 Debug.Log($"[AQ-64] 造景驗證通過：{report}；{stack}；{fish}；{camera}；{tool}；{brush}；{epiphyte}");
+                Debug.Log($"[AQ-109] 造景庫存驗證通過：{stock}");
             }
             catch (Exception exception)
             {
@@ -726,6 +728,109 @@ namespace Aquarium.Editor.Setup
         }
 
         /// <summary>水草與造景物的排序快照，用於比對復原與重做的結果。</summary>
+        /// <summary>
+        /// 造景庫存（AQ-109）：沒買時調色盤是空的、不能放；買 2 件青龍石後調色盤只有青龍石的造形、剩 2；
+        /// 放 2 件後第三件被拒（只通知一次）、刪除一件又能放、復原與重做後剩餘數量跟著缸中的實際數量；
+        /// 水草一份 10 株，種滿後拒絕、擦掉後可再種；缸中原有的造景計入擁有數；拿掉庫存後回到全部可用。
+        /// </summary>
+        private static string ValidateStock(AquascapeCatalog catalog, FishSchool school, Transform parent)
+        {
+            var shopCatalog = AssetDatabase.LoadAssetAtPath<Aquarium.Shop.ShopCatalog>(BuildShopCatalog.CatalogPath);
+            var economy = AssetDatabase.LoadAssetAtPath<Aquarium.Shop.EconomySettings>(BuildShopCatalog.EconomyPath);
+            Require(shopCatalog != null && economy != null, "請先執行 Build Shop Catalog");
+            shopCatalog.TryGet("hardscape.seiryu_stone", out var stone);
+            shopCatalog.TryGet("hardscape.spider_wood", out var wood);
+            shopCatalog.TryGet("plant.rotala", out var rotala);
+            Require(stone != null && wood != null && rotala != null, "商店目錄缺少青龍石、杜鵑根或紅蝴蝶");
+
+            var go = new GameObject("__AquascapeStock") { hideFlags = HideFlags.HideAndDontSave };
+            go.transform.SetParent(parent, false);
+            var fieldObject = new GameObject("Plants") { hideFlags = HideFlags.HideAndDontSave };
+            fieldObject.transform.SetParent(parent, false);
+            var field = fieldObject.AddComponent<PlantField>();
+            var hardscapeRoot = new GameObject("StockHardscape") { hideFlags = HideFlags.HideAndDontSave }.transform;
+            hardscapeRoot.SetParent(parent, false);
+            var mode = go.AddComponent<AquascapeMode>();
+            mode.Configure(null, catalog, null);
+            var operations = go.AddComponent<AquascapeOperations>();
+            operations.Configure(school, hardscapeRoot, field);
+            var history = go.AddComponent<AquascapeHistory>();
+            history.Configure(mode, operations);
+            history.Bind();
+            var depleted = new List<ScriptableObject>();
+            operations.StockDepleted += depleted.Add;
+            var fullPalette = mode.PaletteProfiles().Count;
+
+            // 缸中原有一件杜鵑根（例如示範造景）：接上庫存後計入擁有數。
+            var existing = operations.PlaceHardscape(wood.HardscapeVariants[0], Origin + new Vector3(0.3f, 0f, 0.1f), true, 0f, Vector2.zero, 1f);
+            var game = go.AddComponent<Aquarium.Shop.AquariumGame>();
+            game.Configure(shopCatalog, economy);
+            var stock = go.AddComponent<Aquarium.Shop.AquascapeStock>();
+            stock.Configure(game, mode, operations);
+            stock.Bind();
+            stock.SyncPlaced();
+            Require(game.Inventory.Count(wood.Id) == 1 && stock.Available(wood.HardscapeVariants[0]) == 0, "缸中原有的杜鵑根沒有計入擁有數");
+            var palette = mode.PaletteProfiles();
+            Require(palette.Count == wood.HardscapeVariants.Length && palette.TrueForAll(p => p is HardscapeProfile h && h.Kind == HardscapeKind.Wood),
+                $"只擁有杜鵑根時調色盤應只有杜鵑根的造形（{palette.Count} 項）");
+            operations.Delete(existing);
+            history.Clear();
+
+            // 還沒買青龍石：不能放。
+            var rock = stone.HardscapeVariants[0];
+            Require(operations.PlaceHardscape(rock, Origin, true, 0f, Vector2.zero, 1f) == null, "沒買青龍石卻能放置");
+
+            // 買 2 件：調色盤出現青龍石的所有造形、剩 2（造形共用數量）。
+            for (var i = 0; i < 2; i++) Require(game.Purchase(stone).Succeeded, "青龍石購買失敗");
+            palette = mode.PaletteProfiles();
+            Require(palette.Contains(rock) && palette.Contains(stone.HardscapeVariants[stone.HardscapeVariants.Length - 1]), "買了青龍石，調色盤卻沒有青龍石");
+            Require(stock.Available(rock) == 2 && stock.Available(stone.HardscapeVariants[1]) == 2, "青龍石的造形應共用 2 件");
+
+            // 放 2 件後第三件被拒，只通知一次。
+            var a = operations.PlaceHardscape(rock, Origin + new Vector3(-0.25f, 0f, -0.1f), true, 0f, Vector2.zero, 1f);
+            var b = operations.PlaceHardscape(stone.HardscapeVariants[1], Origin + new Vector3(0f, 0f, 0.1f), true, 0f, Vector2.zero, 1f);
+            Require(a != null && b != null && stock.Available(rock) == 0, "兩件青龍石應都能放，放完剩 0");
+            depleted.Clear();
+            Require(operations.PlaceHardscape(rock, Origin + new Vector3(0.25f, 0f, -0.1f), true, 0f, Vector2.zero, 1f) == null, "用完後仍能放置");
+            Require(operations.PlaceHardscape(rock, Origin + new Vector3(0.25f, 0f, -0.1f), true, 0f, Vector2.zero, 1f) == null, "用完後仍能放置");
+            Require(depleted.Count == 1 && depleted[0] == rock, $"用完的通知應只有一次（{depleted.Count} 次）");
+
+            // 刪除一件又能放；復原刪除後剩 0，重做後又剩 1。
+            operations.Delete(a);
+            Require(stock.Available(rock) == 1, "刪除後應歸還一件");
+            Require(history.Undo() && stock.Available(rock) == 0, "復原刪除後應剩 0");
+            Require(history.Redo() && stock.Available(rock) == 1, "重做刪除後應剩 1");
+            var c = operations.PlaceHardscape(rock, Origin + new Vector3(0.25f, 0f, -0.1f), true, 0f, Vector2.zero, 1f);
+            Require(c != null && stock.Available(rock) == 0, "歸還後應能再放一件");
+
+            // 水草：一份 10 株，第 11 株被拒；擦掉 3 株後可再種 3 株。
+            Require(game.Purchase(rotala).Succeeded, "紅蝴蝶購買失敗");
+            Require(mode.PaletteProfiles().Contains(rotala.Plant), "買了紅蝴蝶，調色盤卻沒有");
+            var planted = new List<int>();
+            for (var i = 0; i < 14; i++)
+            {
+                var index = operations.AddPlant(rotala.Plant, 0, Origin + new Vector3(-0.35f + i * 0.03f, 0f, -0.18f), 0f, 1f, 0f);
+                if (index >= 0) planted.Add(index);
+            }
+            Require(planted.Count == rotala.QuantityPerPurchase && stock.Available(rotala.Plant) == 0, $"一份紅蝴蝶應種 {rotala.QuantityPerPurchase} 株（實際 {planted.Count}）");
+            operations.RemovePlants(new List<int> { 0, 1, 2 });
+            Require(stock.Available(rotala.Plant) == 3, "擦掉 3 株後應可再種 3 株");
+
+            // 拿掉庫存：回到全部可用（驗收場景）。
+            stock.enabled = false;
+            mode.SetStock(null);
+            operations.Stock = null;
+            Require(mode.PaletteProfiles().Count == fullPalette, "拿掉庫存後調色盤應回到全部項目");
+            Require(operations.PlaceHardscape(rock, Origin + new Vector3(0.35f, 0f, 0.15f), true, 0f, Vector2.zero, 1f) != null, "拿掉庫存後應不受限制");
+
+            for (var i = hardscapeRoot.childCount - 1; i >= 0; i--) Object.DestroyImmediate(hardscapeRoot.GetChild(i).gameObject);
+            Object.DestroyImmediate(go);
+            Object.DestroyImmediate(fieldObject);
+            Object.DestroyImmediate(hardscapeRoot.gameObject);
+            return $"沒買時不能放、調色盤只列擁有的項目；青龍石 {stone.HardscapeVariants.Length} 種造形共用 2 件，第三件被拒（通知一次），刪除、復原、重做後剩餘數量正確；" +
+                   $"紅蝴蝶一份 {rotala.QuantityPerPurchase} 株、擦掉後可再種；缸中原有的杜鵑根計入擁有數；拿掉庫存後回到全部 {fullPalette} 項可用";
+        }
+
         private static string Snapshot(PlantField field, Transform hardscapeRoot)
         {
             var lines = new List<string>();

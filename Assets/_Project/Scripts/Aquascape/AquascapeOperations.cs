@@ -91,6 +91,27 @@ namespace Aquarium.Aquascape
 
         public PlantField Plants => plants;
 
+        /// <summary>造景庫存（AQ-109）；null 時不限制。</summary>
+        public IAquascapeStock Stock { get; set; }
+
+        /// <summary>因為庫存用完而拒絕放置或種植時觸發（每筆操作最多一次）。</summary>
+        public event Action<ScriptableObject> StockDepleted;
+
+        private ScriptableObject lastDepleted;
+
+        /// <summary>這個造景物或水草還能不能再放一件或種一株。</summary>
+        public bool HasStock(ScriptableObject profile)
+        {
+            if (Stock == null || profile == null) return true;
+            if (Stock.Available(profile) > 0) return true;
+            if (lastDepleted != profile)
+            {
+                lastDepleted = profile;
+                StockDepleted?.Invoke(profile);
+            }
+            return false;
+        }
+
         public void Configure(FishSchool fishSchool, Transform root, PlantField plantField = null)
         {
             school = fishSchool;
@@ -100,7 +121,8 @@ namespace Aquarium.Aquascape
 
         public HardscapeObject PlaceHardscape(HardscapeProfile profile, Vector3 contact, bool onSubstrate, float yaw, Vector2 tilt, float scale)
         {
-            if (profile == null) return null;
+            if (profile == null || !HasStock(profile)) return null;
+            lastDepleted = null;
             var item = HardscapeObject.Create(profile, School, hardscapeRoot);
             item.Place(contact, onSubstrate, yaw, tilt, scale);
             var covered = RemoveCovered(item);
@@ -187,13 +209,14 @@ namespace Aquarium.Aquascape
         {
             if (inStroke) EndStroke();
             inStroke = true;
+            lastDepleted = null;
             strokeAdded.Clear();
             strokeRemoved.Clear();
         }
 
         public int AddPlant(PlantProfile profile, int variant, Vector3 position, float yaw, float scale, float tint)
         {
-            if (plants == null || profile == null) return -1;
+            if (plants == null || profile == null || !HasStock(profile)) return -1;
             return Record(plants.Add(profile, variant, position, yaw, scale, tint));
         }
 
@@ -201,7 +224,7 @@ namespace Aquarium.Aquascape
         public int AddAttachedPlant(PlantProfile profile, int variant, HardscapeObject host, Vector3 position, Vector3 normal,
             float yaw, float scale, float tint)
         {
-            if (plants == null || profile == null || host == null) return -1;
+            if (plants == null || profile == null || host == null || !HasStock(profile)) return -1;
             var hostTransform = host.transform;
             return Record(plants.AddAttached(profile, variant, host.Id, hostTransform.localToWorldMatrix,
                 hostTransform.InverseTransformPoint(position), hostTransform.InverseTransformDirection(normal), yaw, scale, tint));

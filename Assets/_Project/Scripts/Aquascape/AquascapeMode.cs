@@ -37,6 +37,9 @@ namespace Aquarium.Aquascape
         private Slider radiusSlider;
         private Slider densitySlider;
         private string toolStatus;
+        private IAquascapeStock stock;
+        private ScrollView paletteScroll;
+        private float nextStockRefresh;
 
         /// <summary>場景中啟用的造景模式；沒有時為 null。</summary>
         public static AquascapeMode Current { get; private set; }
@@ -61,6 +64,18 @@ namespace Aquarium.Aquascape
             BrushDensity = Mathf.Clamp(density, 0.1f, 1f);
             radiusSlider?.SetValueWithoutNotify(BrushRadius);
             densitySlider?.SetValueWithoutNotify(BrushDensity);
+        }
+
+        /// <summary>造景庫存（AQ-109）；null 時調色盤列出目錄中的全部項目。</summary>
+        public IAquascapeStock Stock => stock;
+
+        /// <summary>指定造景庫存：調色盤只列出擁有的項目並顯示剩餘數量。</summary>
+        public void SetStock(IAquascapeStock aquascapeStock)
+        {
+            if (stock != null) stock.Changed -= RebuildPalette;
+            stock = aquascapeStock;
+            if (stock != null) stock.Changed += RebuildPalette;
+            RebuildPalette();
         }
 
         public event Action<bool> ModeChanged;
@@ -96,7 +111,16 @@ namespace Aquarium.Aquascape
                 aquascapeMap.Disable();
                 viewingMap.Enable();
             }
+            if (stock != null) stock.Changed -= RebuildPalette;
             if (Current == this) Current = null;
+        }
+
+        /// <summary>造景模式中定期更新剩餘數量：放置、刪除、復原都會改變缸中的數量。</summary>
+        private void Update()
+        {
+            if (!IsActive || stock == null || Time.unscaledTime < nextStockRefresh) return;
+            nextStockRefresh = Time.unscaledTime + 0.25f;
+            RefreshStock();
         }
 
         private void OnToggle(InputAction.CallbackContext context) => SetActive(!IsActive);
@@ -162,6 +186,7 @@ namespace Aquarium.Aquascape
             if (!IsActive) text = "觀賞模式｜按 Tab 或右上角按鈕進入造景模式";
             else if (!string.IsNullOrEmpty(toolStatus)) text = toolStatus;
             else if (Selected == null) text = "造景模式｜從左側調色盤選取石頭、沉木或水草｜Tab 離開";
+            else if (stock != null && stock.Available(Selected) <= 0) text = $"已選取：{DisplayName(Selected)}｜已用完，按 B 到商店購買｜Esc 取消選取";
             else text = $"已選取：{DisplayName(Selected)}｜Esc 取消選取｜Tab 離開";
             statusLabel.text = text;
         }
@@ -186,15 +211,62 @@ namespace Aquarium.Aquascape
                 modeButton.clicked += ToggleFromButton;
             }
 
-            var scroll = root.Q<ScrollView>("aq-palette-scroll");
+            paletteScroll = root.Q<ScrollView>("aq-palette-scroll");
+            RebuildPalette();
+        }
+
+        /// <summary>依目錄與庫存重建調色盤；選取中的項目不再擁有時取消選取。</summary>
+        private void RebuildPalette()
+        {
+            if (Selected != null && stock != null && !stock.Owns(Selected)) Select(null);
             paletteItems.Clear();
-            if (scroll == null || catalog == null) return;
-            scroll.Clear();
-            AddGroup(scroll, "石頭", ProfilesOf(HardscapeKind.Rock));
-            AddGroup(scroll, "沉木", ProfilesOf(HardscapeKind.Wood));
-            var plants = new List<ScriptableObject>();
-            foreach (var plant in catalog.Plants) if (plant != null) plants.Add(plant);
-            AddGroup(scroll, "水草", plants);
+            if (paletteScroll == null || catalog == null) return;
+            paletteScroll.Clear();
+            AddGroup(paletteScroll, "石頭", ProfilesOf(HardscapeKind.Rock));
+            AddGroup(paletteScroll, "沉木", ProfilesOf(HardscapeKind.Wood));
+            AddGroup(paletteScroll, "水草", PlantProfiles());
+            if (paletteItems.Count == 0)
+            {
+                var empty = new Label("還沒有造景材料或水草\n按 B 到商店購買");
+                empty.AddToClassList("aq-group-title");
+                paletteScroll.Add(empty);
+            }
+            RefreshStock();
+        }
+
+        /// <summary>更新調色盤上的剩餘數量；用完的項目變暗但仍可選取（狀態列提示購買）。</summary>
+        private void RefreshStock()
+        {
+            foreach (var item in paletteItems)
+            {
+                var profile = item.userData as ScriptableObject;
+                if (stock == null)
+                {
+                    item.text = DisplayName(profile);
+                    continue;
+                }
+                var available = stock.Available(profile);
+                item.text = $"{DisplayName(profile)}（剩 {available}）";
+                item.EnableInClassList("aq-depleted", available <= 0);
+            }
+            RefreshStatus();
+        }
+
+        /// <summary>調色盤會列出的項目（依目錄順序；有庫存時只列擁有的）。驗證用。</summary>
+        public List<ScriptableObject> PaletteProfiles()
+        {
+            var result = ProfilesOf(HardscapeKind.Rock);
+            result.AddRange(ProfilesOf(HardscapeKind.Wood));
+            result.AddRange(PlantProfiles());
+            return result;
+        }
+
+        private List<ScriptableObject> PlantProfiles()
+        {
+            var result = new List<ScriptableObject>();
+            if (catalog == null) return result;
+            foreach (var plant in catalog.Plants) if (plant != null && (stock == null || stock.Owns(plant))) result.Add(plant);
+            return result;
         }
 
         private void ToggleFromButton() => SetActive(!IsActive);
@@ -202,7 +274,9 @@ namespace Aquarium.Aquascape
         private List<ScriptableObject> ProfilesOf(HardscapeKind kind)
         {
             var result = new List<ScriptableObject>();
-            foreach (var item in catalog.Hardscape) if (item != null && item.Kind == kind) result.Add(item);
+            if (catalog == null) return result;
+            foreach (var item in catalog.Hardscape)
+                if (item != null && item.Kind == kind && (stock == null || stock.Owns(item))) result.Add(item);
             return result;
         }
 

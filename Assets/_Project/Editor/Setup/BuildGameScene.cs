@@ -53,6 +53,11 @@ namespace Aquarium.Editor.Setup
             game.Configure(AssetDatabase.LoadAssetAtPath<ShopCatalog>(BuildShopCatalog.CatalogPath),
                 AssetDatabase.LoadAssetAtPath<EconomySettings>(BuildShopCatalog.EconomyPath), spawner);
 
+            // 造景庫存（AQ-109）：調色盤只列出擁有的造景材料與水草。
+            var aquascape = Object.FindAnyObjectByType<Aquarium.Aquascape.AquascapeMode>();
+            var operations = Object.FindAnyObjectByType<Aquarium.Aquascape.AquascapeOperations>();
+            if (aquascape != null && operations != null) root.AddComponent<AquascapeStock>().Configure(game, aquascape, operations);
+
             // 商店 UI：與造景 UI 共用 PanelSettings（同一個面板），排序在上面。
             var shop = new GameObject("ShopUI");
             shop.transform.SetParent(root.transform, false);
