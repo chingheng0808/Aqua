@@ -51,7 +51,8 @@ namespace Aquarium.Fish
             Positions[index] = position;
             Forwards[index] = forward;
             Speeds[index] = state.Speed;
-            Parameters[index] = BaseParameters[index].WithStartle(nav.StartleLevel);
+            // 底棲行為（AQ-98）調整留白與俯仰上限；motion Job 的硬性夾制讀同一份參數，兩邊一致。
+            Parameters[index] = BaseParameters[index].WithStartle(nav.StartleLevel).WithBehavior(nav, forward.y);
         }
 
         private void UpdateStartle(ref FishNavState state, float3 position, float3 forward, float decayRate)

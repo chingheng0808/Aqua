@@ -1,8 +1,10 @@
 using System;
 using System.Reflection;
 using Aquarium.Fish;
+using Aquarium.Plants;
 using Aquarium.Tank;
 using UnityEditor;
+using Unity.Mathematics;
 using UnityEngine;
 using Object = UnityEngine.Object;
 
@@ -52,6 +54,10 @@ namespace Aquarium.Editor.Setup
                     ValidateInsideClearance(fps, "Assets/_Project/Data/FishProfile_NeonTetra.asset", SwimObstacleShape.Box, true);
                     ValidateShowcasePocket(fps);
                 }
+                ValidateBottomBehavior(30, 300f, false);
+                ValidateBottomBehavior(60, 120f, false);
+                ValidateBottomBehavior(60, 180f, true);
+                Debug.Log("[AQ-98] 鼠魚底棲行為驗證通過：5 條鼠魚 30 fps 5 分鐘與 60 fps 2 分鐘，以及缸的左三分之一種滿紅蝴蝶時 60 fps 3 分鐘；底層時間 ≥ 70%，有翻土與吸附缸壁事件，翻土點不在水草冠層底下，魚體不穿出水體與玻璃，零硬夾回。");
                 Debug.Log("[AQ-99] 障礙物留白脫困驗證通過：鼠魚與燈科魚生在造景物留白內（含夾在造景物與前玻璃之間、兩邊留白重疊，以及 Showcase 石頭與沉木圍成的口袋），航向略朝向或正對障礙物，60／30 fps 都在時限內恢復游速並離開留白，零硬夾回。");
             }
             catch (Exception exception)
@@ -196,6 +202,8 @@ namespace Aquarium.Editor.Setup
                 var source = AssetDatabase.LoadAssetAtPath<FishProfile>("Assets/_Project/Data/FishProfile_Corydoras.asset");
                 Require(source != null, "請先執行 Build Fish Species");
                 profile = Object.Instantiate(source);
+                // 這裡驗證貼底與脫困的導航本身，關閉鼠魚的底棲行為（AQ-98 另有情境）：翻土、貼玻璃會刻意超過 25° 俯仰與一般留白。
+                Set(profile, "bottomBehavior", false);
                 var material = AssetDatabase.LoadAssetAtPath<Material>(SetupFishMotorTest.MaterialPath);
                 foreach (var field in new[] { "cruiseSpeed", "burstSpeed", "burstAcceleration" })
                 {
@@ -308,6 +316,8 @@ namespace Aquarium.Editor.Setup
                     var source = AssetDatabase.LoadAssetAtPath<FishProfile>(path);
                     Require(source != null, "請先執行 Build Fish Species");
                     profiles[i] = Object.Instantiate(source);
+                    // 這裡驗證貼底與脫困的導航本身，關閉鼠魚的底棲行為（AQ-98 另有情境）：翻土、貼玻璃會刻意超過 25° 俯仰與一般留白。
+                    Set(profiles[i], "bottomBehavior", false);
                     foreach (var field in new[] { "cruiseSpeed", "burstSpeed", "burstAcceleration" })
                     {
                         var info = typeof(FishProfile).GetField(field, Flags);
@@ -463,6 +473,8 @@ namespace Aquarium.Editor.Setup
                     var data = obstacle.Bake();
 
                     profile = Object.Instantiate(source);
+                    // 這裡驗證貼底與脫困的導航本身，關閉鼠魚的底棲行為（AQ-98 另有情境）：翻土、貼玻璃會刻意超過 25° 俯仰與一般留白。
+                    Set(profile, "bottomBehavior", false);
                     var centerBounds = CenterBounds(bounds, profile);
                     // 從障礙物中心沿方位角往外，找到離表面指定倍數留白的位置。
                     var direction = Quaternion.Euler(0f, azimuth, 0f) * Vector3.forward;
@@ -578,6 +590,8 @@ namespace Aquarium.Editor.Setup
                 }
 
                 profile = Object.Instantiate(source);
+                // 這裡驗證貼底與脫困的導航本身，關閉鼠魚的底棲行為（AQ-98 另有情境）：翻土、貼玻璃會刻意超過 25° 俯仰與一般留白。
+                Set(profile, "bottomBehavior", false);
                 var fish = new GameObject("Probe");
                 fish.transform.SetParent(root.transform);
                 var start = new Vector3(-0.199946791f, 0.8286149f, 0.0263988283f);
@@ -619,6 +633,162 @@ namespace Aquarium.Editor.Setup
                 Require(exitedAt >= 0f && farthest > 0.05f, $"魚沒有游出口袋：{label}，15 秒內最遠離起點 {farthest * 100f:F2} cm");
                 Require(longestStall <= 2.5f, $"魚在口袋裡停住太久：{label}，最長連續 {longestStall:F2} 秒");
                 Debug.Log($"[AQ-99] {label}：{movedAt:F2} 秒恢復游速、{exitedAt:F2} 秒離開所有留白，最長連續停住 {longestStall:F2} 秒，最遠離起點 {farthest * 100f:F1} cm");
+            }
+            finally
+            {
+                var temporarySchool = root.GetComponent<FishSchool>();
+                if (temporarySchool != null) temporarySchool.ReleaseBuffers();
+                Object.DestroyImmediate(root);
+                if (profile != null) Object.DestroyImmediate(profile);
+            }
+        }
+
+        /// <summary>
+        /// 鼠魚的底棲行為（AQ-98）：貼底滑行、停下翻土、吸附缸壁、偶爾上浮換氣。
+        /// 5 條鼠魚從缸中央高度出發，統計魚體下緣（依俯仰算頭尾）離底砂 2 cm 內的時間比例，
+        /// 並檢查翻土與吸附缸壁的事件、頭尾與體側不穿出水體與玻璃、零硬夾回。
+        /// </summary>
+        /// <summary>
+        /// 鼠魚底棲行為（AQ-98）。withPlants：缸的左三分之一種滿紅蝴蝶（水草是軟障礙，會把魚往上推），
+        /// 其中一條鼠魚生在草叢裡；目標點與翻土點要避開冠層底下，底層時間與事件數的要求不變。
+        /// </summary>
+        private static void ValidateBottomBehavior(int fps, float seconds, bool withPlants)
+        {
+            const int FishCount = 5;
+            UnityEngine.Random.InitState(9800 + fps);
+            var root = new GameObject("__AQ98Validation") { hideFlags = HideFlags.HideAndDontSave };
+            FishProfile profile = null;
+            try
+            {
+                root.transform.position = new Vector3(0f, 0.7f, 0f);
+                var bounds = root.AddComponent<SwimBounds>();
+                bounds.Configure(new Vector3(0.9f, 0.45f, 0.45f), 0.008f, 0.05f, 0.03f);
+                var water = bounds.WorldBounds;
+                var source = AssetDatabase.LoadAssetAtPath<FishProfile>("Assets/_Project/Data/FishProfile_Corydoras.asset");
+                Require(source != null, "請先執行 Build Fish Species");
+                Require(source.BottomBehavior, "鼠魚沒有開啟底棲行為，請重新執行 Build Fish Species");
+                profile = Object.Instantiate(source);
+                var material = AssetDatabase.LoadAssetAtPath<Material>(SetupFishMotorTest.MaterialPath);
+
+                var school = root.AddComponent<FishSchool>();
+                school.Configure(bounds);
+                var cover = default(PlantCoverSampler);
+                if (withPlants)
+                {
+                    var rotala = AssetDatabase.LoadAssetAtPath<PlantProfile>(BuildPlantSpecies.RotalaPath);
+                    Require(rotala != null, "請先執行 Build Plant Species");
+                    var field = new GameObject("Plants").AddComponent<PlantField>();
+                    field.transform.SetParent(root.transform, false);
+                    var random = new System.Random(98);
+                    for (var x = water.min.x + 0.01f; x <= water.min.x + 0.3f; x += 0.02f)
+                    for (var z = water.min.z + 0.01f; z <= water.max.z - 0.01f; z += 0.02f)
+                        field.Add(rotala, random.Next(rotala.VariantCount),
+                            new Vector3(x + ((float)random.NextDouble() - 0.5f) * 0.006f, water.min.y, z + ((float)random.NextDouble() - 0.5f) * 0.006f),
+                            (float)random.NextDouble() * 360f, 1f, 0.5f);
+                    typeof(FishSchool).GetField("plants", Flags).SetValue(school, field);
+                    cover = field.CreateCoverSampler();
+                    Require(cover.Valid, "覆蓋格沒有建立");
+                }
+                var motors = new FishMotor[FishCount];
+                for (var i = 0; i < FishCount; i++)
+                {
+                    var fish = new GameObject("Probe" + i);
+                    fish.transform.SetParent(root.transform);
+                    fish.transform.position = water.center + new Vector3((i - 2) * 0.14f, 0.02f, (i % 2 - 0.5f) * 0.12f);
+                    fish.transform.rotation = Quaternion.Euler(0f, 30f + i * 71f, 0f);
+                    fish.AddComponent<MeshRenderer>().sharedMaterial = material;
+                    motors[i] = fish.AddComponent<FishMotor>();
+                    Set(motors[i], "profile", profile);
+                    Set(motors[i], "currentResponse", 0f);
+                    var agent = fish.AddComponent<FishAgent>();
+                    agent.Configure(school, 7301 + i * 97);
+                    typeof(FishMotor).GetMethod("Awake", Flags).Invoke(motors[i], null);
+                    Require(school.Register(agent) == i, "註冊槽位與預期不符");
+                }
+
+                var step = typeof(FishSchool).GetMethod("Simulate", Flags);
+                var args = new object[] { 1f / fps };
+                var reach = PitchReach(profile);
+                var halfHeight = BodyHalfHeight(profile);
+                var warmup = 20 * fps;
+                var samples = 0;
+                var bottom = 0;
+                var stateSamples = new int[4];
+                var stateBottom = new int[4];
+                var stateGap = new double[4];
+                var digSamples = 0;
+                var digCovered = 0;
+                var maxDown = 0f;
+                var maxUp = 0f;
+                for (var frame = 0; frame < seconds * fps; frame++)
+                {
+                    step.Invoke(school, args);
+                    if (school.HardClampCount != 0)
+                    {
+                        var detail = "";
+                        for (var i = 0; i < FishCount; i++)
+                        {
+                            school.TryGetBehaviorInfo(i, out var b, out var ph, out _, out _, out _);
+                            var f = motors[i].transform;
+                            detail += $"\n  魚 {i}：行為 {b}／階段 {ph}、位置 {f.position:F3}、離水底 {(f.position.y - water.min.y) * 100f:F2} cm、俯仰 {Mathf.Asin(Mathf.Clamp(f.forward.y, -1f, 1f)) * Mathf.Rad2Deg:F1}°";
+                        }
+                        Require(false, $"底棲行為觸發硬夾回（第 {frame} 幀）{detail}");
+                    }
+                    for (var i = 0; i < FishCount; i++)
+                    {
+                        var fish = motors[i].transform;
+                        var gap = RequireBodyInsideWater(bounds, profile, fish);
+                        // 頭尾與體側不穿出玻璃：頭、尾兩端與魚中心都要在水體的水平範圍內，體側至少留半個體寬。
+                        foreach (var end in new[] { 1f, -1f })
+                        {
+                            var point = fish.position + fish.forward * (reach * end);
+                            Require(point.x > water.min.x - 1e-4f && point.x < water.max.x + 1e-4f &&
+                                    point.z > water.min.z - 1e-4f && point.z < water.max.z + 1e-4f,
+                                $"鼠魚的{(end > 0f ? "頭" : "尾")}穿出玻璃（{point}）");
+                        }
+                        var side = Mathf.Min(Mathf.Min(fish.position.x - water.min.x, water.max.x - fish.position.x),
+                            Mathf.Min(fish.position.z - water.min.z, water.max.z - fish.position.z));
+                        Require(side > halfHeight * 0.5f, $"鼠魚的體側貼進玻璃（魚中心離玻璃 {side * 100f:F2} cm）");
+                        var pitch = Mathf.Asin(Mathf.Clamp(fish.forward.y, -1f, 1f)) * Mathf.Rad2Deg;
+                        maxDown = Mathf.Max(maxDown, -pitch);
+                        maxUp = Mathf.Max(maxUp, pitch);
+                        if (frame < warmup) continue;
+                        samples++;
+                        school.TryGetBehaviorInfo(i, out var state, out var phase, out _, out _, out _);
+                        stateSamples[state]++;
+                        if (state == FishBehavior.Forage && phase == 1)
+                        {
+                            digSamples++;
+                            if (cover.Valid)
+                            {
+                                var canopy = cover.Sample(new float2(fish.position.x, fish.position.z));
+                                if (canopy.x > 0.2f && canopy.y > fish.position.y) digCovered++;
+                            }
+                        }
+                        stateGap[state] += gap;
+                        if (gap < 0.02f) { bottom++; stateBottom[state]++; }
+                    }
+                }
+
+                int forage = 0, cling = 0, breathe = 0;
+                for (var i = 0; i < FishCount; i++)
+                {
+                    Require(school.TryGetBehaviorInfo(i, out _, out _, out var f, out var c, out var b), "取不到行為狀態");
+                    forage += f;
+                    cling += c;
+                    breathe += b;
+                }
+                var bottomRatio = (float)bottom / samples;
+                Debug.Log($"[AQ-98] {(withPlants ? "左三分之一種紅蝴蝶，" : "")}{fps} fps／{seconds:F0} 秒，鼠魚 {FishCount} 條：底層（下緣離底砂 2 cm 內）{bottomRatio:P1}；" +
+                          $"翻土 {forage} 次（在冠層底下 {(digSamples > 0 ? (float)digCovered / digSamples : 0f):P1}）、吸附缸壁 {cling} 次、上浮換氣 {breathe} 次；頭朝下最大 {maxDown:F0}°、頭朝上最大 {maxUp:F0}°；夾回 {school.HardClampCount}；" +
+                          $"時間占比（底層比例）滑行 {Share(0)}、翻土 {Share(1)}、吸附 {Share(2)}、換氣 {Share(3)}");
+                string Share(int state) => $"{(float)stateSamples[state] / samples:P0}（{(stateSamples[state] > 0 ? (float)stateBottom[state] / stateSamples[state] : 0f):P0}、平均 {(stateSamples[state] > 0 ? stateGap[state] / stateSamples[state] * 100.0 : 0.0):F1} cm）";
+                Require(bottomRatio >= 0.7f, $"鼠魚待在底層的時間不足（{bottomRatio:P1}）");
+                Require(forage >= FishCount, $"翻土事件太少（{forage} 次）");
+                Require(cling >= 1, "沒有吸附缸壁的事件");
+                Require(digCovered <= digSamples * 0.02f, $"翻土點在水草冠層底下（{digCovered}／{digSamples} 個樣本）");
+                Require(maxDown > 25f, $"翻土時頭沒有朝下（最大 {maxDown:F0}°）");
+                Require(maxUp > 40f, $"吸附缸壁時頭沒有朝上（最大 {maxUp:F0}°）");
             }
             finally
             {

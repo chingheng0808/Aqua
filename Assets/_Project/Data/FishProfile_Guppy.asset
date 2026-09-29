@@ -40,6 +40,16 @@ MonoBehaviour:
   fleeSpeedMultiplier: 2
   startleDuration: 2
   startleTightnessBoost: 0.25
+  bottomBehavior: 0
+  glideSeconds: {x: 5, y: 12}
+  glideSpeedFactor: 0.45
+  forageChance: 0.55
+  clingChance: 0.12
+  breatheChance: 0.02
+  forageSeconds: {x: 2.5, y: 6}
+  foragePitch: 35
+  clingSeconds: {x: 4, y: 12}
+  clingPitch: 60
   wanderYawRange: 0
   wanderPitchRange: 0
   wanderFrequency: 0.15

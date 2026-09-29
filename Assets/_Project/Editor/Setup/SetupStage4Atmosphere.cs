@@ -106,6 +106,11 @@ namespace Aquarium.Editor.Setup
             particleObject.SetActive(false);
             particleObject.AddComponent<SuspendedParticles>().Configure(field, particles);
             particleObject.SetActive(true);
+            // 翻土揚起的細砂（AQ-98）：與懸浮微粒共用材質，由底棲魚翻土時發射。
+            var puffObject = Child(root, "SandPuffs");
+            puffObject.SetActive(false);
+            puffObject.AddComponent<SandPuffs>().Configure(particles);
+            puffObject.SetActive(true);
             AddHardware(stoneObject, new Vector3(0.025f, StoneHalfHeight * 2f, 0.018f), hardware);
             BuildOutletHardware(scene, outletObject.transform, bounds, hardware);
             return root;

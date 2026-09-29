@@ -100,6 +100,28 @@ namespace Aquarium.Fish
         [Tooltip("受驚時額外增加的緊密度。真實的魚受驚會縮成更緊的一團")]
         [Range(0f, 1f)] [SerializeField] private float startleTightnessBoost = 0.35f;
 
+        [Header("底棲行為（AQ-98）")]
+        [Tooltip("鼠魚等底棲魚：貼底滑行、停下翻土覓食、吸附缸壁、偶爾上浮換氣。燈科魚、孔雀魚關閉")]
+        [SerializeField] private bool bottomBehavior;
+        [Tooltip("每段貼底滑行的秒數範圍，結束時依下面的機率決定下一個行為")]
+        [SerializeField] private Vector2 glideSeconds = new Vector2(5f, 12f);
+        [Tooltip("滑行時的速度上限，以衝刺速度的比例表示")]
+        [Range(0.1f, 1f)] [SerializeField] private float glideSpeedFactor = 0.45f;
+        [Tooltip("滑行結束後停下翻土的機率")]
+        [Range(0f, 1f)] [SerializeField] private float forageChance = 0.55f;
+        [Tooltip("滑行結束後游去吸附缸壁的機率")]
+        [Range(0f, 1f)] [SerializeField] private float clingChance = 0.12f;
+        [Tooltip("滑行結束後上浮換氣的機率（數分鐘一次）")]
+        [Range(0f, 1f)] [SerializeField] private float breatheChance = 0.02f;
+        [Tooltip("翻土的秒數範圍")]
+        [SerializeField] private Vector2 forageSeconds = new Vector2(2.5f, 6f);
+        [Tooltip("翻土時頭朝下的俯仰角（度）")]
+        [Range(15f, 50f)] [SerializeField] private float foragePitch = 35f;
+        [Tooltip("吸附缸壁的秒數範圍")]
+        [SerializeField] private Vector2 clingSeconds = new Vector2(4f, 12f);
+        [Tooltip("吸附缸壁時頭朝上的俯仰角（度），腹部貼著玻璃")]
+        [Range(30f, 75f)] [SerializeField] private float clingPitch = 60f;
+
         [Header("無導航時的佔位漂移")]
         [Tooltip("AQ-10 接上導航後應關閉。僅用於讓 FishMotor 可單獨測試")]
         [SerializeField] private float wanderYawRange = 70f;
@@ -156,6 +178,23 @@ namespace Aquarium.Fish
 
         /// <summary>受驚程度的指數衰減率（每秒）。</summary>
         public float StartleDecayRate => 1f / StartleDuration;
+
+        public bool BottomBehavior => bottomBehavior;
+        public Vector2 GlideSeconds => OrderedRange(glideSeconds, 0.5f);
+        public float GlideSpeedFactor => Mathf.Clamp(glideSpeedFactor, 0.1f, 1f);
+        public float ForageChance => Mathf.Clamp01(forageChance);
+        public float ClingChance => Mathf.Clamp01(clingChance);
+        public float BreatheChance => Mathf.Clamp01(breatheChance);
+        public Vector2 ForageSeconds => OrderedRange(forageSeconds, 0.5f);
+        public float ForagePitch => Mathf.Clamp(foragePitch, 15f, 50f);
+        public Vector2 ClingSeconds => OrderedRange(clingSeconds, 0.5f);
+        public float ClingPitch => Mathf.Clamp(clingPitch, 30f, 75f);
+
+        private static Vector2 OrderedRange(Vector2 range, float minimum)
+        {
+            var low = Mathf.Max(minimum, Mathf.Min(range.x, range.y));
+            return new Vector2(low, Mathf.Max(low, Mathf.Max(range.x, range.y)));
+        }
 
         public float WanderYawRange => Mathf.Clamp(wanderYawRange, 0f, 180f);
         public float WanderPitchRange => Mathf.Clamp(wanderPitchRange, 0f, 80f);
@@ -218,6 +257,16 @@ namespace Aquarium.Fish
             fleeSpeedMultiplier = FleeSpeedMultiplier;
             startleDuration = StartleDuration;
             startleTightnessBoost = StartleTightnessBoost;
+
+            glideSeconds = GlideSeconds;
+            glideSpeedFactor = GlideSpeedFactor;
+            forageChance = ForageChance;
+            clingChance = ClingChance;
+            breatheChance = BreatheChance;
+            forageSeconds = ForageSeconds;
+            foragePitch = ForagePitch;
+            clingSeconds = ClingSeconds;
+            clingPitch = ClingPitch;
 
             wanderYawRange = WanderYawRange;
             wanderPitchRange = WanderPitchRange;

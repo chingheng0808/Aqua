@@ -189,6 +189,7 @@ namespace Aquarium.Fish
         [System.NonSerialized] private int navigationVersion;
         [System.NonSerialized] private int bakedNavigationVersion;
         [System.NonSerialized] private float maxNeighborRadius;
+        [System.NonSerialized] private float lastDeltaTime;
 
         // 與上面的陣列同順序；Unregister 的「以最後一個槽位填補」正好對應 RemoveAtSwapBack。
         [System.NonSerialized] private TransformAccessArray transformAccess;
@@ -505,6 +506,7 @@ namespace Aquarium.Fish
         /// <summary>檢查參數是否需要重烘，然後排程 gather → steer → motion。</summary>
         private void BeginSimulation(float deltaTime)
         {
+            lastDeltaTime = deltaTime;
             EnsureBuffers();
             CompletePending();
             // 主執行緒每幀唯一的逐魚工作：確認魚還在，以及 Profile 是否換過或被修改過。
@@ -658,7 +660,39 @@ namespace Aquarium.Fish
                 var state = motorStates[i];
                 motors[i].FlowPose = currentStates[i];
                 motors[i].PushToShader(state.Phase, motorParams[i].WaveAmplitude, state.TurnBend);
+                EmitSandPuffs(i);
             }
+        }
+
+        /// <summary>
+        /// 翻土揚沙（AQ-98）：底棲魚頭朝下翻土時，每 0.35 秒從吻部噴出幾顆細砂。
+        /// 場景沒有 SandPuffs 時不做事；nav 狀態在 Job 完成後才讀，時間以模擬時間計算，與幀率無關。
+        /// </summary>
+        private void EmitSandPuffs(int index)
+        {
+            var puffs = Water.SandPuffs.Active;
+            if (puffs == null) return;
+            var nav = navStates[index];
+            if (nav.Behavior != FishBehavior.Forage || nav.BehaviorPhase != 1) return;
+            const float interval = 0.35f;
+            if (math.floor(nav.Elapsed / interval) == math.floor((nav.Elapsed - lastDeltaTime) / interval)) return;
+            var fish = transforms[index];
+            puffs.Emit(fish.position + fish.forward * baseParameters[index].PitchReach, 3);
+        }
+
+        /// <summary>第 index 條魚的底棲行為（AQ-98）：目前狀態與翻土、吸附缸壁、上浮換氣的累計次數。驗證用。</summary>
+        public bool TryGetBehaviorInfo(int index, out int behavior, out int phase, out int forageCount, out int clingCount, out int breatheCount)
+        {
+            CompletePending();
+            behavior = phase = forageCount = clingCount = breatheCount = 0;
+            if (!BuffersValid() || index < 0 || index >= count) return false;
+            var nav = navStates[index];
+            behavior = nav.Behavior;
+            phase = nav.BehaviorPhase;
+            forageCount = nav.ForageCount;
+            clingCount = nav.ClingCount;
+            breatheCount = nav.BreatheCount;
+            return true;
         }
 
         private static double ElapsedMilliseconds(long start) =>

@@ -37,13 +37,13 @@
 - `Aquarium/Setup/Build Showcase Scene` — 以 Build Aquascape Scene 的流程重建 Assets/_Project/Scenes/AquariumShowcase.unity，再加入階段 6 的觀賞攝影機（Cinemachine：1 正面觀賞、2 微距、3 跟拍、C 循環、F 換目標魚；造景模式時暫停 Brain）、後製（ACES、Bloom、底片顆粒、暗角、依燈具色溫的白平衡、微距景深）與燈具日夜週期（] 加速、[ 減速、P 暫停；Inspector 可直接設定時刻），並在同一個魚群加入 5 條鼠魚（外部模型，起始位置避開造景物）；階段 6 的驗收場景，同樣只差 fileID 時保留原檔
 - `Aquarium/Setup/Build Aquascape Assets` — 產生石頭、沉木的佔位網格與 HardscapeProfile、造景目錄 Data/Aquascape/AquascapeCatalog.asset、造景 UI 的 PanelSettings 與選取圈材質；覆寫既有資產並保留 GUID
 - `Aquarium/Aquascape/Clear Saved Layout` — 刪除造景存檔（persistentDataPath/Aquascape/layout.json），下次 Play 回到示範造景；Play 中不可執行
-- `Aquarium/Setup/Setup Stage 4 Atmosphere` — 在目前場景刪除並重建 Stage4_Atmosphere（流場、過濾器出水管、打氣石、氣泡、懸浮微粒），重套 Atmosphere_* 材質參數
+- `Aquarium/Setup/Setup Stage 4 Atmosphere` — 在目前場景刪除並重建 Stage4_Atmosphere（流場、過濾器出水管、打氣石、氣泡、懸浮微粒、鼠魚翻土揚起的細砂），重套 Atmosphere_* 材質參數
 - `Aquarium/Setup/Setup Light Shafts` — 在目前場景刪除並重建 LightShafts（水面上方往下照的 Spot Light 產生噪點光柱），重套 Atmosphere_LightShafts 材質參數
 - `Aquarium/Setup/Build Flock Test Scene` — 開啟視窗指定魚數、物種、障礙物後重建場景（固定亂數種子，同設定結果一致）；**輸出路徑與 Build Test Scene 相同，會覆寫 AquariumTest.unity**
 - `Aquarium/Setup/Set Underwater Reflection View` — 把 Main Camera 移到水下反射的驗收視角
 - `Aquarium/Setup/Setup Fish Motor Test` — 在開啟中的 AquariumTest 加入（或重設）單條測試魚 __FishMotorTest，不存檔
 - `Aquarium/Setup/Generate Fish Mesh` — 產生程序化魚體網格：共用的 Art/Meshes/Fish_Basic.asset，以及燈科魚專屬的 Fish_NeonTetra（細長、全長 3.5 cm、有脂鰭與臀鰭）與同名 FishSwim 材質（沿用 Fish_Basic 材質設定、依網格寫入頭尾範圍）；覆寫既有資產並保留 GUID
-- `Aquarium/Setup/Build Fish Species` — 產生／覆寫 Data/ 下三個示範物種 FishProfile（燈科魚、孔雀魚、鼠魚）的所有欄位；燈科魚使用 Generate Fish Mesh 的 Fish_NeonTetra、鼠魚在已執行 Import Fish Models 時改用 Fish_Corydoras 網格與材質（FishProfile 的 mesh／material，Build 場景時優先使用）；FishAppearance 含花紋色帶與斑點（燈科魚後半身紅色、鼠魚體側斑點）；自己調的數值請另存資產
+- `Aquarium/Setup/Build Fish Species` — 產生／覆寫 Data/ 下三個示範物種 FishProfile（燈科魚、孔雀魚、鼠魚）的所有欄位；燈科魚使用 Generate Fish Mesh 的 Fish_NeonTetra、鼠魚在已執行 Import Fish Models 時改用 Fish_Corydoras 網格與材質（FishProfile 的 mesh／material，Build 場景時優先使用）；FishAppearance 含花紋色帶與斑點（燈科魚後半身紅色、鼠魚體側斑點）；鼠魚開啟底棲行為（貼底滑行、翻土、吸附缸壁、偶爾上浮換氣）；自己調的數值請另存資產
 - `Aquarium/Setup/Generate Plant Meshes` — 產生程序化水草網格 Art/Meshes/Plants/（紅蝴蝶 4、苦草 3、牛毛氈 4、莫絲 3 個變體），覆寫既有資產並保留 GUID
 - `Aquarium/Setup/Build Plant Species` — 產生／覆寫 Data/Plants/ 下四種水草 PlantProfile（含附生的莫絲）的所有欄位，並建立共用材質 Art/Materials/Plant_Default.mat；自己調的數值請另存資產
 - `Aquarium/Setup/Import Fish Models` — 把 Art/Models/Fish/ 下的 FBX 轉成專案慣例的魚（主軸分析自動校正成頭 +Z、背 +Y，原點在包圍盒中心；推估魚鰭遮罩寫入 UV2.x；鏡像建模造成的反向繞向會自動翻正）：產生 Art/Meshes/Fish_<名稱>.asset、FishSwim 材質（頭尾範圍、同名貼圖）與 FishAppearance（已存在則保留）；重跑結果一致。每個模型可放同名的 <名稱>.fish.json 設定：finSubmeshes（直接標成魚鰭的子網格）、totalLength（全長，公尺）、headAxis／dorsalAxis（主軸分析判斷錯時指定來源座標的頭、背方向）、flipHead／flipDorsal；目前有 Corydoras（青銅鼠魚，由 GLB 以 Blender 轉成 FBX）

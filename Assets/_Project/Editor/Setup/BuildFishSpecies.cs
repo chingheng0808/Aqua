@@ -58,6 +58,9 @@ namespace Aquarium.Editor.Setup
             /// 留空或資產還不存在時沿用共用的 Fish_Basic。
             /// </summary>
             public string Model;
+
+            /// <summary>底棲行為（AQ-98）：貼底滑行、翻土、吸附缸壁、上浮換氣。其餘行為參數沿用 FishProfile 的預設值。</summary>
+            public bool BottomBehavior;
         }
 
         /// <summary>一個物種的外觀作者值（寫進 FishAppearance）。</summary>
@@ -151,8 +154,9 @@ namespace Aquarium.Editor.Setup
             new Species
             {
                 FileName = "FishProfile_Corydoras",
-                Summary = "鼠魚：底棲、幾乎不成群",
+                Summary = "鼠魚：底棲、幾乎不成群，貼底滑行、翻土、吸附缸壁",
                 Model = "Corydoras",
+                BottomBehavior = true,
                 BodyLength = 0.06f, StrideLength = 0.55f,
                 MinSpeed = 0.008f, CruiseSpeed = 0.03f, BurstSpeed = 0.1f, BurstAcceleration = 0.5f,
                 BurstDuration = 0.3f, BurstIntervalMin = 1.2f, BurstIntervalMax = 3.5f, DragCoefficient = 1.6f,
@@ -311,6 +315,18 @@ namespace Aquarium.Editor.Setup
             serialized.FindProperty("fleeSpeedMultiplier").floatValue = species.FleeSpeedMultiplier;
             serialized.FindProperty("startleDuration").floatValue = species.StartleDuration;
             serialized.FindProperty("startleTightnessBoost").floatValue = species.StartleTightnessBoost;
+
+            // 底棲行為（AQ-98）：開關依物種，其餘參數一律寫回預設值，重跑結果一致。
+            serialized.FindProperty("bottomBehavior").boolValue = species.BottomBehavior;
+            serialized.FindProperty("glideSeconds").vector2Value = new Vector2(5f, 12f);
+            serialized.FindProperty("glideSpeedFactor").floatValue = 0.45f;
+            serialized.FindProperty("forageChance").floatValue = 0.55f;
+            serialized.FindProperty("clingChance").floatValue = 0.12f;
+            serialized.FindProperty("breatheChance").floatValue = 0.02f;
+            serialized.FindProperty("forageSeconds").vector2Value = new Vector2(2.5f, 6f);
+            serialized.FindProperty("foragePitch").floatValue = 35f;
+            serialized.FindProperty("clingSeconds").vector2Value = new Vector2(4f, 12f);
+            serialized.FindProperty("clingPitch").floatValue = 60f;
 
             // 導航已接上，佔位漂移不應再介入。
             serialized.FindProperty("wanderYawRange").floatValue = 0f;

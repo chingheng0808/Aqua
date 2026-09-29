@@ -14,8 +14,11 @@ namespace Aquarium.Fish
     internal struct FishSteeringParams
     {
         public readonly float BodyLength;
-        /// <summary>魚中心與缸壁（水平方向）及障礙物之間要保留的距離，已含半身、尾鰭擺幅與物件縮放。</summary>
-        public readonly float ClearanceRadius;
+        /// <summary>
+        /// 魚中心與缸壁（水平方向）及障礙物之間要保留的距離，已含半身、尾鰭擺幅與物件縮放。
+        /// 吸附缸壁時由 <see cref="WithBehavior"/> 縮小（AQ-98）：身體豎起、腹部貼玻璃，水平方向只剩頭部伸出的距離。
+        /// </summary>
+        public float ClearanceRadius { get; private set; }
         /// <summary>魚身水平時，魚中心與底砂、水面之間的實體距離：上下半高（含鰭），已含物件縮放。</summary>
         public readonly float BodyHalfHeight;
         /// <summary>俯仰時頭尾上下位移的力臂：|sin 俯仰| × PitchReach 就是頭或尾多沉下去（翹起來）的距離。</summary>
@@ -41,8 +44,8 @@ namespace Aquarium.Fish
         /// </summary>
         public readonly float VerticalAvoidanceDistance;
         public readonly float AvoidanceWeight;
-        /// <summary>俯仰上限的正切值，直接拿來乘水平分量。</summary>
-        public readonly float MaxPitchTangent;
+        /// <summary>俯仰上限的正切值，直接拿來乘水平分量。翻土、吸附缸壁、上浮換氣時由 <see cref="WithBehavior"/> 放寬（AQ-98）。</summary>
+        public float MaxPitchTangent { get; private set; }
         public readonly float HeadingNoise;
         public readonly float NoiseFrequency;
 
@@ -67,6 +70,28 @@ namespace Aquarium.Fish
         public readonly float PreferredDepthMax;
         public readonly float DepthWeight;
 
+        // 底棲行為（AQ-98），由 FishProfile 烘入；BottomBehavior 為 false 時其餘欄位不使用。
+        public readonly bool BottomBehavior;
+        public readonly float2 GlideSeconds;
+        /// <summary>滑行時的速度上限（公尺／秒）。</summary>
+        public readonly float GlideSpeed;
+        /// <summary>滑行結束時下一個行為的累積機率：x 翻土、y 翻土＋吸附、z 翻土＋吸附＋換氣。</summary>
+        public readonly float3 BehaviorChances;
+        public readonly float2 ForageSeconds;
+        public readonly float2 ClingSeconds;
+        public readonly float ForagePitchTangent;
+        public readonly float ClingPitchTangent;
+        /// <summary>翻土時魚中心離底砂的高度：頭朝下 ForagePitch 時吻部剛好碰到底砂。</summary>
+        public readonly float ForageHeight;
+        /// <summary>吸附缸壁時魚中心離底砂的高度：頭朝上 ClingPitch 時尾端剛好在底砂上。</summary>
+        public readonly float ClingHeight;
+        /// <summary>吸附缸壁時的水平留白：豎起的身體只剩頭部往玻璃伸出的距離與半個體高。</summary>
+        public readonly float ClingClearance;
+        private readonly float baseClearanceRadius;
+        private readonly float baseMaxPitchTangent;
+        /// <summary>未經行為調整的水平留白（AQ-98）：吸附缸壁結束時要先退回這個距離，才能恢復一般留白。</summary>
+        public readonly float BaseClearanceRadius => baseClearanceRadius;
+
         // 受驚調變的基準值。
         private readonly float baseBurstSpeed;
         private readonly float fleeSpeedMultiplier;
@@ -87,9 +112,10 @@ namespace Aquarium.Fish
             var bodyLength = profile.BodyLength;
             BodyLength = bodyLength;
             // 預留半身加尾鰭及 shader 的最大側向位移，避免只有魚中心留在缸內。
-            ClearanceRadius = Mathf.Max(
+            baseClearanceRadius = Mathf.Max(
                 settings.ClearanceBodyLengths * bodyLength,
                 bodyLength * TailReachBodyLengths + profile.WaveAmplitude + profile.MaxTurnBend) * scale;
+            ClearanceRadius = baseClearanceRadius;
             // 上下方向不能沿用 ClearanceRadius：擺尾與 C 形彎曲都是側向位移，
             // 魚身水平時只需要半個身高，頭尾只有在俯仰時才會上下伸出去。
             // 以體長當留白，底棲魚的中心會浮在底砂上將近一個體長（AQ-50）。
@@ -108,7 +134,8 @@ namespace Aquarium.Fish
             AvoidanceDistance = Mathf.Max(0.001f, settings.AvoidanceBodyLengths * bodyLength);
             VerticalAvoidanceDistance = Mathf.Max(0.001f, settings.VerticalAvoidanceBodyLengths * bodyLength);
             AvoidanceWeight = Mathf.Max(1f, settings.AvoidanceWeight);
-            MaxPitchTangent = Mathf.Tan(Mathf.Clamp(settings.MaxPitch, 0f, 60f) * Mathf.Deg2Rad);
+            baseMaxPitchTangent = Mathf.Tan(Mathf.Clamp(settings.MaxPitch, 0f, 60f) * Mathf.Deg2Rad);
+            MaxPitchTangent = baseMaxPitchTangent;
             HeadingNoise = Mathf.Max(0f, settings.HeadingNoise);
             NoiseFrequency = Mathf.Max(0f, settings.NoiseFrequency);
 
@@ -125,12 +152,70 @@ namespace Aquarium.Fish
             PreferredDepthMax = profile.PreferredDepthMax;
             DepthWeight = profile.DepthWeight;
 
+            BottomBehavior = profile.BottomBehavior;
+            GlideSeconds = profile.GlideSeconds;
+            GlideSpeed = profile.BurstSpeed * profile.GlideSpeedFactor;
+            BehaviorChances = new float3(profile.ForageChance,
+                profile.ForageChance + profile.ClingChance,
+                profile.ForageChance + profile.ClingChance + profile.BreatheChance);
+            ForageSeconds = profile.ForageSeconds;
+            ClingSeconds = profile.ClingSeconds;
+            var forageSine = Mathf.Sin(profile.ForagePitch * Mathf.Deg2Rad);
+            var clingSine = Mathf.Sin(profile.ClingPitch * Mathf.Deg2Rad);
+            ForagePitchTangent = Mathf.Tan(profile.ForagePitch * Mathf.Deg2Rad);
+            ClingPitchTangent = Mathf.Tan(profile.ClingPitch * Mathf.Deg2Rad);
+            // 多留幾公釐，姿態還沒轉到位時頭尾也不會碰到俯仰夾制。
+            ForageHeight = BodyHalfHeight + PitchReach * forageSine + 0.002f * scale;
+            ClingHeight = BodyHalfHeight + PitchReach * clingSine + 0.003f * scale;
+            ClingClearance = Mathf.Min(baseClearanceRadius,
+                Mathf.Max(PitchReach * Mathf.Cos(profile.ClingPitch * Mathf.Deg2Rad), BodyHalfHeight * clingSine) + 0.004f * scale);
+
             BurstSpeed = 0f;
             MaxTurnRate = 0f;
             SeparationRadius = 0f;
             SchoolingTightness = 0f;
             ApplyStartle(startleLevel);
         }
+
+        /// <summary>
+        /// 依底棲行為調整當幀參數（AQ-98）：吸附缸壁的整段（靠近、貼住、離開）依目前俯仰縮小水平留白 ——
+        /// 身體豎起時頭尾往水平方向只伸出 PitchReach × cos(俯仰)；翻土、吸附、換氣時放寬俯仰上限。
+        /// forwardY 為目前航向的 y 分量（sin 俯仰）。其他行為與非底棲魚原樣回傳。
+        /// </summary>
+        public readonly FishSteeringParams WithBehavior(in FishNavState nav, float forwardY)
+        {
+            var result = this;
+            result.ClearanceRadius = baseClearanceRadius;
+            result.MaxPitchTangent = baseMaxPitchTangent;
+            if (!BottomBehavior) return result;
+            switch (nav.Behavior)
+            {
+                // 滑行也放寬到翻土的角度：翻土、吸附、換氣之後能較快回到底層。
+                case FishBehavior.Glide:
+                case FishBehavior.Forage:
+                    result.MaxPitchTangent = math.max(baseMaxPitchTangent, ForagePitchTangent);
+                    break;
+                case FishBehavior.Cling:
+                    // 靠近階段維持一般留白；貼上與離開時才依實際俯仰縮小（貼上時只會越抬越高，離開時俯仰只隨距離放低）。
+                    if (nav.BehaviorPhase > 0)
+                    {
+                        var horizontal = math.sqrt(math.saturate(1f - forwardY * forwardY));
+                        result.ClearanceRadius = math.clamp(PitchReach * horizontal + ClingMargin, ClingClearance, baseClearanceRadius);
+                    }
+                    result.MaxPitchTangent = math.max(baseMaxPitchTangent, ClingPitchTangent);
+                    break;
+                case FishBehavior.Breathe:
+                    result.MaxPitchTangent = math.max(baseMaxPitchTangent, BreathePitchTangent);
+                    break;
+            }
+            return result;
+        }
+
+        /// <summary>吸附缸壁時頭尾與玻璃之間保留的距離（公尺）。</summary>
+        internal const float ClingMargin = 0.004f;
+
+        /// <summary>上浮換氣時的俯仰上限（50°）：幾乎直線衝向水面。</summary>
+        private const float BreathePitchTangent = 1.19175f;
 
         /// <summary>以基準值套上受驚程度，回傳當幀參數。純數值運算，可在 Burst Job 中呼叫。</summary>
         public readonly FishSteeringParams WithStartle(float startleLevel)
@@ -149,6 +234,15 @@ namespace Aquarium.Fish
             SeparationRadius = baseSeparationRadius * math.lerp(1.2f, 0.85f, tightness);
             SchoolingTightness = tightness;
         }
+    }
+
+    /// <summary>底棲行為的狀態（AQ-98）。用整數常數而不是 enum，放在 NativeArray 的 struct 裡最單純。</summary>
+    internal static class FishBehavior
+    {
+        public const int Glide = 0;
+        public const int Forage = 1;
+        public const int Cling = 2;
+        public const int Breathe = 3;
     }
 
     /// <summary>
@@ -171,6 +265,21 @@ namespace Aquarium.Fish
         /// <summary>脫困模式的剩餘時間，大於 0 時期望方向改朝開闊處（AQ-99）。</summary>
         public float EscapeTime;
 
+        // 底棲行為（AQ-98）
+        public int Behavior;
+        /// <summary>0 = 前往錨點，1 = 執行中（翻土、貼住），2 = 離開（吸附缸壁後退回一般留白）。</summary>
+        public int BehaviorPhase;
+        /// <summary>目前行為或階段的剩餘秒數；負值代表還沒開始第一段滑行。</summary>
+        public float BehaviorTime;
+        /// <summary>前往的錨點：翻土處、缸壁上的吸附點或水面換氣點。</summary>
+        public float3 BehaviorAnchor;
+        /// <summary>翻土時吻部朝向的水平方向；吸附缸壁時朝向玻璃的水平方向。</summary>
+        public float3 BehaviorHeading;
+        // 事件計數，驗證用。
+        public int ForageCount;
+        public int ClingCount;
+        public int BreatheCount;
+
         public static FishNavState Create(int seed)
         {
             return new FishNavState
@@ -182,6 +291,8 @@ namespace Aquarium.Fish
                 Random = (uint)(seed * 747796405 + 2891336453) | 1u,
                 NoiseSeed = (uint)(seed * 374761393 + 668265263) | 1u,
                 TargetChangeCount = 0,
+                Behavior = FishBehavior.Glide,
+                BehaviorTime = -1f,
             };
         }
     }
@@ -344,13 +455,31 @@ namespace Aquarium.Fish
             nav.Elapsed += deltaTime;
             nav.TargetAge += deltaTime;
 
+            // 底棲行為（AQ-98）：更新狀態機；非滑行狀態由錨點取代一般的選點。
+            var behaviorLimit = float.PositiveInfinity;
+            var behaviorOverride = false;
+            var behaviorDirection = float3.zero;
+            if (p.BottomBehavior)
+                UpdateBottomBehavior(ref nav, p, position, forward, water, flatMinY, min, max, cover, deltaTime,
+                    ref behaviorLimit, ref behaviorOverride, ref behaviorDirection);
+            var anchored = p.BottomBehavior && nav.Behavior != FishBehavior.Glide;
+
             var reach = math.max(p.ArrivalDistance, math.min(speed * 0.5f, math.length(extents) * 0.25f));
-            if (math.lengthsq(nav.Target - position) < reach * reach ||
+            if (!anchored && (math.lengthsq(nav.Target - position) < reach * reach ||
                 nav.TargetAge >= p.TargetLifetime ||
-                !TargetInside(water, flatMinY, min, max, nav.Target, p))
+                !TargetInside(water, flatMinY, min, max, nav.Target, p)))
             {
-                PickTarget(ref nav, position, min, max, extents, bandLow, bandHigh, p);
-                if (water.HasFloor) FitTargetToFloor(ref nav, water, floor, flatMinY, max.y, p);
+                // 底棲魚的目標點避開水草冠層底下（最多重選幾次）：茂密水草會把魚往上推（AQ-74），目標點到不了，
+                // 魚會一直浮在草叢上方；鼠魚本來也是在開闊的底砂上覓食。
+                for (var attempt = 0; attempt < (p.BottomBehavior ? BottomTargetAttempts : 1); attempt++)
+                {
+                    PickTarget(ref nav, position, min, max, extents, bandLow, bandHigh, p);
+                    if (water.HasFloor) FitTargetToFloor(ref nav, water, floor, flatMinY, max.y, p);
+                    if (!p.BottomBehavior) break;
+                    // 貼底滑行：目標點壓到該處底砂上方的最低位置，魚沿著底砂游而不是在偏好泳層裡上下漫遊。
+                    nav.Target.y = LocalMinY(water.FloorAt(nav.Target, p.PitchReach), flatMinY, max.y, p);
+                    if (!UnderCanopy(cover, nav.Target)) break;
+                }
             }
 
             // 個體巡游。緊密成群時大幅讓位給鄰居 —— 真實的魚在群裡是跟著同伴走，
@@ -376,6 +505,11 @@ namespace Aquarium.Fish
             if (nav.StartleLevel > 0f)
                 direction += FleeAlongWalls(nav.FleeDirection, position, min, max, p, nav.NoiseSeed) * (nav.StartleLevel * 3f);
             direction += DepthPull(p, position, bandLow, bandHigh);
+            // 貼底滑行（AQ-98）：往該處最低位置拉，底層的閃避力與航向噪音不會讓魚浮在底砂上方一兩公分。
+            // 以依姿態計算的下緣（postureMin，與限速相同）為準：坡地上 min.y 可能低於它，魚會被一直往下拉、
+            // 頭略朝下貼在限速的邊界上，速度上限變成零而停住。
+            if (p.BottomBehavior && nav.Behavior == FishBehavior.Glide)
+                direction.y += math.clamp((postureMin.y + p.BodyLength * 0.02f - position.y) / (p.BodyLength * 0.2f), -3f, 0.3f);
 
             // 納入接下來短時間內的加速，避免滑行低速時開始衝刺卻來不及轉彎。
             var projectedSpeed = math.min(p.BurstSpeed, speed + p.BurstAcceleration * 0.25f);
@@ -392,10 +526,20 @@ namespace Aquarium.Fish
                 var floorAhead = water.FloorAt(predicted, p.PitchReach);
                 predictedMinY = math.min(math.max(LocalMinY(floorAhead, flatMinY, max.y, p), floorAhead + pitchLift), water.Center.y);
             }
+            // 底棲魚貼底滑行時（AQ-98）缸底閃避距離縮成 30%：滑行很慢，限速與夾制足以保護；
+            // 用一般的距離，閃避會把往下的期望投影掉，魚被撐在底砂上方約半個體長。
+            var floorAvoidance = p.BottomBehavior && nav.Behavior == FishBehavior.Glide
+                ? p.VerticalAvoidanceDistance * 0.3f : p.VerticalAvoidanceDistance;
             var wall = new float3(
                 WallWeight(predicted.x - min.x, p.AvoidanceDistance) - WallWeight(max.x - predicted.x, p.AvoidanceDistance),
-                WallWeight(predicted.y - predictedMinY, p.VerticalAvoidanceDistance) - WallWeight(postureMax.y - predicted.y, p.VerticalAvoidanceDistance),
+                WallWeight(predicted.y - predictedMinY, floorAvoidance) - WallWeight(postureMax.y - predicted.y, p.VerticalAvoidanceDistance),
                 WallWeight(predicted.z - min.z, p.AvoidanceDistance) - WallWeight(max.z - predicted.z, p.AvoidanceDistance));
+            // 吸附缸壁（AQ-98）：不讓缸壁把魚從要貼的那片玻璃推開；留白已由 WithBehavior 縮小，硬性夾制仍然有效。
+            if (p.BottomBehavior && nav.Behavior == FishBehavior.Cling && nav.BehaviorPhase < 2)
+            {
+                var push = math.dot(wall, nav.BehaviorHeading);
+                if (push < 0f) wall -= nav.BehaviorHeading * push;
+            }
             var obstacleForce = AvoidObstacles(position, forward, projectedSpeed, p, nav.NoiseSeed,
                 obstacles, obstacleCount, deltaTime, ref direction, out var obstacleLimit);
             direction += obstacleForce;
@@ -414,6 +558,18 @@ namespace Aquarium.Fish
                 nav.EscapeTime -= deltaTime;
                 var escape = EscapeDirection(position, p, obstacles, obstacleCount, min, max, postureMin.y, postureMax.y);
                 if (math.lengthsq(escape) > 1e-6f) direction = escape;
+            }
+
+            // 翻土、貼住缸壁時直接指定姿態（AQ-98）；俯仰仍受下面的上限與離底距離夾制。
+            if (behaviorOverride) direction = behaviorDirection;
+            // 吸附缸壁的各階段：離玻璃越近頭越要朝上，頭尾才不會伸出玻璃；離開時也先保持抬頭、退夠遠才放平，
+            // 否則放平後留白變大，魚會被硬夾回（留白由 WithBehavior 依實際俯仰計算）。
+            if (p.BottomBehavior && nav.Behavior == FishBehavior.Cling)
+            {
+                var room = math.saturate((DistanceToGlass(position, nav.BehaviorHeading, water) - FishSteeringParams.ClingMargin) / math.max(p.PitchReach, 1e-4f));
+                var minTangent = math.sqrt(math.max(0f, 1f - room * room)) / math.max(room, 1e-3f);
+                var flat = math.length(new float2(direction.x, direction.z));
+                direction.y = math.max(direction.y, flat * minTangent);
             }
 
             // 正面朝牆時給側向轉彎一個確定方向，避免 180 度方向的旋轉軸不穩定。
@@ -436,7 +592,7 @@ namespace Aquarium.Fish
             var verticalLimit = math.length(horizontal) * math.min(p.MaxPitchTangent, pitchTangent);
             direction.y = math.clamp(direction.y, -verticalLimit, verticalLimit);
 
-            var speedLimit = math.min(math.min(neighborSpeedLimit, plantLimit),
+            var speedLimit = math.min(math.min(math.min(neighborSpeedLimit, plantLimit), behaviorLimit),
                 math.min(obstacleLimit, SpeedLimit(position, forward, postureMin, postureMax, p, deltaTime)));
             // 只計造景物造成的停住：貼底的鼠魚常被缸底限速壓得很低，那是缸壁投影會自行解開的正常滑行。
             var stalled = obstacleLimit <= speedLimit && speedLimit < p.BurstSpeed * StallSpeedFraction;
@@ -451,6 +607,246 @@ namespace Aquarium.Fish
             desiredForwards[i] = math.normalizesafe(direction);
             speedLimits[i] = speedLimit;
         }
+
+        // ------------------------------------------------------------------
+        // 底棲行為（AQ-98）：貼底滑行 → 翻土／吸附缸壁／上浮換氣 → 回到滑行。
+        // 狀態存在 FishNavState，亂數用魚自己的種子，同一條魚每次模擬結果一致。
+
+        private static void UpdateBottomBehavior(ref FishNavState nav, in FishSteeringParams p, float3 position, float3 forward,
+            in FishWaterVolume water, float flatMinY, float3 min, float3 max, in PlantCoverSampler cover, float deltaTime,
+            ref float speedLimit, ref bool overrideDirection, ref float3 overrideValue)
+        {
+            if (nav.BehaviorTime < 0f && nav.Behavior == FishBehavior.Glide && nav.BehaviorPhase == 0) StartGlide(ref nav, p);
+            // 受驚時中斷，交回一般的逃竄。吸附缸壁要先退回一般留白，否則留白一放大就會被硬夾回。
+            if (nav.StartleLevel > 0.3f && nav.Behavior != FishBehavior.Glide)
+            {
+                if (nav.Behavior == FishBehavior.Cling) BeginClingRelease(ref nav, p, position, water);
+                else StartGlide(ref nav, p);
+            }
+            var arrive = math.max(0.004f, p.BodyLength * 0.2f);
+            switch (nav.Behavior)
+            {
+                case FishBehavior.Glide:
+                    speedLimit = p.GlideSpeed;
+                    nav.BehaviorTime -= deltaTime;
+                    if (nav.BehaviorTime <= 0f && nav.StartleLevel < 0.05f)
+                        ChooseNextBehavior(ref nav, p, position, forward, water, flatMinY, min, max, cover);
+                    break;
+
+                case FishBehavior.Forage:
+                    nav.BehaviorTime -= deltaTime;
+                    if (nav.BehaviorPhase == 0)
+                    {
+                        // 一邊往前滑一邊調整到翻土高度：魚中心在頭朝下時吻部剛好碰到底砂的高度（以吻部底下的底砂計算）。
+                        // 錨點跟著魚往前移，只看高度是否到位：固定的錨點在有水流時常被推過頭，魚繞著錨點打轉到不了
+                        // （Showcase 過濾器的水流與滑行速度相當）。滑進水草冠層底下就放棄，回到滑行。
+                        speedLimit = p.GlideSpeed;
+                        var anchor = math.clamp(position + nav.BehaviorHeading * p.BodyLength, min, max);
+                        var snoutFloor = water.FloorAt(position + nav.BehaviorHeading * p.PitchReach, p.PitchReach);
+                        anchor.y = math.min(math.max(snoutFloor + p.ForageHeight, LocalMinY(snoutFloor, flatMinY, max.y, p)), max.y);
+                        nav.BehaviorAnchor = anchor;
+                        SetAnchorTarget(ref nav);
+                        if (UnderCanopy(cover, anchor) || UnderCanopy(cover, position)) RetrySoon(ref nav, p);
+                        else if (math.abs(position.y - anchor.y) < arrive)
+                        {
+                            nav.BehaviorPhase = 1;
+                            nav.BehaviorTime = RandomRange(ref nav.Random, p.ForageSeconds);
+                            var flat = new float3(forward.x, 0f, forward.z);
+                            nav.BehaviorHeading = math.lengthsq(flat) > 1e-6f ? math.normalize(flat) : new float3(0f, 0f, 1f);
+                            nav.ForageCount++;
+                        }
+                        else if (nav.BehaviorTime <= 0f) StartGlide(ref nav, p);
+                    }
+                    else
+                    {
+                        // 停下、頭朝下，吻部左右小幅擺動翻動底砂。
+                        speedLimit = p.GlideSpeed * 0.08f;
+                        nav.Target = position;
+                        nav.TargetAge = 0f;
+                        var wiggle = 0.3f * math.sin(nav.Elapsed * 2f * math.PI * 1.6f);
+                        var h = nav.BehaviorHeading;
+                        var side = new float3(h.z, 0f, -h.x);
+                        overrideDirection = true;
+                        overrideValue = h * math.cos(wiggle) + side * math.sin(wiggle) - Up * p.ForagePitchTangent;
+                        // 被水流推進草叢邊緣也停止翻土。
+                        if (nav.BehaviorTime <= 0f || UnderCanopy(cover, position)) StartGlide(ref nav, p);
+                    }
+                    break;
+
+                case FishBehavior.Cling:
+                    if (nav.BehaviorPhase == 0)
+                    {
+                        // 先游到玻璃前方（一般留白處）、吸附高度的位置：抬頭需要離底砂夠高，貼近玻璃需要先抬頭。
+                        speedLimit = p.GlideSpeed;
+                        SetAnchorTarget(ref nav);
+                        nav.BehaviorTime -= deltaTime;
+                        // 比錨點高也算到達（例如錨點底下有造景物，魚降不下去）：在所在的高度吸附。
+                        var toAnchor = nav.BehaviorAnchor - position;
+                        if (math.length(toAnchor.xz) < arrive && toAnchor.y < arrive)
+                        {
+                            nav.BehaviorPhase = 1;
+                            nav.BehaviorTime = RandomRange(ref nav.Random, p.ClingSeconds);
+                            nav.ClingCount++;
+                        }
+                        else if (nav.BehaviorTime <= 0f) BeginClingRelease(ref nav, p, position, water);
+                    }
+                    else if (nav.BehaviorPhase == 1)
+                    {
+                        // 面向玻璃抬頭：留白隨俯仰縮小，魚一邊抬頭一邊慢慢貼上玻璃（腹部朝玻璃），之後只緩慢移動。
+                        speedLimit = p.GlideSpeed * 0.15f;
+                        nav.Target = position;
+                        nav.TargetAge = 0f;
+                        overrideDirection = true;
+                        overrideValue = nav.BehaviorHeading + Up * p.ClingPitchTangent;
+                        nav.BehaviorTime -= deltaTime;
+                        if (nav.BehaviorTime <= 0f) BeginClingRelease(ref nav, p, position, water);
+                    }
+                    else
+                    {
+                        // 離開：先保持抬頭原地轉身背對玻璃（頭尾在任何偏航下水平伸出的距離都一樣），再往外游；
+                        // 退回一般留白之內才恢復滑行，留白放大時不會被硬夾回。
+                        SetAnchorTarget(ref nav);
+                        var facing = math.dot(new float3(forward.x, 0f, forward.z), nav.BehaviorHeading);
+                        if (facing > -0.5f)
+                        {
+                            speedLimit = 0f;
+                            overrideDirection = true;
+                            overrideValue = -nav.BehaviorHeading + Up * p.ClingPitchTangent;
+                        }
+                        else speedLimit = p.GlideSpeed;
+                        if (DistanceToGlass(position, nav.BehaviorHeading, water) >= p.BaseClearanceRadius + 0.001f) StartGlide(ref nav, p);
+                    }
+                    break;
+
+                case FishBehavior.Breathe:
+                    // 直線衝到水面，碰到水面就回到底層。
+                    SetAnchorTarget(ref nav);
+                    nav.BehaviorTime -= deltaTime;
+                    if (position.y >= nav.BehaviorAnchor.y - arrive || nav.BehaviorTime <= 0f) StartGlide(ref nav, p);
+                    break;
+            }
+        }
+
+        private static void SetAnchorTarget(ref FishNavState nav)
+        {
+            nav.Target = nav.BehaviorAnchor;
+            nav.TargetAge = 0f;
+        }
+
+        private static void StartGlide(ref FishNavState nav, in FishSteeringParams p)
+        {
+            nav.Behavior = FishBehavior.Glide;
+            nav.BehaviorPhase = 0;
+            nav.BehaviorTime = RandomRange(ref nav.Random, p.GlideSeconds);
+            // 立刻重選一個貼底的目標點。
+            nav.TargetAge = p.TargetLifetime;
+        }
+
+        /// <summary>行為因為水草冠層而放棄時，只滑行一小段就重選：魚游出草叢後很快就會開始翻土。</summary>
+        private static void RetrySoon(ref FishNavState nav, in FishSteeringParams p)
+        {
+            StartGlide(ref nav, p);
+            nav.BehaviorTime = math.min(nav.BehaviorTime, CanopyRetrySeconds);
+        }
+
+        private static void ChooseNextBehavior(ref FishNavState nav, in FishSteeringParams p, float3 position, float3 forward,
+            in FishWaterVolume water, float flatMinY, float3 min, float3 max, in PlantCoverSampler cover)
+        {
+            var roll = NextFloat01(ref nav.Random);
+            if (roll < p.BehaviorChances.x)
+            {
+                // 翻土：就在前方不遠處。錨點放在前方一個體長：抬升到翻土高度的過程在前進途中完成，不必原地繞圈爬升。
+                // 前方是水草冠層底下就依序改試兩側與後方；四周都是草叢就繼續滑行，下次再找。
+                var flat = math.normalizesafe(new float3(forward.x, 0f, forward.z), new float3(0f, 0f, 1f));
+                var side = new float3(flat.z, 0f, -flat.x);
+                for (var attempt = 0; attempt < 5; attempt++)
+                {
+                    var heading = attempt switch
+                    {
+                        0 => flat,
+                        1 => math.normalize(flat + side),
+                        2 => math.normalize(flat - side),
+                        3 => side,
+                        _ => -side,
+                    };
+                    var anchor = math.clamp(position + heading * p.BodyLength, min, max);
+                    var floor = water.FloorAt(anchor, p.PitchReach);
+                    anchor.y = math.min(math.max(floor + p.ForageHeight, LocalMinY(floor, flatMinY, max.y, p)), max.y);
+                    if (UnderCanopy(cover, anchor)) continue;
+                    Begin(ref nav, FishBehavior.Forage, anchor, heading, 6f);
+                    return;
+                }
+                RetrySoon(ref nav, p);
+            }
+            else if (roll < p.BehaviorChances.y)
+            {
+                // 吸附缸壁：最近的一片玻璃；錨點在一般留白處、吸附高度，到了再抬頭貼上去。
+                var lo = position - (water.Center - water.Extents);
+                var hi = water.Center + water.Extents - position;
+                var heading = new float3(-1f, 0f, 0f);
+                var nearest = lo.x;
+                if (hi.x < nearest) { nearest = hi.x; heading = new float3(1f, 0f, 0f); }
+                if (lo.z < nearest) { nearest = lo.z; heading = new float3(0f, 0f, -1f); }
+                if (hi.z < nearest) { heading = new float3(0f, 0f, 1f); }
+                var anchor = math.clamp(position, min, max);
+                var glass = math.dot(water.Center, heading) + math.dot(water.Extents, math.abs(heading));
+                var along = glass - p.BaseClearanceRadius - 0.005f;
+                anchor += heading * (along - math.dot(anchor, heading));
+                var floor = water.FloorAt(anchor, p.PitchReach);
+                anchor.y = math.min(floor + p.ClingHeight, max.y);
+                // 最近的玻璃前是草叢（後景水草通常沿後玻璃種）就不吸附，繼續滑行。
+                if (UnderCanopy(cover, anchor)) RetrySoon(ref nav, p);
+                else Begin(ref nav, FishBehavior.Cling, anchor, heading, 15f);
+            }
+            else if (roll < p.BehaviorChances.z)
+            {
+                // 上浮換氣：往前上方衝到水面。
+                var flat = math.normalizesafe(new float3(forward.x, 0f, forward.z), new float3(0f, 0f, 1f));
+                var anchor = math.clamp(position + flat * p.BodyLength * 2f, min, max);
+                anchor.y = max.y;
+                Begin(ref nav, FishBehavior.Breathe, anchor, flat, 10f);
+                nav.BreatheCount++;
+            }
+            else StartGlide(ref nav, p);
+        }
+
+        /// <summary>點是否在茂密水草的冠層底下（PlantCover 會把魚往上推、到不了的位置）。</summary>
+        private static bool UnderCanopy(in PlantCoverSampler cover, float3 point)
+        {
+            if (!cover.Valid || cover.AvoidWeight <= 0f) return false;
+            var sample = cover.Sample(point.xz);
+            return sample.x > CanopyDensity && sample.y > point.y;
+        }
+
+        private static void Begin(ref FishNavState nav, int behavior, float3 anchor, float3 heading, float timeout)
+        {
+            nav.Behavior = behavior;
+            nav.BehaviorPhase = 0;
+            nav.BehaviorAnchor = anchor;
+            nav.BehaviorHeading = heading;
+            nav.BehaviorTime = timeout;
+        }
+
+        /// <summary>吸附缸壁的最後一段：錨點退到一般留白之內，離開玻璃後才恢復滑行。</summary>
+        private static void BeginClingRelease(ref FishNavState nav, in FishSteeringParams p, float3 position, in FishWaterVolume water)
+        {
+            nav.BehaviorPhase = 2;
+            var back = DistanceToGlass(position, nav.BehaviorHeading, water) - (p.BaseClearanceRadius + 0.01f);
+            nav.BehaviorAnchor = position + nav.BehaviorHeading * math.min(0f, back);
+        }
+
+        /// <summary>魚中心沿 heading（指向玻璃的單位軸向）到那片玻璃的距離。</summary>
+        private static float DistanceToGlass(float3 position, float3 heading, in FishWaterVolume water) =>
+            math.dot(water.Center, heading) + math.dot(water.Extents, math.abs(heading)) - math.dot(position, heading);
+
+        private static float RandomRange(ref uint state, float2 range) => math.lerp(range.x, range.y, NextFloat01(ref state));
+
+        /// <summary>底棲魚選目標點時，避開水草冠層底下最多嘗試幾次（AQ-98）。</summary>
+        private const int BottomTargetAttempts = 4;
+        /// <summary>水草密度超過這個值、且冠層高於該點，就算在草叢裡（AQ-98）。</summary>
+        private const float CanopyDensity = .2f;
+        /// <summary>因為水草冠層放棄行為後，隔多久重選（秒）。</summary>
+        private const float CanopyRetrySeconds = 1.5f;
 
         /// <summary>造景物造成的速度上限低於爆發速度的這個比例就算停住（AQ-99）。</summary>
         private const float StallSpeedFraction = .05f;
