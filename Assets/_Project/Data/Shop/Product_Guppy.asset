@@ -1,0 +1,29 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 9fb1b9cd2b30747539aaa4fb4db796e4, type: 3}
+  m_Name: Product_Guppy
+  m_EditorClassIdentifier: Aquarium.Runtime::Aquarium.Shop.ProductDefinition
+  id: fish.guppy
+  displayName: "\u5B54\u96C0\u9B5A"
+  description: "\u5C3E\u9C2D\u5BEC\u5927\u3001\u8272\u5F69\u9BAE\u8C54\uFF0C\u6D3B\u6F51\u597D\u52D5\uFF0C\u591A\u5728\u4E0A\u5C64\u6E38\u52D5\u3002"
+  icon: {fileID: 0}
+  category: 0
+  price: 80
+  quantityPerPurchase: 1
+  maxOwned: 20
+  fish: {fileID: 11400000, guid: b52d704d8bc5947e99be2a0f6b594a5c, type: 2}
+  plant: {fileID: 0}
+  hardscapeVariants: []
+  equipment: 0
+  equipmentTier: 1
+  consumable: 0
+  effectStrength: 0.5

@@ -1,0 +1,29 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 9fb1b9cd2b30747539aaa4fb4db796e4, type: 3}
+  m_Name: Product_Corydoras
+  m_EditorClassIdentifier: Aquarium.Runtime::Aquarium.Shop.ProductDefinition
+  id: fish.corydoras
+  displayName: "\u9752\u9285\u9F20\u9B5A"
+  description: "\u5E95\u68F2\u9B5A\uFF0C\u8CBC\u8457\u5E95\u7802\u8993\u98DF\u7FFB\u571F\uFF0C\u5076\u723E\u5438\u9644\u5728\u73BB\u7483\u4E0A\u6216\u885D\u5230\u6C34\u9762\u63DB\u6C23\u3002"
+  icon: {fileID: 0}
+  category: 0
+  price: 120
+  quantityPerPurchase: 1
+  maxOwned: 12
+  fish: {fileID: 11400000, guid: ff61b89fb1e5e481688e339bf2337d6e, type: 2}
+  plant: {fileID: 0}
+  hardscapeVariants: []
+  equipment: 0
+  equipmentTier: 1
+  consumable: 0
+  effectStrength: 0.5

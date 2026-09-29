@@ -1,0 +1,29 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 9fb1b9cd2b30747539aaa4fb4db796e4, type: 3}
+  m_Name: Product_ActivatedCarbon
+  m_EditorClassIdentifier: Aquarium.Runtime::Aquarium.Shop.ProductDefinition
+  id: consumable.activated_carbon
+  displayName: "\u6D3B\u6027\u78B3\uFF083 \u6B21\uFF09"
+  description: "\u5438\u9644\u55AE\u5BE7\uFF0C\u8B93\u8336\u8272\u7684\u6C34\u6062\u5FA9\u900F\u660E\u3002"
+  icon: {fileID: 0}
+  category: 4
+  price: 150
+  quantityPerPurchase: 3
+  maxOwned: 30
+  fish: {fileID: 0}
+  plant: {fileID: 0}
+  hardscapeVariants: []
+  equipment: 0
+  equipmentTier: 1
+  consumable: 1
+  effectStrength: 0.6

@@ -1,0 +1,29 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 9fb1b9cd2b30747539aaa4fb4db796e4, type: 3}
+  m_Name: Product_FilterBasic
+  m_EditorClassIdentifier: Aquarium.Runtime::Aquarium.Shop.ProductDefinition
+  id: equipment.filter_basic
+  displayName: "\u5916\u639B\u904E\u6FFE\u5668"
+  description: "\u57FA\u672C\u7684\u904E\u6FFE\u8207\u6C34\u6D41\uFF0C\u7DE9\u6162\u964D\u4F4E\u6C34\u7684\u6DF7\u6FC1\u3002"
+  icon: {fileID: 0}
+  category: 2
+  price: 800
+  quantityPerPurchase: 1
+  maxOwned: 1
+  fish: {fileID: 0}
+  plant: {fileID: 0}
+  hardscapeVariants: []
+  equipment: 0
+  equipmentTier: 1
+  consumable: 0
+  effectStrength: 0.5

@@ -1,0 +1,32 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 9fb1b9cd2b30747539aaa4fb4db796e4, type: 3}
+  m_Name: Product_SpiderWood
+  m_EditorClassIdentifier: Aquarium.Runtime::Aquarium.Shop.ProductDefinition
+  id: hardscape.spider_wood
+  displayName: "\u675C\u9D51\u6839"
+  description: "\u679D\u689D\u5206\u5C94\u7684\u6C89\u6728\uFF0C\u9069\u5408\u7D81\u83AB\u7D72\uFF1B\u6703\u6162\u6162\u91CB\u51FA\u55AE\u5BE7\u8B93\u6C34\u504F\u8336\u8272\u3002"
+  icon: {fileID: 0}
+  category: 3
+  price: 350
+  quantityPerPurchase: 1
+  maxOwned: 6
+  fish: {fileID: 0}
+  plant: {fileID: 0}
+  hardscapeVariants:
+  - {fileID: 11400000, guid: 5eaeb7292564f4002be94d36926fc88f, type: 2}
+  - {fileID: 11400000, guid: b0aceaa3d434340b6ab6f969496a27df, type: 2}
+  - {fileID: 11400000, guid: 6702d8cf134064428a78c26b6ca56d0f, type: 2}
+  equipment: 0
+  equipmentTier: 1
+  consumable: 0
+  effectStrength: 0.5

@@ -1,0 +1,29 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 9fb1b9cd2b30747539aaa4fb4db796e4, type: 3}
+  m_Name: Product_JavaMoss
+  m_EditorClassIdentifier: Aquarium.Runtime::Aquarium.Shop.ProductDefinition
+  id: plant.java_moss
+  displayName: "\u83AB\u7D72\uFF0810 \u5718\uFF09"
+  description: "\u9644\u751F\u6C34\u8349\uFF0C\u53EA\u80FD\u7A2E\u5728\u6C89\u6728\u8207\u77F3\u982D\u8868\u9762\u3002"
+  icon: {fileID: 0}
+  category: 1
+  price: 100
+  quantityPerPurchase: 10
+  maxOwned: 300
+  fish: {fileID: 0}
+  plant: {fileID: 11400000, guid: 3359fbc74175d4c4d8c71e588bdf8403, type: 2}
+  hardscapeVariants: []
+  equipment: 0
+  equipmentTier: 1
+  consumable: 0
+  effectStrength: 0.5

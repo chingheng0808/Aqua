@@ -1,0 +1,29 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 9fb1b9cd2b30747539aaa4fb4db796e4, type: 3}
+  m_Name: Product_FishFood
+  m_EditorClassIdentifier: Aquarium.Runtime::Aquarium.Shop.ProductDefinition
+  id: consumable.fish_food
+  displayName: "\u8584\u7247\u98FC\u6599\uFF0820 \u6B21\uFF09"
+  description: "\u9935\u98DF\u8B93\u9B5A\u4FDD\u6301\u5065\u5EB7\uFF1B\u9935\u592A\u591A\u6703\u8B93\u6C34\u8B8A\u6DF7\u6FC1\u3002"
+  icon: {fileID: 0}
+  category: 4
+  price: 80
+  quantityPerPurchase: 20
+  maxOwned: 200
+  fish: {fileID: 0}
+  plant: {fileID: 0}
+  hardscapeVariants: []
+  equipment: 0
+  equipmentTier: 1
+  consumable: 0
+  effectStrength: 0.3

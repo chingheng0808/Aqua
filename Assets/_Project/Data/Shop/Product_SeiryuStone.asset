@@ -1,0 +1,33 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 9fb1b9cd2b30747539aaa4fb4db796e4, type: 3}
+  m_Name: Product_SeiryuStone
+  m_EditorClassIdentifier: Aquarium.Runtime::Aquarium.Shop.ProductDefinition
+  id: hardscape.seiryu_stone
+  displayName: "\u9752\u9F8D\u77F3"
+  description: "\u9752\u7070\u8272\u3001\u7D0B\u7406\u92B3\u5229\u7684\u77F3\u982D\uFF0C\u5E38\u4F5C\u70BA\u9020\u666F\u7684\u4E3B\u77F3\u3002"
+  icon: {fileID: 0}
+  category: 3
+  price: 200
+  quantityPerPurchase: 1
+  maxOwned: 12
+  fish: {fileID: 0}
+  plant: {fileID: 0}
+  hardscapeVariants:
+  - {fileID: 11400000, guid: 02096b36c379d4b92bb4c4e8ad38a337, type: 2}
+  - {fileID: 11400000, guid: 8e7281a52962a4d92bc96f0e601de280, type: 2}
+  - {fileID: 11400000, guid: 003a287b9ff294ee6b7487d9d43e2327, type: 2}
+  - {fileID: 11400000, guid: aeb93077400be4abb8d4dab6e72c2fad, type: 2}
+  equipment: 0
+  equipmentTier: 1
+  consumable: 0
+  effectStrength: 0.5
