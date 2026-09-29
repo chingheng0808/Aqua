@@ -18,6 +18,9 @@ namespace Aquarium.Editor.Setup
     {
         internal const string DataFolder = "Assets/_Project/Data/Shop";
         internal const string CatalogPath = DataFolder + "/ShopCatalog.asset";
+        internal const string EconomyPath = DataFolder + "/EconomySettings.asset";
+        /// <summary>起始金錢（AQ-107）：夠買一個過濾器、燈具、幾件造景與一小群魚；平衡在 AQ-117 調整。</summary>
+        private const int StartingMoney = 5000;
         private const string FishFolder = "Assets/_Project/Data";
 
         /// <summary>一個示範商品的作者值。只填分類用得到的欄位。</summary>
@@ -187,13 +190,24 @@ namespace Aquarium.Editor.Setup
                 list.GetArrayElementAtIndex(i).objectReferenceValue = products[i];
             serialized.ApplyModifiedPropertiesWithoutUndo();
             EditorUtility.SetDirty(catalog);
+
+            var economy = AssetDatabase.LoadAssetAtPath<EconomySettings>(EconomyPath);
+            if (economy == null)
+            {
+                economy = ScriptableObject.CreateInstance<EconomySettings>();
+                AssetDatabase.CreateAsset(economy, EconomyPath);
+            }
+            var economySerialized = new SerializedObject(economy);
+            economySerialized.FindProperty("startingMoney").intValue = StartingMoney;
+            economySerialized.ApplyModifiedPropertiesWithoutUndo();
+            EditorUtility.SetDirty(economy);
             AssetDatabase.SaveAssets();
 
             var counts = new int[System.Enum.GetValues(typeof(ProductCategory)).Length];
             foreach (var p in products) counts[(int)p.Category]++;
             Debug.Log($"[AQ-106] 商店目錄已產生（{CatalogPath}）：共 {products.Count} 項，" +
                       $"活體 {counts[(int)ProductCategory.Livestock]}、水草 {counts[(int)ProductCategory.Plant]}、設備 {counts[(int)ProductCategory.Equipment]}、" +
-                      $"造景材料 {counts[(int)ProductCategory.Hardscape]}、耗材 {counts[(int)ProductCategory.Consumable]}");
+                      $"造景材料 {counts[(int)ProductCategory.Hardscape]}、耗材 {counts[(int)ProductCategory.Consumable]}；起始金錢 {StartingMoney}（{EconomyPath}）");
         }
 
         /// <summary>引用的資料不存在時先產生（只在缺少時執行，避免覆寫使用者調過的數值）。</summary>

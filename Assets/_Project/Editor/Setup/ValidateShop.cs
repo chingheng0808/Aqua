@@ -37,12 +37,16 @@ namespace Aquarium.Editor.Setup
                 Require(!catalog.TryGet("fish.not_exist", out _) && !catalog.TryGet(null, out _), "不存在的 id 應查不到");
 
                 var detected = ValidateDetection(temporary);
+                var transactions = ValidateTransactions(catalog);
+                var economy = AssetDatabase.LoadAssetAtPath<EconomySettings>(BuildShopCatalog.EconomyPath);
+                Require(economy != null && economy.StartingMoney > 0, "找不到經濟參數，請重新執行 Build Shop Catalog");
 
                 var counts = new int[Enum.GetValues(typeof(ProductCategory)).Length];
                 foreach (var p in catalog.Products) counts[(int)p.Category]++;
                 Debug.Log($"[AQ-106] 商店資料驗證通過：{catalog.Products.Count} 項商品（活體 {counts[0]}、水草 {counts[1]}、設備 {counts[2]}、造景材料 {counts[3]}、耗材 {counts[4]}），" +
                           $"id 格式與唯一、分類與引用一致、價格與數量有效、設備等級不重複、Data/Shop/ 沒有目錄外的商品、造景目錄全部有對應商品、以 id 查詢正確；" +
                           $"刻意寫錯的 {detected} 種情況都被抓到。");
+                Debug.Log($"[AQ-107] 金錢與庫存驗證通過（起始金錢 {economy.StartingMoney}）：{transactions}");
             }
             catch (Exception exception)
             {
@@ -199,6 +203,96 @@ namespace Aquarium.Editor.Setup
             Collect(good, none);
             Require(none.Count == 0, "正確的商品被誤報：" + string.Join("；", none));
             return cases.Length;
+        }
+
+        /// <summary>
+        /// 購買流程（AQ-107）：成功時扣款與加庫存各觸發一次事件；餘額不足、超過上限、重複安裝設備時金錢與庫存都不變、
+        /// 不觸發事件；設備升級換下舊的、降級被拒；Check 不改變任何狀態。
+        /// </summary>
+        private static string ValidateTransactions(ShopCatalog catalog)
+        {
+            ProductDefinition Get(string id)
+            {
+                Require(catalog.TryGet(id, out var p), $"目錄缺少 {id}");
+                return p;
+            }
+            var neon = Get("fish.neon_tetra");
+            var cory = Get("fish.corydoras");
+            var rotala = Get("plant.rotala");
+            var filterBasic = Get("equipment.filter_basic");
+            var filterCanister = Get("equipment.filter_canister");
+
+            var wallet = new PlayerWallet(1000);
+            var inventory = new PlayerInventory();
+            var walletEvents = 0;
+            var inventoryEvents = 0;
+            wallet.Changed += _ => walletEvents++;
+            inventory.Changed += (_, _) => inventoryEvents++;
+
+            // 成功：扣款、加庫存，事件各一次。
+            var we = walletEvents;
+            var ie = inventoryEvents;
+            var r = ShopTransaction.TryPurchase(catalog, neon, wallet, inventory);
+            Require(r.Succeeded && wallet.Money == 1000 - neon.Price && inventory.Count(neon.Id) == 1, $"買燈科魚失敗：{r.Status}");
+            Require(walletEvents - we == 1 && inventoryEvents - ie == 1, $"成功購買的事件次數不對（金錢 {walletEvents - we}、庫存 {inventoryEvents - ie}）");
+
+            // 水草一次得到多叢。
+            r = ShopTransaction.TryPurchase(catalog, rotala, wallet, inventory);
+            Require(r.Succeeded && inventory.Count(rotala.Id) == rotala.QuantityPerPurchase, $"水草一次應得到 {rotala.QuantityPerPurchase} 叢");
+
+            // Check 不改變狀態。
+            var money = wallet.Money;
+            we = walletEvents;
+            ie = inventoryEvents;
+            Require(ShopTransaction.Check(catalog, neon, wallet, inventory).Succeeded, "Check 應回報可以購買");
+            Require(wallet.Money == money && inventory.Count(neon.Id) == 1 && walletEvents == we && inventoryEvents == ie, "Check 改變了狀態");
+
+            // 餘額不足：不扣款、不加庫存、不觸發事件。
+            var poor = new PlayerWallet(neon.Price - 1);
+            var poorEvents = 0;
+            poor.Changed += _ => poorEvents++;
+            ie = inventoryEvents;
+            r = ShopTransaction.TryPurchase(catalog, neon, poor, inventory);
+            Require(r.Status == PurchaseStatus.InsufficientFunds && poor.Money == neon.Price - 1 && inventory.Count(neon.Id) == 1 &&
+                    poorEvents == 0 && inventoryEvents == ie, $"餘額不足時狀態被改變（{r.Status}）");
+
+            // 擁有上限：鼠魚買到上限後第一次失敗，金錢與庫存不變。
+            var rich = new PlayerWallet(1_000_000);
+            var store = new PlayerInventory();
+            for (var n = 0; n < cory.MaxOwned; n++)
+                Require(ShopTransaction.TryPurchase(catalog, cory, rich, store).Succeeded, $"第 {n + 1} 條鼠魚應能購買");
+            money = rich.Money;
+            r = ShopTransaction.TryPurchase(catalog, cory, rich, store);
+            Require(r.Status == PurchaseStatus.LimitReached && rich.Money == money && store.Count(cory.Id) == cory.MaxOwned,
+                $"超過上限時狀態被改變（{r.Status}）");
+
+            // 設備：重複安裝被拒；升級換下舊的；降級被拒。
+            Require(ShopTransaction.TryPurchase(catalog, filterBasic, rich, store).Succeeded, "外掛過濾器應能購買");
+            money = rich.Money;
+            r = ShopTransaction.TryPurchase(catalog, filterBasic, rich, store);
+            Require(r.Status == PurchaseStatus.AlreadyInstalled && rich.Money == money, "重複安裝應被拒且不扣款");
+            r = ShopTransaction.TryPurchase(catalog, filterCanister, rich, store);
+            Require(r.Succeeded && r.Replaced == filterBasic && !store.Has(filterBasic.Id) && store.Has(filterCanister.Id) &&
+                    rich.Money == money - filterCanister.Price, "升級圓桶過濾器應換下外掛過濾器");
+            Require(ShopTransaction.InstalledOfKind(catalog, EquipmentKind.Filter, store) == filterCanister, "安裝中的過濾器應為圓桶");
+            money = rich.Money;
+            r = ShopTransaction.TryPurchase(catalog, filterBasic, rich, store);
+            Require(r.Status == PurchaseStatus.AlreadyInstalled && rich.Money == money && store.Has(filterCanister.Id) && !store.Has(filterBasic.Id),
+                "已有更好的過濾器時不應降級");
+
+            // 庫存與錢包的邊界。
+            Require(!store.TryRemove(rotala.Id, 1) && store.TryRemove(cory.Id, 2) && store.Count(cory.Id) == cory.MaxOwned - 2, "庫存扣除不正確");
+            Require(!rich.TrySpend(-1) && !rich.TrySpend(rich.Money + 1), "錢包應拒絕負數與超額扣款");
+            rich.Add(int.MaxValue);
+            Require(rich.Money == int.MaxValue, "入帳溢位應夾在上限");
+            var cleared = 0;
+            store.Changed += (_, n) => { if (n == 0) cleared++; };
+            var kinds = store.Items.Count;
+            store.Clear();
+            Require(store.Items.Count == 0 && cleared == kinds, "清空庫存應逐項通知");
+
+            return $"購買成功扣款 {neon.Price} 並加入庫存，事件各一次；水草一次得到 {rotala.QuantityPerPurchase} 叢；Check 不改變狀態；" +
+                   $"餘額不足、超過上限（鼠魚 {cory.MaxOwned} 條）、重複安裝時金錢與庫存不變且不觸發事件；過濾器升級換下舊的、降級被拒；庫存、錢包邊界與清空通知正確";
         }
 
         private static ProductDefinition CreateProduct(List<Object> temporary, string id, FishProfile fish)
