@@ -101,6 +101,18 @@ namespace Aquarium.Editor.Setup
             shop.AddComponent<ShopUI>().Configure(game,
                 AssetDatabase.LoadAssetAtPath<InputActionAsset>(BuildAquascapeAssets.InputActionsPath), document);
 
+            // 耗材與維護（AQ-115）：飼料薄片與懸浮微粒共用材質；維護面板與商店共用同一份 UIDocument。
+            var flakesObject = new GameObject("FoodFlakes");
+            flakesObject.transform.SetParent(root.transform, false);
+            flakesObject.SetActive(false);
+            var flakes = flakesObject.AddComponent<Aquarium.Water.FoodFlakes>();
+            flakes.Configure(AssetDatabase.LoadAssetAtPath<Material>("Assets/_Project/Art/Materials/Atmosphere_Particles.mat"));
+            flakesObject.SetActive(true);
+            var maintenance = root.AddComponent<MaintenanceActions>();
+            maintenance.Configure(game, waterQuality, flakes);
+            shop.AddComponent<MaintenanceUI>().Configure(game, maintenance,
+                AssetDatabase.LoadAssetAtPath<InputActionAsset>(BuildAquascapeAssets.InputActionsPath), document);
+
             Debug.Log("[AQ-110] 水質模型已加入（" + WaterQualityProfilePath + "）。");
             Debug.Log("[AQ-108] Build Game Scene：遊戲狀態與商店 UI 已建立；Play 後按 B 開啟商店。");
             return root;

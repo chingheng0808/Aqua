@@ -147,8 +147,43 @@ namespace Aquarium.Simulation
             }
         }
 
+        /// <summary>水質被動作（餵食、換水、耗材、刷玻璃）改變時觸發（AQ-115）。</summary>
+        public event Action<string> ActionApplied;
+
         /// <summary>餵食 portions 份（1 份 = 一天的食量）。</summary>
-        public void Feed(float portions) => WaterQualityModel.Feed(ref state, profile, portions);
+        public void Feed(float portions)
+        {
+            WaterQualityModel.Feed(ref state, profile, portions);
+            ActionApplied?.Invoke("feed");
+        }
+
+        /// <summary>換水（AQ-115）：換掉 fraction 比例的水。</summary>
+        public void ChangeWater(float fraction)
+        {
+            WaterQualityModel.ChangeWater(ref state, fraction);
+            ActionApplied?.Invoke("water");
+        }
+
+        /// <summary>除藻劑（AQ-115）。</summary>
+        public void RemoveAlgae(float strength)
+        {
+            WaterQualityModel.RemoveAlgae(ref state, strength);
+            ActionApplied?.Invoke("algae");
+        }
+
+        /// <summary>活性碳（AQ-115）：之後幾天持續吸附單寧。</summary>
+        public void AddCarbon(float strength)
+        {
+            WaterQualityModel.AddCarbon(ref state, strength);
+            ActionApplied?.Invoke("carbon");
+        }
+
+        /// <summary>刷玻璃（AQ-115）。</summary>
+        public void ScrubGlass()
+        {
+            WaterQualityModel.ScrubGlass(ref state);
+            ActionApplied?.Invoke("glass");
+        }
 
         /// <summary>
         /// 積分時刻跟著日夜週期：日夜週期的 Update 先執行（它已經前進了這一幀），所以這一幀的起點是目前時刻減去 hours。

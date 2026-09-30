@@ -53,6 +53,12 @@ namespace Aquarium.Simulation
 
         private static readonly int GlassDirtId = Shader.PropertyToID("_AquaGlassDirt");
         private static readonly int GlassLightId = Shader.PropertyToID("_AquaGlassLight");
+        [Header("過渡")]
+        [Tooltip("畫面追上水質的時間常數（秒，不受時間加速影響）：換水、刷玻璃後水色與藻斑在幾秒內漸漸改變")]
+        [Min(0f)] [SerializeField] private float smoothing = 0.8f;
+
+        private WaterQualityState shown;
+        private bool hasShown;
         private VolumeProfile runtimeProfile;
         private UnderwaterVolume water;
 
@@ -94,12 +100,42 @@ namespace Aquarium.Simulation
             water = null;
         }
 
-        private void LateUpdate() => Apply();
+        private void LateUpdate()
+        {
+            Ease(Time.unscaledDeltaTime);
+            Apply();
+        }
 
-        /// <summary>依目前的水質更新 Volume、日夜週期的散射色調與懸浮微粒。</summary>
+        /// <summary>畫面立即跳到目前的水質（Dev 預設、讀檔用）。</summary>
+        public void Snap()
+        {
+            shown = quality != null ? quality.State : default;
+            hasShown = true;
+            Apply();
+        }
+
+        /// <summary>顯示的水質以指數方式追上實際的水質。</summary>
+        private void Ease(float deltaTime)
+        {
+            var target = quality != null ? quality.State : default;
+            if (!hasShown || smoothing <= 0f)
+            {
+                shown = target;
+                hasShown = true;
+                return;
+            }
+            var k = 1f - Mathf.Exp(-deltaTime / smoothing);
+            shown.turbidity = Mathf.Lerp(shown.turbidity, target.turbidity, k);
+            shown.algae = Mathf.Lerp(shown.algae, target.algae, k);
+            shown.tannin = Mathf.Lerp(shown.tannin, target.tannin, k);
+            shown.glassDirt = Mathf.Lerp(shown.glassDirt, target.glassDirt, k);
+        }
+
+        /// <summary>依顯示中的水質更新 Volume、日夜週期的散射色調、懸浮微粒與玻璃藻斑。</summary>
         public void Apply()
         {
-            var state = quality != null ? quality.State : default;
+            if (!hasShown) Snap();
+            var state = shown;
             Evaluate(state, out var absorption, out var density, out var tint);
             if (water != null)
             {

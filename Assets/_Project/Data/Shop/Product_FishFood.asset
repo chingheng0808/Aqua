@@ -26,4 +26,4 @@ MonoBehaviour:
   equipment: 0
   equipmentTier: 1
   consumable: 0
-  effectStrength: 0.3
+  effectStrength: 1

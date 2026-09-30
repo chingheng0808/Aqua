@@ -103,6 +103,39 @@ namespace Aquarium.Simulation
             s.Clamp();
         }
 
+        /// <summary>換水（AQ-115）：換掉 fraction 比例的水，溶在水中的東西依比例減少；玻璃不受影響。</summary>
+        public static void ChangeWater(ref WaterQualityState s, float fraction)
+        {
+            var keep = 1f - Mathf.Clamp01(fraction);
+            s.turbidity *= keep;
+            s.algae *= keep;
+            s.tannin *= keep;
+            s.nutrients *= keep;
+            s.Clamp();
+        }
+
+        /// <summary>除藻劑（AQ-115）：殺死大部分藻類，死掉的藻類讓水短暫變混濁。</summary>
+        public static void RemoveAlgae(ref WaterQualityState s, float strength)
+        {
+            strength = Mathf.Clamp01(strength);
+            var killed = s.algae * 0.8f * strength;
+            s.algae -= killed;
+            s.turbidity += killed * 0.3f;
+            s.Clamp();
+        }
+
+        /// <summary>活性碳（AQ-115）：之後一段時間（強度 1 = 4 天）持續吸附單寧；重複使用時取較長者。</summary>
+        public static void AddCarbon(ref WaterQualityState s, float strength) =>
+            s.carbonHours = Mathf.Max(s.carbonHours, 96f * Mathf.Clamp01(strength));
+
+        /// <summary>刷玻璃（AQ-115）：玻璃變乾淨，刮下的藻屑讓水稍微混濁。</summary>
+        public static void ScrubGlass(ref WaterQualityState s)
+        {
+            s.turbidity += s.glassDirt * 0.08f;
+            s.glassDirt = 0f;
+            s.Clamp();
+        }
+
         /// <summary>水質造成的健康目標值（未含個體差異），0～1。</summary>
         public static float HealthTarget(in WaterQualityState s, in WaterQualityInputs input, WaterQualityProfile p)
         {

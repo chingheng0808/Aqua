@@ -36,6 +36,7 @@ namespace Aquarium.Editor.Setup
                     Health(profile, cycle),
                     FrameInvariance(profile, cycle, temporary),
                     Appearance(temporary),
+                    Actions(profile, temporary),
                 };
                 Debug.Log("[AQ-110] 水質驗證通過：\n  " + string.Join("\n  ", reports));
             }
@@ -240,6 +241,79 @@ namespace Aquarium.Editor.Setup
             Require(Shader.GetGlobalFloat("_AquaGlassDirt") == 0f, "停止 Play 後玻璃髒污的全域值沒有歸零");
             return $"水色：乾淨時與原本相同；45 cm 穿透率 乾淨 ({clean.x:F2}, {clean.y:F2}, {clean.z:F2})、綠水 ({green.x:F2}, {green.y:F2}, {green.z:F2})、" +
                    $"茶水 ({tea.x:F2}, {tea.y:F2}, {tea.z:F2})、混濁 ({murky.x:F2}, {murky.y:F2}, {murky.z:F2})，濃度 {d:F2}；玻璃藻斑 shader 正常、Play 外不殘留";
+        }
+
+        /// <summary>
+        /// 耗材與維護（AQ-115）：換水依比例降低水中的東西、玻璃不變；除藻劑讓藻類大幅下降；活性碳之後持續降低單寧；
+        /// 刷玻璃讓髒污歸零；餵食重設飢餓；耗材使用時扣庫存、沒有時不做事；飼料在水面撒下並在沉下後淡出。
+        /// </summary>
+        private static string Actions(WaterQualityProfile p, List<Object> temporary)
+        {
+            var dirty = new WaterQualityState { turbidity = 0.6f, algae = 0.7f, tannin = 0.5f, nutrients = 0.6f, glassDirt = 0.8f, hoursSinceFed = 60f };
+            var s = dirty;
+            WaterQualityModel.ChangeWater(ref s, 0.3f);
+            Require(Mathf.Abs(s.turbidity - 0.42f) < 1e-4f && Mathf.Abs(s.algae - 0.49f) < 1e-4f && Mathf.Abs(s.tannin - 0.35f) < 1e-4f &&
+                    Mathf.Approximately(s.glassDirt, 0.8f), "換水 30% 的結果不對");
+            s = dirty;
+            WaterQualityModel.RemoveAlgae(ref s, 0.5f);
+            Require(s.algae < dirty.algae * 0.7f && s.turbidity > dirty.turbidity, $"除藻劑應讓藻類大幅下降、水短暫變混濁（藻類 {s.algae:F2}）");
+            s = dirty;
+            WaterQualityModel.ScrubGlass(ref s);
+            Require(s.glassDirt == 0f && s.turbidity > dirty.turbidity, "刷玻璃應讓髒污歸零、刮下的藻屑讓水稍微混濁");
+            s = dirty;
+            WaterQualityModel.AddCarbon(ref s, 0.6f);
+            Require(Mathf.Approximately(s.carbonHours, 57.6f), $"活性碳的作用時間不對（{s.carbonHours:F1} 小時）");
+            var before = s.tannin;
+            var input = new WaterQualityInputs { Wood = 2f, LightScale = 1f };
+            for (var h = 0; h < 48; h++) WaterQualityModel.Step(ref s, input, p, 0.5f, 1f);
+            var without = dirty;
+            for (var h = 0; h < 48; h++) WaterQualityModel.Step(ref without, input, p, 0.5f, 1f);
+            var carbonTannin = s.tannin;
+            Require(carbonTannin < before * 0.3f && carbonTannin < without.tannin * 0.3f, $"活性碳作用中單寧應快速下降（{before:F2} → {carbonTannin:F2}，沒放 {without.tannin:F2}）");
+            s = dirty;
+            WaterQualityModel.Feed(ref s, p, 1f);
+            Require(s.hoursSinceFed == 0f, "餵食應重設飢餓時間");
+
+            // 耗材扣庫存：用一次少一次，用完後不再有效果。
+            var catalog = AssetDatabase.LoadAssetAtPath<Aquarium.Shop.ShopCatalog>(BuildShopCatalog.CatalogPath);
+            var economy = AssetDatabase.LoadAssetAtPath<Aquarium.Shop.EconomySettings>(BuildShopCatalog.EconomyPath);
+            Require(catalog != null && economy != null, "請先執行 Build Shop Catalog");
+            catalog.TryGet("consumable.algae_remover", out var remover);
+            catalog.TryGet("consumable.fish_food", out var food);
+            var go = new GameObject("__AQ115Maintenance") { hideFlags = HideFlags.HideAndDontSave };
+            temporary.Add(go);
+            var quality = go.AddComponent<WaterQuality>();
+            quality.Configure(p, null, null, null, null, null);
+            var game = go.AddComponent<Aquarium.Shop.AquariumGame>();
+            game.Configure(catalog, economy);
+            var flakesObject = new GameObject("Flakes") { hideFlags = HideFlags.HideAndDontSave };
+            temporary.Add(flakesObject);
+            var flakes = flakesObject.AddComponent<Aquarium.Water.FoodFlakes>();
+            flakes.Configure(AssetDatabase.LoadAssetAtPath<Material>("Assets/_Project/Art/Materials/Atmosphere_Particles.mat"));
+            var maintenance = go.AddComponent<Aquarium.Shop.MaintenanceActions>();
+            maintenance.Configure(game, quality, flakes);
+            quality.State = dirty;
+            game.Inventory.Add(remover.Id, 1);
+            maintenance.Use(remover);
+            Require(quality.State.algae < dirty.algae && game.Inventory.Count(remover.Id) == 0, "使用除藻劑應扣一次並降低藻類");
+            var afterFirst = quality.State.algae;
+            maintenance.Use(remover);
+            Require(Mathf.Approximately(quality.State.algae, afterFirst), "除藻劑用完後不應再有效果");
+            game.Inventory.Add(food.Id, 2);
+            maintenance.Use(food);
+            Require(quality.State.hoursSinceFed == 0f && game.Inventory.Count(food.Id) == 1, "餵食應扣一次並重設飢餓時間");
+            Require(flakes.EmittedCount > 0 && flakes.AliveCount == flakes.EmittedCount, "餵食時水面應撒下飼料");
+            for (var i = 0; i < 20 * 30; i++) flakes.Step(1f / 30f);
+            Require(flakes.AliveCount == 0, $"飼料沉下後應淡出（剩 {flakes.AliveCount} 片）");
+            var changed = maintenance.ChangeWater();
+            Require(quality.State.turbidity < dirty.turbidity, "換水按鈕沒有作用：" + changed);
+            maintenance.ScrubGlass();
+            Require(quality.State.glassDirt == 0f, "刷玻璃按鈕沒有作用");
+            // 編輯模式不會呼叫 OnDisable：手動釋放飼料的網格。
+            var flakesMesh = flakesObject.GetComponent<MeshFilter>().sharedMesh;
+            if (flakesMesh != null) Object.DestroyImmediate(flakesMesh);
+            return $"動作：換水 30% 依比例下降且玻璃不變、除藻劑藻類 {dirty.algae:F2} → {afterFirst:F2}、活性碳兩天內單寧 {before:F2} → {carbonTannin:F2}（沒放 {without.tannin:F2}）、刷玻璃歸零、餵食重設飢餓；" +
+                   $"耗材用一次扣一次、用完無效；飼料撒下 {flakes.EmittedCount} 片、20 秒後全部淡出";
         }
 
         private static void Require(bool condition, string message)

@@ -52,7 +52,7 @@ namespace Aquarium.Editor
             var state = quality.State;
             state.glassDirt = dirt;
             quality.State = state;
-            foreach (var appearance in Object.FindObjectsByType<WaterAppearance>()) appearance.Apply();
+            foreach (var appearance in Object.FindObjectsByType<WaterAppearance>()) appearance.Snap();
             Debug.Log($"[AQ-112] 玻璃髒污：{dirt:F1}");
         }
 
@@ -71,7 +71,7 @@ namespace Aquarium.Editor
             state.hoursSinceFed = current.hoursSinceFed;
             edit(ref state);
             quality.State = state;
-            foreach (var appearance in Object.FindObjectsByType<WaterAppearance>()) appearance.Apply();
+            foreach (var appearance in Object.FindObjectsByType<WaterAppearance>()) appearance.Snap();
             Debug.Log($"[AQ-111] 水質預設：{label}（濁度 {state.turbidity:F2}、藻類 {state.algae:F2}、單寧 {state.tannin:F2}）");
         }
     }

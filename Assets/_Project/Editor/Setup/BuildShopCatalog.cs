@@ -150,7 +150,8 @@ namespace Aquarium.Editor.Setup
             {
                 File = "Product_FishFood", Id = "consumable.fish_food", Name = "薄片飼料（20 次）", Category = ProductCategory.Consumable,
                 Description = "餵食讓魚保持健康；餵太多會讓水變混濁。",
-                Price = 80, Quantity = 20, MaxOwned = 200, Consumable = ConsumableKind.FishFood, Effect = 0.3f,
+                // 飼料的效果強度是每次餵的份數（1 = 一天的食量）。
+                Price = 80, Quantity = 20, MaxOwned = 200, Consumable = ConsumableKind.FishFood, Effect = 1f,
             },
             new Spec
             {

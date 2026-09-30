@@ -5,6 +5,22 @@
         <ui:VisualElement name="shop-hud" class="shop-hud">
             <ui:Label name="shop-money" class="shop-money" text="0 元" />
             <ui:Button name="shop-open" class="shop-open" text="商店（B）" />
+            <ui:Button name="maint-open" class="shop-open maint-open" text="維護（M）" />
+        </ui:VisualElement>
+        <!-- 維護面板（AQ-115）：水質狀態、耗材與維護動作。內容由 MaintenanceUI 填入。 -->
+        <ui:VisualElement name="maint-panel" class="maint-panel">
+            <ui:VisualElement class="shop-header">
+                <ui:Label text="維護" class="shop-title" />
+                <ui:Button name="maint-close" class="shop-close" text="關閉（M）" />
+            </ui:VisualElement>
+            <ui:Label text="水質" class="maint-section" />
+            <ui:VisualElement name="maint-status" class="maint-status" />
+            <ui:Label text="耗材" class="maint-section" />
+            <ui:VisualElement name="maint-consumables" />
+            <ui:Label text="維護" class="maint-section" />
+            <ui:Button name="maint-water" class="shop-buy maint-action" text="換水" />
+            <ui:Button name="maint-glass" class="shop-buy maint-action" text="刷玻璃" />
+            <ui:Label name="maint-message" class="shop-message maint-message" text="" />
         </ui:VisualElement>
         <ui:VisualElement name="shop-panel" class="shop-panel">
             <ui:VisualElement class="shop-header">

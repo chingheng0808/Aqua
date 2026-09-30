@@ -65,7 +65,7 @@ namespace Aquarium.Shop
         [Tooltip("設備等級：同種設備只能安裝一個，等級越高效果越強")]
         [Range(1, 3)] [SerializeField] private int equipmentTier = 1;
         [SerializeField] private ConsumableKind consumable;
-        [Tooltip("耗材每次使用的效果強度，意義依種類而定（AQ-115）")]
+        [Tooltip("耗材每次使用的效果強度（AQ-115）：飼料為份數（1 = 一天的食量）、活性碳 1 = 作用 4 天、除藻劑 1 = 殺死 80% 藻類")]
         [Range(0f, 1f)] [SerializeField] private float effectStrength = 0.5f;
 
         public string Id => id;
