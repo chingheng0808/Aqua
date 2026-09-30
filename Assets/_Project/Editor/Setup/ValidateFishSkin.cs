@@ -48,7 +48,8 @@ namespace Aquarium.Editor.Setup
                 var scales = ValidateScales();
                 var patterns = ValidatePatterns();
                 var fins = ValidateFinMask();
-                Debug.Log($"[AQ-90] 魚皮驗證通過：GPU 與 C# 最大差 {parity:E1}（含 AQ-95 花紋）；{film}；帶狀遮罩內 1、腹部與尾端外 0；{scales}；{patterns}；{fins}");
+                var health = ValidateHealth();
+                Debug.Log($"[AQ-90] 魚皮驗證通過：GPU 與 C# 最大差 {parity:E1}（含 AQ-95 花紋、AQ-113 健康）；{film}；帶狀遮罩內 1、腹部與尾端外 0；{scales}；{patterns}；{fins}；{health}");
             }
             catch (Exception exception)
             {
@@ -78,8 +79,8 @@ namespace Aquarium.Editor.Setup
                     Spot = new float4(R(0.03f, 0.2f), R(0f, 1f), R(0.1f, 0.5f), random.Next(0, 1000)),
                 };
             var sampleBuffer = new ComputeBuffer(Count, Marshal.SizeOf<SkinSample>());
-            var resultBuffer = new ComputeBuffer(Count * 3, 16);
-            var result = new float4[Count * 3];
+            var resultBuffer = new ComputeBuffer(Count * 4, 16);
+            var result = new float4[Count * 4];
             try
             {
                 sampleBuffer.SetData(samples);
@@ -105,9 +106,14 @@ namespace Aquarium.Editor.Setup
                 var film = FishSkin.ThinFilm(s.CosTheta, thickness);
                 var band = FishSkin.IridescenceBand(body, s.Band);
                 var slope = FishSkin.ScaleSlope(s.PositionOS, body.z, s.ScaleSize);
-                var a = result[i * 3];
-                var b = result[i * 3 + 1];
-                var c = result[i * 3 + 2];
+                var a = result[i * 4];
+                var b = result[i * 4 + 1];
+                var c = result[i * 4 + 2];
+                var d = result[i * 4 + 3];
+                // 健康（AQ-113）：以 cosTheta 當作健康值。
+                var fade = FishSkin.HealthFade(s.CosTheta);
+                maxError = math.max(maxError, math.abs(c.z - fade));
+                maxError = math.max(maxError, math.cmax(math.abs(d.xyz - FishSkin.SickAlbedo(film, fade))));
                 maxError = math.max(maxError, math.abs(c.x - FishSkin.PatternBand(body, s.Band, s.Softness)));
                 maxError = math.max(maxError, math.abs(c.y - FishSkin.SpotMask(s.PositionOS, body.z, s.Spot)));
                 maxError = math.max(maxError, math.cmax(math.abs(a - new float4(film, band))));
@@ -117,6 +123,35 @@ namespace Aquarium.Editor.Setup
             }
             Require(maxError < 2e-3f, $"GPU 與 C# 不一致（最大差 {maxError:E2}）");
             return maxError;
+        }
+
+        /// <summary>
+        /// 健康（AQ-113）：0.9 以上完全不變；越虛弱飽和度越低、越偏灰白，且單調；燈科魚的藍帶與紅色在健康 0.2 時明顯變淡；
+        /// 健康造成的速度上限：0.9 以上等於衝刺速度（不受影響），0.2 時低於衝刺速度的一半。
+        /// </summary>
+        private static string ValidateHealth()
+        {
+            float Saturation(float3 c) => math.cmax(c) - math.cmin(c);
+            var blue = new float3(0.05f, 0.35f, 0.9f);
+            var red = new float3(0.75f, 0.08f, 0.05f);
+            Require(math.all(FishSkin.SickAlbedo(blue, FishSkin.HealthFade(0.95f)) == blue), "健康 0.95 時體色不應改變");
+            var previous = Saturation(red);
+            for (var h = 0.9f; h >= 0f; h -= 0.1f)
+            {
+                var s = Saturation(FishSkin.SickAlbedo(red, FishSkin.HealthFade(h)));
+                Require(s <= previous + 1e-5f, $"健康下降時飽和度應單調下降（健康 {h:F1}）");
+                previous = s;
+            }
+            var sickBlue = FishSkin.SickAlbedo(blue, FishSkin.HealthFade(0.2f));
+            var sickRed = FishSkin.SickAlbedo(red, FishSkin.HealthFade(0.2f));
+            var blueRatio = Saturation(sickBlue) / Saturation(blue);
+            var redRatio = Saturation(sickRed) / Saturation(red);
+            Require(blueRatio < 0.5f && redRatio < 0.5f, $"健康 0.2 時藍帶與紅色應明顯變淡（飽和度剩 {blueRatio:P0}／{redRatio:P0}）");
+            const float burst = 0.13f;
+            Require(Math.Abs(FishSteering.VitalitySpeedLimit(burst, 0.95f) - burst) < 1e-6f, "健康時速度上限應等於衝刺速度");
+            var weak = FishSteering.VitalitySpeedLimit(burst, 0.2f);
+            Require(weak < burst * 0.5f, $"健康 0.2 時速度上限應低於衝刺速度的一半（{weak / burst:P0}）");
+            return $"健康：0.9 以上不變、越虛弱越灰白（單調），健康 0.2 時藍帶與紅色的飽和度剩 {blueRatio:P0}／{redRatio:P0}，速度上限為衝刺速度的 {weak / burst:P0}";
         }
 
         private static string ValidateFilm()

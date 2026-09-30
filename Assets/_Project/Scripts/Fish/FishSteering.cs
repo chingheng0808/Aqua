@@ -848,6 +848,13 @@ namespace Aquarium.Fish
         /// <summary>因為水草冠層放棄行為後，隔多久重選（秒）。</summary>
         private const float CanopyRetrySeconds = 1.5f;
 
+        /// <summary>
+        /// 健康造成的速度上限（AQ-113）：以當幀的衝刺速度（已含受驚加成）為基準，健康 0.9 以上為 100%（不受影響）；
+        /// 越虛弱越慢，最低為 25%，也就不太能衝刺，巡游速度也跟著下降。
+        /// </summary>
+        internal static float VitalitySpeedLimit(float burstSpeed, float vitality) =>
+            burstSpeed * math.lerp(0.25f, 1f, math.smoothstep(0.1f, 0.9f, vitality));
+
         /// <summary>造景物造成的速度上限低於爆發速度的這個比例就算停住（AQ-99）。</summary>
         private const float StallSpeedFraction = .05f;
         /// <summary>連續停住多久進入脫困模式（秒）。</summary>

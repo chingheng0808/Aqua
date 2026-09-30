@@ -209,12 +209,15 @@ half4 FishShade(Varyings input, half faceSign, bool finPass)
             surfaceData.albedo = lerp(surfaceData.albedo, _SpotColor.rgb, spot * _SpotColor.a);
         }
     }
+    // 健康（AQ-113）：虛弱時底色與花紋褪成灰白，虹彩也減弱（在虹彩之前套用）。
+    half sick = FishHealthFade(_Health);
+    surfaceData.albedo = FishSickAlbedo(surfaceData.albedo, sick);
     if (_IridescenceParams.x > 0.0)
     {
         half mask = _IridescenceParams.w > 0.5
             ? SAMPLE_TEXTURE2D(_IridescenceMask, sampler_IridescenceMask, input.uv).r
             : FishIridescenceBand(body, _IridescenceBand);
-        half k = saturate(mask * _IridescenceParams.x) * (1.0h - fin);
+        half k = saturate(mask * _IridescenceParams.x) * (1.0h - fin) * (1.0h - 0.8h * sick);
         float cosView = saturate(dot(inputData.normalWS, inputData.viewDirectionWS));
         half3 film = FishThinFilm(cosView, FishFilmThickness(body, _IridescenceParams.yz));
         surfaceData.albedo = lerp(surfaceData.albedo, film, k * 0.85h);
@@ -261,8 +264,11 @@ half4 FishShade(Varyings input, half faceSign, bool finPass)
     color.rgb += FishBounceLight(inputData, bounceBrdf.diffuse) * surfaceData.occlusion;
     if (finPass)
     {
-        color.rgb += fin * (1.0h - 0.5h * _FinParams.x) * FishFinBacklight(inputData) * _FinTransmission.rgb * (_FinParams.y * finAlbedo);
-        color.a = FishFinAlpha(fin);
+        // 虛弱的魚鰭較不透光、背光也較暗（AQ-113）。
+        color.rgb += fin * (1.0h - 0.5h * _FinParams.x) * FishFinBacklight(inputData) * _FinTransmission.rgb * (_FinParams.y * finAlbedo)
+            * (1.0h - 0.6h * sick);
+        // 虛弱的魚鰭變得混濁、較不透明。
+        color.a = lerp(FishFinAlpha(fin), 1.0h, 0.4h * sick);
     }
     else
     {

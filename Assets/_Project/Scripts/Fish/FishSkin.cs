@@ -100,6 +100,17 @@ namespace Aquarium.Fish
             return mask;
         }
 
+        /// <summary>健康（AQ-113）：0.9 以上為 0，越虛弱越接近 1。與 FishSkin.hlsl 的 FishHealthFade 相同。</summary>
+        public static float HealthFade(float health) => 1f - math.smoothstep(0.1f, 0.9f, health);
+
+        /// <summary>虛弱的魚體色：飽和度下降、偏向灰白。與 FishSkin.hlsl 的 FishSickAlbedo 相同。</summary>
+        public static float3 SickAlbedo(float3 albedo, float fade)
+        {
+            var luminance = math.dot(albedo, new float3(0.2126f, 0.7152f, 0.0722f));
+            var pale = new float3(luminance * 0.85f + 0.1f);
+            return math.lerp(albedo, pale, fade * 0.75f);
+        }
+
         /// <summary>鱗片邊緣的高斯環對 (z, y) 的斜率（以一片鱗片為單位，無因次，最大約 0.6）。</summary>
         public static float2 ScaleSlope(float3 positionOS, float bodyLength, float scaleSize)
         {

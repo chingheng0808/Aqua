@@ -56,12 +56,15 @@ namespace Aquarium.Fish
 
         [NativeDisableParallelForRestriction] public NativeArray<int> NeighborIndices;
         [NativeDisableParallelForRestriction] public NativeArray<float> NeighborSqrDistances;
+        /// <summary>每條魚的健康（AQ-113），0～1。</summary>
+        [ReadOnly] public NativeArray<float> Vitality;
 
         public void Execute(int index)
         {
             FishSteering.SteerOne(index, Count, Positions, Forwards, Speeds, Parameters, NavStates,
                 DesiredForwards, SpeedLimits, NeighborCounts, NeighborIndices, NeighborSqrDistances,
                 Water, DeltaTime, Obstacles, ObstacleCount, UseGrid, Grid, CellStart, CellFish, Cover);
+            SpeedLimits[index] = math.min(SpeedLimits[index], FishSteering.VitalitySpeedLimit(Parameters[index].BurstSpeed, Vitality[index]));
         }
     }
 }

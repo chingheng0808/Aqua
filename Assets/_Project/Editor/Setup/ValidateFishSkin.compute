@@ -19,7 +19,8 @@ struct SkinSample
 
 StructuredBuffer<SkinSample> _Samples;
 // 每個樣本三筆：[3i] = (薄膜干涉 RGB, 帶狀遮罩)，[3i+1] = (鱗片斜率 xy, 膜厚, 0)，
-// [3i+2] = (花紋色帶遮罩, 斑點遮罩, 0, 0)（AQ-95）
+// [3i+2] = (花紋色帶遮罩, 斑點遮罩, 健康褪色量, 0)（AQ-95、AQ-113），[4i+3] 見下
+// 每個樣本第四筆：[4i+3] = (虛弱時的體色 RGB, 0)（AQ-113）
 RWStructuredBuffer<float4> _Result;
 uint _Count;
 
@@ -30,7 +31,11 @@ void SkinParity(uint3 id : SV_DispatchThreadID)
     SkinSample s = _Samples[id.x];
     float3 body = FishBodyCoords(s.positionOS, s.headZ, s.tailZ);
     float thickness = FishFilmThickness(body, float2(s.thicknessMin, s.thicknessMax));
-    _Result[id.x * 3] = float4(FishThinFilm(s.cosTheta, thickness), FishIridescenceBand(body, s.band));
-    _Result[id.x * 3 + 1] = float4(FishScaleSlope(s.positionOS, body.z, s.scaleSize), thickness, 0.0);
-    _Result[id.x * 3 + 2] = float4(FishPatternBand(body, s.band, s.softness), FishSpotMask(s.positionOS, body.z, s.spot), 0.0, 0.0);
+    float3 film = FishThinFilm(s.cosTheta, thickness);
+    // 健康以 cosTheta 當作 0～1 的樣本值（AQ-113）。
+    float fade = FishHealthFade(s.cosTheta);
+    _Result[id.x * 4] = float4(film, FishIridescenceBand(body, s.band));
+    _Result[id.x * 4 + 1] = float4(FishScaleSlope(s.positionOS, body.z, s.scaleSize), thickness, 0.0);
+    _Result[id.x * 4 + 2] = float4(FishPatternBand(body, s.band, s.softness), FishSpotMask(s.positionOS, body.z, s.spot), fade, 0.0);
+    _Result[id.x * 4 + 3] = float4(FishSickAlbedo(film, fade), 0.0);
 }

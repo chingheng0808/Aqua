@@ -130,6 +130,20 @@ float FishSpotMask(float3 positionOS, float bodyLength, float4 spot)
 
 // 程序化眼睛（AQ-91）：eyePosition = (沿身體 0 尾～1 頭, 高度 -1 腹～1 背)，radius 為體長的比例。
 // 回傳 (r, dz, dy)：r = 到眼睛中心的距離 / 半徑（> 1 在眼睛外），dz、dy 為以半徑正規化的偏移（眼球凸面的法線用）。
+// 健康（AQ-113）：0.9 以上不變，越虛弱越明顯（0～1）。
+float FishHealthFade(float health)
+{
+    return 1.0 - smoothstep(0.1, 0.9, health);
+}
+
+// 虛弱的魚體色變淡：飽和度下降、偏向灰白（花紋與底色一起褪色）。
+float3 FishSickAlbedo(float3 albedo, float fade)
+{
+    float luminance = dot(albedo, float3(0.2126, 0.7152, 0.0722));
+    float3 pale = luminance * 0.85 + 0.1;
+    return lerp(albedo, pale, fade * 0.75);
+}
+
 float3 FishEyeCoords(float3 positionOS, float headZ, float tailZ, float2 eyePosition, float radius)
 {
     float bodyLength = max(headZ - tailZ, 1e-4);

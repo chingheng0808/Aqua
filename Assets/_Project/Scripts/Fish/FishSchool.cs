@@ -181,6 +181,8 @@ namespace Aquarium.Fish
 
         // 主執行緒專用的管理端參照。
         [System.NonSerialized] private FishAgent[] agents;
+        // 每條魚的健康元件（AQ-113），可為 null（沒有水質系統的場景）；每幀讀一次寫進 vitality。
+        [System.NonSerialized] private FishHealth[] healths;
         [System.NonSerialized] private Transform[] transforms;
         [System.NonSerialized] private FishMotor[] motors;
         [System.NonSerialized] private FishProfile[] profiles;
@@ -207,6 +209,8 @@ namespace Aquarium.Fish
         [System.NonSerialized] private NativeArray<FishNavState> navStates;
         [System.NonSerialized] private NativeArray<float3> desiredForwards;
         [System.NonSerialized] private NativeArray<float> speedLimits;
+        // 每條魚的健康（AQ-113）：由 FishHealth 寫入，限制速度並傳給 shader 讓體色變淡。
+        [System.NonSerialized] private NativeArray<float> vitality;
         [System.NonSerialized] private NativeArray<int> neighborCounts;
         // 逆流姿態（AQ-40）：參數每步由 FishMotor 讀出，狀態由 FishCurrentJob 推進後寫回 FishMotor。
         [System.NonSerialized] private NativeArray<FishCurrentParams> currentParams;
@@ -380,6 +384,8 @@ namespace Aquarium.Fish
             navStates[index] = FishNavState.Create(agent.Seed);
             desiredForwards[index] = agentTransform.forward;
             speedLimits[index] = float.PositiveInfinity;
+            healths[index] = agent.TryGetComponent<FishHealth>(out var health) ? health : null;
+            vitality[index] = health != null ? health.Value : 1f;
             neighborCounts[index] = 0;
             clamped[index] = 0;
             count++;
@@ -414,6 +420,7 @@ namespace Aquarium.Fish
             if (index != last)
             {
                 agents[index] = agents[last];
+                healths[index] = healths[last];
                 transforms[index] = transforms[last];
                 motors[index] = motors[last];
                 profiles[index] = profiles[last];
@@ -430,6 +437,7 @@ namespace Aquarium.Fish
                 navStates[index] = navStates[last];
                 desiredForwards[index] = desiredForwards[last];
                 speedLimits[index] = speedLimits[last];
+                vitality[index] = vitality[last];
                 neighborCounts[index] = neighborCounts[last];
                 clamped[index] = clamped[last];
                 agents[index].Index = index;
@@ -475,6 +483,21 @@ namespace Aquarium.Fish
 
         /// <summary>第 index 條魚的 Transform（觀賞攝影機挑選拍攝目標用，AQ-79）。</summary>
         public Transform FishAt(int index) => index >= 0 && index < count ? transforms[index] : null;
+
+        /// <summary>第 index 條魚的健康（AQ-113，0～1）。</summary>
+        public float GetVitality(int index)
+        {
+            CompletePending();
+            return BuffersValid() && index >= 0 && index < count ? vitality[index] : 1f;
+        }
+
+        /// <summary>魚在登記之後才加上 FishHealth 時（例如水質系統替示範魚補上）由 FishHealth 呼叫。</summary>
+        internal void AttachHealth(FishAgent agent, FishHealth health)
+        {
+            if (!BuffersValid() || agent == null) return;
+            var index = agent.Index;
+            if (index >= 0 && index < count && agents[index] == agent) healths[index] = health;
+        }
 
         /// <summary>登記中的障礙物數量與第 index 個障礙物（放魚時避開造景物用，AQ-118）。</summary>
         public int ObstacleCount => obstacleCount;
@@ -532,6 +555,9 @@ namespace Aquarium.Fish
                 }
                 // 水流姿態參數在 FishMotor 的 Inspector，每步讀一次即時生效（只是欄位讀取）。
                 currentParams[i] = motor.FlowParams;
+                // 健康（AQ-113）：同樣只是欄位讀取，Inspector 改數值即時生效。
+                var health = healths[i];
+                vitality[i] = health != null ? health.Value : 1f;
             }
             bakedNavigationVersion = navigationVersion;
             if (rebaked) RefreshMaxNeighborRadius();
@@ -608,6 +634,7 @@ namespace Aquarium.Fish
                     NavStates = navStates,
                     DesiredForwards = desiredForwards,
                     SpeedLimits = speedLimits,
+                    Vitality = vitality,
                     NeighborCounts = neighborCounts,
                     NeighborIndices = neighborIndices,
                     NeighborSqrDistances = neighborSqrDistances,
@@ -663,7 +690,7 @@ namespace Aquarium.Fish
                 HardClampCount += clamped[i];
                 var state = motorStates[i];
                 motors[i].FlowPose = currentStates[i];
-                motors[i].PushToShader(state.Phase, motorParams[i].WaveAmplitude, state.TurnBend);
+                motors[i].PushToShader(state.Phase, motorParams[i].WaveAmplitude, state.TurnBend, vitality[i]);
                 EmitSandPuffs(i);
             }
         }
@@ -885,6 +912,7 @@ namespace Aquarium.Fish
             Dispose(ref navStates);
             Dispose(ref desiredForwards);
             Dispose(ref speedLimits);
+            Dispose(ref vitality);
             Dispose(ref neighborCounts);
             Dispose(ref neighborIndices);
             Dispose(ref neighborSqrDistances);
@@ -902,6 +930,7 @@ namespace Aquarium.Fish
             CompletePending();
             var keep = count;
             System.Array.Resize(ref agents, newCapacity);
+            System.Array.Resize(ref healths, newCapacity);
             System.Array.Resize(ref transforms, newCapacity);
             System.Array.Resize(ref motors, newCapacity);
             System.Array.Resize(ref profiles, newCapacity);
@@ -925,6 +954,7 @@ namespace Aquarium.Fish
             Resize(ref navStates, newCapacity, keep);
             Resize(ref desiredForwards, newCapacity, keep);
             Resize(ref speedLimits, newCapacity, keep);
+            Resize(ref vitality, newCapacity, keep);
             Resize(ref neighborCounts, newCapacity, keep);
             Resize(ref neighborIndices, newCapacity * FishSteering.NeighborStride, 0);
             Resize(ref neighborSqrDistances, newCapacity * FishSteering.NeighborStride, 0);

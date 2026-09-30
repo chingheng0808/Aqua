@@ -22,6 +22,7 @@ namespace Aquarium.Fish
         private static readonly int AmplitudeId = Shader.PropertyToID("_Amplitude");
         private static readonly int TurnBendId = Shader.PropertyToID("_TurnBend");
         private static readonly int CurrentPoseId = Shader.PropertyToID("_CurrentPose");
+        private static readonly int HealthId = Shader.PropertyToID("_Health");
         private static readonly int FishMaskModeId = Shader.PropertyToID("_FishMaskMode");
 
         private const float TwoPi = Mathf.PI * 2f;
@@ -264,7 +265,8 @@ namespace Aquarium.Fish
         /// 階段 2 有大量的魚時兩者都不可行。
         /// 先 Get 再 Set，保留其他系統寫在同一個 Renderer 上的逐魚參數。
         /// </summary>
-        internal void PushToShader(float phase, float amplitude, float turnBend)
+        /// <param name="health">健康（AQ-113）：越低體色越淡、虹彩越弱；單魚模式為 1。</param>
+        internal void PushToShader(float phase, float amplitude, float turnBend, float health = 1f)
         {
             EnsureInitialized();
             cachedRenderer.GetPropertyBlock(propertyBlock);
@@ -280,6 +282,7 @@ namespace Aquarium.Fish
             propertyBlock.SetFloat(AmplitudeId, amplitude * (1f + pose.x * currentAmplitudeGain));
             propertyBlock.SetFloat(TurnBendId, turnBend + pose.z * amplitude * currentBendGain);
             propertyBlock.SetVector(CurrentPoseId, new Vector4(pose.y, pose.z, 0f, 0f));
+            propertyBlock.SetFloat(HealthId, health);
             cachedRenderer.SetPropertyBlock(propertyBlock);
         }
 

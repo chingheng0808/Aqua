@@ -57,6 +57,9 @@ Shader "Aquarium/Fish Swim"
         _EyeParams("Eye (x = 光滑度, y = 濕潤高光, z = 半徑／體長，0 = 不畫)", Vector) = (0.95, 1.5, 0, 0)
         _EyePosition("Eye Position (沿身體, 高度)", Vector) = (0.88, 0.35, 0, 0)
         _IrisColor("Iris Color", Color) = (0.75, 0.78, 0.8, 1)
+
+        [Header(Health AQ113 FishHealth)]
+        _Health("Health (1 = 健康；越低體色越淡、虹彩越弱，由 FishSchool 每幀寫入)", Range(0, 1)) = 1
     }
 
     SubShader
@@ -104,6 +107,7 @@ Shader "Aquarium/Fish Swim"
             float4 _EyeParams;
             float4 _EyePosition;
             half4 _IrisColor;
+            half _Health;
         CBUFFER_END
 
         TEXTURE2D(_BaseMap);
