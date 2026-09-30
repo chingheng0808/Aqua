@@ -1,0 +1,342 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using Aquarium.Aquascape;
+using Aquarium.Fish;
+using Aquarium.Lighting;
+using Aquarium.Simulation;
+using UnityEngine;
+
+namespace Aquarium.Shop
+{
+    /// <summary>遊戲存檔的內容（AQ-116）。JsonUtility 序列化；欄位名稱就是存檔格式，改名要升版本。</summary>
+    [Serializable]
+    public sealed class GameSaveData
+    {
+        public const int CurrentVersion = 1;
+
+        public int version = CurrentVersion;
+        public string savedAt;
+        public int money;
+        public List<InventoryEntry> inventory = new List<InventoryEntry>();
+        public List<FishEntry> fish = new List<FishEntry>();
+        public WaterQualityState water;
+        public double elapsedHours;
+        public float hour = 10f;
+        public float timeScale = 60f;
+        public bool paused;
+        public AquascapeLayout layout;
+
+        [Serializable]
+        public struct InventoryEntry
+        {
+            /// <summary>商品 id（ProductDefinition.Id）。</summary>
+            public string id;
+            public int count;
+        }
+
+        [Serializable]
+        public struct FishEntry
+        {
+            /// <summary>FishProfile 資產名稱。</summary>
+            public string species;
+            public Vector3 position;
+            public Quaternion rotation;
+            public int seed;
+            public float health;
+        }
+    }
+
+    /// <summary>
+    /// 遊戲存讀檔（AQ-116）：單一存檔槽 persistentDataPath/Game/&lt;slot&gt;.json，先寫暫存檔再替換。
+    /// 內容：金錢、庫存、缸中的魚（物種、位置、種子、健康）、水質、遊戲時間與日夜時刻，以及造景（沿用 AquascapeLayout）。
+    ///
+    /// 進入 Play 時若有存檔，在其他元件的 Start 之前載入並取代場景中的示範內容；
+    /// 之後在變動（金錢、庫存、造景、維護動作）後延遲寫入，並每分鐘寫一次（水質會隨時間變化）；
+    /// 停止 Play（Editor 會觸發 Application.quitting）或結束遊戲時，在場景拆掉之前寫出。
+    /// Game 場景的 AquascapeSave 關閉，造景只存在這裡，Aquascape／Showcase 的 layout.json 不受影響。
+    /// 選單 Aquarium/Game/Clear Saved Game 刪除存檔，下次 Play 回到起始狀態。
+    /// </summary>
+    [DisallowMultipleComponent]
+    [DefaultExecutionOrder(-300)]
+    public sealed class GameSave : MonoBehaviour
+    {
+        public const string DefaultSlot = "game";
+
+        [SerializeField] private AquariumGame game;
+        [SerializeField] private WaterQuality quality;
+        [SerializeField] private AquariumDayCycle dayCycle;
+        [SerializeField] private AquascapeMode mode;
+        [SerializeField] private AquascapeOperations operations;
+        [SerializeField] private AquascapeHistory history;
+        [SerializeField] private string slot = DefaultSlot;
+        [Tooltip("最後一次變動後等待多久才寫入（秒），合併連續操作")]
+        [Min(0f)] [SerializeField] private float saveDelay = 1f;
+        [Tooltip("定期存檔的間隔（秒，實際時間）：水質與魚的健康會隨時間變化")]
+        [Min(5f)] [SerializeField] private float autosaveInterval = 60f;
+        [SerializeField] private bool loadOnPlay = true;
+
+        private bool dirty;
+        private float dirtySince;
+        private float lastSave;
+        private bool subscribed;
+
+        public string FilePath => PathFor(slot);
+        public bool HasPendingChanges => dirty;
+
+        public static string PathFor(string slotName) => Path.Combine(Application.persistentDataPath, "Game", slotName + ".json");
+
+        public void Configure(AquariumGame aquariumGame, WaterQuality waterQuality, AquariumDayCycle cycle,
+            AquascapeMode aquascapeMode, AquascapeOperations aquascapeOperations, AquascapeHistory aquascapeHistory)
+        {
+            game = aquariumGame;
+            quality = waterQuality;
+            dayCycle = cycle;
+            mode = aquascapeMode;
+            operations = aquascapeOperations;
+            history = aquascapeHistory;
+        }
+
+        private void OnEnable()
+        {
+            // 停止 Play（Editor）或結束遊戲時先存檔：此時場景還完整；到 OnDisable 時其他物件可能已經拆掉。
+            Application.quitting -= OnQuitting;
+            Application.quitting += OnQuitting;
+            if (subscribed || game == null) return;
+            game.Wallet.Changed += OnMoney;
+            game.Inventory.Changed += OnInventory;
+            if (operations != null) operations.Performed += OnOperation;
+            if (history != null) history.Applied += OnHistory;
+            if (quality != null) quality.ActionApplied += OnAction;
+            subscribed = true;
+        }
+
+        private void OnDisable()
+        {
+            if (subscribed && game != null)
+            {
+                game.Wallet.Changed -= OnMoney;
+                game.Inventory.Changed -= OnInventory;
+                if (operations != null) operations.Performed -= OnOperation;
+                if (history != null) history.Applied -= OnHistory;
+                if (quality != null) quality.ActionApplied -= OnAction;
+            }
+            subscribed = false;
+            Application.quitting -= OnQuitting;
+        }
+
+        private void OnQuitting()
+        {
+            if (Application.isPlaying && isActiveAndEnabled) SaveNow();
+        }
+
+        private void Start()
+        {
+            lastSave = Time.unscaledTime;
+            if (!Application.isPlaying || !loadOnPlay || !File.Exists(FilePath)) return;
+            try
+            {
+                var data = Read(FilePath);
+                if (data == null) return;
+                var skipped = Apply(data);
+                Debug.Log($"[AQ-116] 載入遊戲存檔：金錢 {data.money}、{data.inventory.Count} 項庫存、{data.fish.Count} 條魚、" +
+                          $"造景 {data.layout?.hardscape.Count ?? 0} 件／水草 {data.layout?.plants.Count ?? 0} 株" +
+                          (skipped > 0 ? $"（略過 {skipped} 項）" : string.Empty) + $"｜{FilePath}");
+            }
+            catch (Exception exception)
+            {
+                Debug.LogWarning($"[AQ-116] 遊戲存檔讀取失敗，使用起始狀態：{exception.Message}");
+            }
+            dirty = false;
+        }
+
+        private void OnMoney(int money) => MarkDirty();
+        private void OnInventory(string id, int count) => MarkDirty();
+        private void OnOperation(AquascapeOperation operation) => MarkDirty();
+        private void OnHistory(string description) => MarkDirty();
+        private void OnAction(string action) => MarkDirty();
+
+        private void MarkDirty()
+        {
+            if (!Application.isPlaying) return;
+            dirty = true;
+            dirtySince = Time.unscaledTime;
+        }
+
+        private void Update()
+        {
+            var due = dirty && Time.unscaledTime - dirtySince >= saveDelay;
+            var periodic = Time.unscaledTime - lastSave >= autosaveInterval;
+            if (!due && !periodic) return;
+            // 拖曳或筆刷進行中先不寫，等操作結束。
+            if (operations != null && (operations.InGesture || operations.InStroke)) return;
+            SaveNow();
+        }
+
+        public void SaveNow()
+        {
+            dirty = false;
+            lastSave = Time.unscaledTime;
+            try
+            {
+                Write(FilePath, Capture());
+            }
+            catch (Exception exception)
+            {
+                Debug.LogWarning($"[AQ-116] 遊戲存檔寫入失敗：{exception.Message}");
+            }
+        }
+
+        /// <summary>擷取目前的遊戲狀態。</summary>
+        public GameSaveData Capture()
+        {
+            var data = new GameSaveData { savedAt = DateTime.UtcNow.ToString("o") };
+            if (game != null)
+            {
+                data.money = game.Wallet.Money;
+                foreach (var pair in game.Inventory.Items)
+                    data.inventory.Add(new GameSaveData.InventoryEntry { id = pair.Key, count = pair.Value });
+                data.inventory.Sort((a, b) => string.CompareOrdinal(a.id, b.id));
+                var school = game.Spawner != null ? game.Spawner.School : null;
+                if (school != null)
+                    for (var i = 0; i < school.Count; i++)
+                    {
+                        var fish = school.FishAt(i);
+                        if (fish == null || !fish.TryGetComponent<FishAgent>(out var agent) || agent.Profile == null) continue;
+                        data.fish.Add(new GameSaveData.FishEntry
+                        {
+                            species = agent.Profile.name,
+                            position = fish.position,
+                            rotation = fish.rotation,
+                            seed = agent.Seed,
+                            health = fish.TryGetComponent<FishHealth>(out var health) ? health.Value : 1f,
+                        });
+                    }
+            }
+            if (quality != null)
+            {
+                data.water = quality.State;
+                data.elapsedHours = quality.ElapsedHours;
+            }
+            if (dayCycle != null)
+            {
+                data.hour = dayCycle.Hour;
+                data.timeScale = dayCycle.TimeScale;
+                data.paused = dayCycle.Paused;
+            }
+            if (operations != null) data.layout = AquascapeLayout.Capture(operations.HardscapeRoot, operations.Plants);
+            return data;
+        }
+
+        /// <summary>
+        /// 以存檔取代目前的遊戲狀態：造景、魚、水質、時間、金錢與庫存（庫存最後設定，設備依它切換）。
+        /// 找不到的商品、魚的物種、造景 Profile 略過並記 Warning，回傳略過的項目數。
+        /// </summary>
+        public int Apply(GameSaveData data)
+        {
+            var skipped = 0;
+            if (data.layout != null && operations != null)
+            {
+                skipped += data.layout.Apply(mode != null ? mode.Catalog : null, operations.School, operations.HardscapeRoot, operations.Plants);
+                if (history != null) history.Clear();
+            }
+
+            if (game != null && game.Spawner != null)
+            {
+                var spawner = game.Spawner;
+                var school = spawner.School;
+                var profiles = new Dictionary<string, FishProfile>();
+                if (game.Catalog != null)
+                    foreach (var product in game.Catalog.Products)
+                        if (product != null && product.Fish != null) profiles[product.Fish.name] = product.Fish;
+                // 場景中原本的魚（示範魚）也列入可用的物種，再全部移除。
+                for (var i = 0; i < school.Count; i++)
+                {
+                    var fish = school.FishAt(i);
+                    if (fish != null && fish.TryGetComponent<FishAgent>(out var existing) && existing.Profile != null)
+                        profiles.TryAdd(existing.Profile.name, existing.Profile);
+                }
+                spawner.RemoveAll();
+                var missing = new HashSet<string>();
+                foreach (var entry in data.fish)
+                {
+                    if (entry.species == null || !profiles.TryGetValue(entry.species, out var profile))
+                    {
+                        skipped++;
+                        if (missing.Add(entry.species ?? string.Empty)) Debug.LogWarning($"[AQ-116] 遊戲存檔：找不到魚的物種「{entry.species}」，略過。");
+                        continue;
+                    }
+                    var agent = spawner.Spawn(profile, entry.position, entry.rotation, entry.seed);
+                    if (agent == null) { skipped++; continue; }
+                    var health = agent.GetComponent<FishHealth>() ?? agent.gameObject.AddComponent<FishHealth>();
+                    health.Value = entry.health;
+                }
+            }
+
+            if (quality != null)
+            {
+                quality.State = data.water;
+                quality.RestoreElapsedHours(data.elapsedHours);
+                foreach (var appearance in FindObjectsByType<WaterAppearance>()) appearance.Snap();
+            }
+            if (dayCycle != null)
+            {
+                dayCycle.TimeScale = data.timeScale;
+                dayCycle.Paused = data.paused;
+                dayCycle.Hour = data.hour;
+                dayCycle.Apply();
+            }
+
+            if (game != null)
+            {
+                game.Wallet.Set(data.money);
+                game.Inventory.Clear();
+                var missing = new HashSet<string>();
+                foreach (var entry in data.inventory)
+                {
+                    if (game.Catalog == null || !game.Catalog.TryGet(entry.id, out _))
+                    {
+                        skipped++;
+                        if (missing.Add(entry.id ?? string.Empty)) Debug.LogWarning($"[AQ-116] 遊戲存檔：找不到商品「{entry.id}」，略過。");
+                        continue;
+                    }
+                    game.Inventory.SetCount(entry.id, entry.count);
+                }
+            }
+            return skipped;
+        }
+
+        /// <summary>寫入 JSON：先寫同目錄的暫存檔，再替換正式檔。</summary>
+        public static void Write(string path, GameSaveData data)
+        {
+            Directory.CreateDirectory(Path.GetDirectoryName(path));
+            var temp = path + ".tmp";
+            File.WriteAllText(temp, JsonUtility.ToJson(data));
+            if (File.Exists(path)) File.Replace(temp, path, null);
+            else File.Move(temp, path);
+        }
+
+        /// <summary>讀取 JSON；版本比目前程式新時不載入（回傳 null 並記 Warning）。</summary>
+        public static GameSaveData Read(string path)
+        {
+            var data = JsonUtility.FromJson<GameSaveData>(File.ReadAllText(path));
+            if (data == null) return null;
+            if (data.version > GameSaveData.CurrentVersion)
+            {
+                Debug.LogWarning($"[AQ-116] 遊戲存檔版本 {data.version} 比程式支援的 {GameSaveData.CurrentVersion} 新，不載入。");
+                return null;
+            }
+            return data;
+        }
+
+        /// <summary>刪除存檔（含暫存檔）；回傳是否有檔案被刪除。</summary>
+        public static bool Delete(string slotName = DefaultSlot)
+        {
+            var path = PathFor(slotName);
+            var existed = File.Exists(path);
+            if (existed) File.Delete(path);
+            if (File.Exists(path + ".tmp")) File.Delete(path + ".tmp");
+            return existed;
+        }
+    }
+}

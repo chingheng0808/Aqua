@@ -96,6 +96,9 @@ namespace Aquarium.Simulation
             hardscapeRoot = hardscape;
         }
 
+        /// <summary>讀檔（AQ-116）：還原累計的遊戲小時。</summary>
+        public void RestoreElapsedHours(double hours) => elapsedHours = Math.Max(0.0, hours);
+
         /// <summary>固定外部條件（驗證用）；傳 null 恢復從場景收集。</summary>
         internal void OverrideInputs(WaterQualityInputs? inputs)
         {

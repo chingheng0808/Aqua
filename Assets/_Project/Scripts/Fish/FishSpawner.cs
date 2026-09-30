@@ -114,6 +114,24 @@ namespace Aquarium.Fish
             return false;
         }
 
+        /// <summary>移出缸中所有的魚（讀檔前用，AQ-116）；回傳移出的條數。</summary>
+        public int RemoveAll()
+        {
+            if (school == null) return 0;
+            var removed = 0;
+            while (school.Count > 0)
+            {
+                var fish = school.FishAt(school.Count - 1);
+                if (fish == null) break;
+                if (fish.TryGetComponent<FishAgent>(out var agent)) school.Unregister(agent);
+                fish.gameObject.SetActive(false);
+                if (Application.isPlaying) Destroy(fish.gameObject);
+                else DestroyImmediate(fish.gameObject);
+                removed++;
+            }
+            return removed;
+        }
+
         /// <summary>
         /// 入缸點：缸內水平中央 70% 的範圍、水面下 entryDepth 處，挑離造景物（FishSchool 登記的障礙物）最遠
         /// 的候選，超過留白就直接採用。
