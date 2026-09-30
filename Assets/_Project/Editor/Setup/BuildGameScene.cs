@@ -16,6 +16,7 @@ namespace Aquarium.Editor.Setup
     {
         internal const string ScenePath = "Assets/_Project/Scenes/AquariumGame.unity";
         internal const string VisualTreePath = BuildAquascapeAssets.UIFolder + "/ShopUI.uxml";
+        internal const string WaterQualityProfilePath = "Assets/_Project/Data/Simulation/WaterQuality_Default.asset";
         private const string RootName = "Game";
         private const int FishCount = 14;
 
@@ -58,6 +59,14 @@ namespace Aquarium.Editor.Setup
             var operations = Object.FindAnyObjectByType<Aquarium.Aquascape.AquascapeOperations>();
             if (aquascape != null && operations != null) root.AddComponent<AquascapeStock>().Configure(game, aquascape, operations);
 
+            // 水質（AQ-110）：時間與光照跟著日夜週期；設備（過濾、打氣、燈具）的初始值對應場景中已有的器材。
+            var quality = new GameObject("WaterQuality");
+            quality.transform.SetParent(root.transform, false);
+            quality.AddComponent<Aquarium.Simulation.WaterQuality>().Configure(SaveWaterQualityProfile(),
+                Object.FindAnyObjectByType<Aquarium.Lighting.AquariumDayCycle>(),
+                AssetDatabase.LoadAssetAtPath<Aquarium.Lighting.DayCycleProfile>(BuildShowcaseScene.DayCyclePath),
+                school, Object.FindAnyObjectByType<Aquarium.Plants.PlantField>(), operations != null ? operations.HardscapeRoot : null);
+
             // 商店 UI：與造景 UI 共用 PanelSettings（同一個面板），排序在上面。
             var shop = new GameObject("ShopUI");
             shop.transform.SetParent(root.transform, false);
@@ -68,8 +77,30 @@ namespace Aquarium.Editor.Setup
             shop.AddComponent<ShopUI>().Configure(game,
                 AssetDatabase.LoadAssetAtPath<InputActionAsset>(BuildAquascapeAssets.InputActionsPath), document);
 
+            Debug.Log("[AQ-110] 水質模型已加入（" + WaterQualityProfilePath + "）。");
             Debug.Log("[AQ-108] Build Game Scene：遊戲狀態與商店 UI 已建立；Play 後按 B 開啟商店。");
             return root;
+        }
+
+        /// <summary>水質參數（AQ-110）：每次重設成程式中的預設值，重跑結果一致；自己調的數值請另存資產。</summary>
+        internal static Aquarium.Simulation.WaterQualityProfile SaveWaterQualityProfile()
+        {
+            System.IO.Directory.CreateDirectory(System.IO.Path.GetDirectoryName(WaterQualityProfilePath));
+            var profile = AssetDatabase.LoadAssetAtPath<Aquarium.Simulation.WaterQualityProfile>(WaterQualityProfilePath);
+            var defaults = ScriptableObject.CreateInstance<Aquarium.Simulation.WaterQualityProfile>();
+            if (profile == null)
+            {
+                AssetDatabase.Refresh();
+                AssetDatabase.CreateAsset(defaults, WaterQualityProfilePath);
+                return defaults;
+            }
+            var name = profile.name;
+            EditorUtility.CopySerialized(defaults, profile);
+            profile.name = name;
+            Object.DestroyImmediate(defaults);
+            EditorUtility.SetDirty(profile);
+            AssetDatabase.SaveAssets();
+            return profile;
         }
     }
 }

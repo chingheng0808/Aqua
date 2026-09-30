@@ -1,0 +1,207 @@
+using System;
+using System.Collections.Generic;
+using Aquarium.Lighting;
+using Aquarium.Simulation;
+using UnityEditor;
+using UnityEngine;
+using Object = UnityEngine.Object;
+
+namespace Aquarium.Editor.Setup
+{
+    /// <summary>
+    /// 水質模型（AQ-110）的固定步長驗證：以示範的日夜週期光照模擬數十個遊戲日，檢查各因子的趨勢方向、
+    /// 數值範圍、魚的健康，以及元件在 30／60／120 fps 與不同加速倍率下結果一致。不更動場景與資產。
+    /// </summary>
+    public static class ValidateWaterQuality
+    {
+        [MenuItem("Aquarium/Validation/Validate Water Quality")]
+        public static void Run()
+        {
+            if (EditorApplication.isPlayingOrWillChangePlaymode)
+            {
+                Debug.LogWarning("[Aquarium] 請先停止 Play 再執行水質驗證。");
+                return;
+            }
+            var temporary = new List<Object>();
+            try
+            {
+                var profile = ScriptableObject.CreateInstance<WaterQualityProfile>();
+                temporary.Add(profile);
+                var cycle = AssetDatabase.LoadAssetAtPath<DayCycleProfile>(BuildShowcaseScene.DayCyclePath);
+                Require(cycle != null, "找不到日夜週期設定，請先執行 Build Showcase Scene");
+                var reports = new List<string>
+                {
+                    Trends(profile, cycle),
+                    Bounds(profile, cycle),
+                    Health(profile, cycle),
+                    FrameInvariance(profile, cycle, temporary),
+                };
+                Debug.Log("[AQ-110] 水質驗證通過：\n  " + string.Join("\n  ", reports));
+            }
+            catch (Exception exception)
+            {
+                Debug.LogError(exception.Message);
+            }
+            finally
+            {
+                foreach (var o in temporary) if (o != null) Object.DestroyImmediate(o);
+            }
+        }
+
+        /// <summary>以模型直接模擬 days 天，每天 9 點餵 feedPerDay 份；光照取日夜週期（燈具倍率 lightScale）。</summary>
+        private static WaterQualityState Simulate(WaterQualityProfile p, DayCycleProfile cycle, WaterQualityInputs input, float days,
+            float feedPerDay = 1f, WaterQualityState? start = null)
+        {
+            var s = start ?? WaterQualityState.Fresh;
+            var step = p.stepHours;
+            var steps = Mathf.RoundToInt(days * 24f / step);
+            var hour = 8f;
+            for (var i = 0; i < steps; i++)
+            {
+                var before = hour;
+                hour = Mathf.Repeat(hour + step, 24f);
+                if (feedPerDay > 0f && before < 9f && hour >= 9f) WaterQualityModel.Feed(ref s, p, feedPerDay);
+                WaterQualityModel.Step(ref s, input, p, cycle.Evaluate(Mathf.Repeat(before + step * 0.5f, 24f)).Intensity, step);
+            }
+            return s;
+        }
+
+        private static WaterQualityInputs Tank(float load, float plants, float filtration, float wood = 0f, float light = 1f) =>
+            new WaterQualityInputs { FishLoad = load, PlantCover = plants, Filtration = filtration, Wood = wood, Aeration = 1f, LightScale = light };
+
+        private static string Trends(WaterQualityProfile p, DayCycleProfile cycle)
+        {
+            // 有過濾器、水草茂密、每天餵一次：一個月保持清澈，玻璃慢慢長出薄膜。
+            var clean = Simulate(p, cycle, Tank(0.4f, 1f, 0.6f), 30f);
+            Require(clean.turbidity < 0.15f && clean.algae < 0.25f && clean.nutrients < 0.3f,
+                $"照顧良好的缸一個月後不夠清澈（濁度 {clean.turbidity:F2}、藻類 {clean.algae:F2}、養分 {clean.nutrients:F2}）");
+            Require(clean.glassDirt > 0.03f && clean.glassDirt < 0.5f, $"照顧良好的缸玻璃髒污應慢慢累積（{clean.glassDirt:F2}）");
+
+            // 沒過濾器、沒水草、強光：兩週內明顯變綠，玻璃也更髒。
+            var neglected = Simulate(p, cycle, Tank(0.5f, 0f, 0f, light: 1.5f), 14f);
+            Require(neglected.algae > 0.5f, $"疏於照顧的缸兩週後沒有變綠（藻類 {neglected.algae:F2}）");
+            Require(neglected.glassDirt > clean.glassDirt * 1.5f, $"疏於照顧的缸玻璃應明顯比照顧良好的缸髒（{neglected.glassDirt:F2} vs {clean.glassDirt:F2}）");
+            var week = Simulate(p, cycle, Tank(0.5f, 0f, 0f, light: 1.5f), 7f);
+            Require(week.algae > 0.2f, $"疏於照顧的缸一週後應開始變綠（藻類 {week.algae:F2}）");
+
+            // 餵太多：一週內混濁。
+            var overfed = Simulate(p, cycle, Tank(0.4f, 0.5f, 0f), 7f, feedPerDay: 3f);
+            Require(overfed.turbidity > 0.35f && overfed.nutrients > clean.nutrients, $"餵太多時應混濁（濁度 {overfed.turbidity:F2}）");
+
+            // 單因子的方向：過濾越強越清、光越強藻越多、水草越多藻越少、沉木越多越茶。
+            var noFilter = Simulate(p, cycle, Tank(0.4f, 0.5f, 0f), 20f);
+            var filtered = Simulate(p, cycle, Tank(0.4f, 0.5f, 1f), 20f);
+            Require(filtered.turbidity < noFilter.turbidity, "過濾越強應越清");
+            var dim = Simulate(p, cycle, Tank(0.4f, 0.3f, 0.6f, light: 0.5f), 20f);
+            var bright = Simulate(p, cycle, Tank(0.4f, 0.3f, 0.6f, light: 1.5f), 20f);
+            Require(bright.algae > dim.algae, "光越強藻類應越多");
+            var bare = Simulate(p, cycle, Tank(0.4f, 0f, 0.6f), 20f);
+            var planted = Simulate(p, cycle, Tank(0.4f, 1f, 0.6f), 20f);
+            Require(planted.algae < bare.algae, "水草越多藻類應越少");
+
+            // 沉木：單寧上升；活性碳作用中快速下降。
+            var tea = Simulate(p, cycle, Tank(0.4f, 1f, 0.6f, wood: 2f), 20f);
+            Require(tea.tannin > 0.3f, $"兩件沉木 20 天後單寧應明顯（{tea.tannin:F2}）");
+            var carbon = tea;
+            carbon.carbonHours = 72f;
+            carbon = Simulate(p, cycle, Tank(0.4f, 1f, 0.6f, wood: 2f), 3f, start: carbon);
+            Require(carbon.tannin < tea.tannin * 0.4f, $"活性碳作用 3 天後單寧應大幅下降（{tea.tannin:F2} → {carbon.tannin:F2}）");
+
+            return $"照顧良好 30 天：濁度 {clean.turbidity:F2}、藻類 {clean.algae:F2}、玻璃 {clean.glassDirt:F2}；" +
+                   $"疏於照顧：7 天藻類 {week.algae:F2}、14 天 {neglected.algae:F2}（玻璃 {neglected.glassDirt:F2}）；餵太多 7 天濁度 {overfed.turbidity:F2}；" +
+                   $"兩件沉木 20 天單寧 {tea.tannin:F2}、活性碳 3 天後 {carbon.tannin:F2}；過濾、光照、水草的方向正確";
+        }
+
+        private static string Bounds(WaterQualityProfile p, DayCycleProfile cycle)
+        {
+            var extreme = Simulate(p, cycle, Tank(10f, 0f, 0f, wood: 50f, light: 2f), 60f, feedPerDay: 10f);
+            foreach (var (name, value) in new[]
+                     {
+                         ("濁度", extreme.turbidity), ("藻類", extreme.algae), ("單寧", extreme.tannin),
+                         ("玻璃", extreme.glassDirt), ("養分", extreme.nutrients),
+                     })
+                Require(!float.IsNaN(value) && value >= 0f && value <= 1f, $"極端條件下{name}超出範圍（{value}）");
+            return $"極端條件 60 天（負荷 10、沉木 50、光照 2 倍、每天餵 10 份）：所有數值都在 0～1";
+        }
+
+        private static string Health(WaterQualityProfile p, DayCycleProfile cycle)
+        {
+            var good = Tank(0.4f, 1f, 0.6f);
+            var clean = Simulate(p, cycle, good, 5f);
+            var healthyTarget = WaterQualityModel.HealthTarget(clean, good, p);
+            Require(healthyTarget > 0.9f, $"水質良好時健康目標應接近 1（{healthyTarget:F2}）");
+
+            // 五天沒餵：健康目標下降，魚漸漸變差；恢復餵食後慢慢回來。
+            var hungry = Simulate(p, cycle, good, 5f, feedPerDay: 0f);
+            var hungryTarget = WaterQualityModel.HealthTarget(hungry, good, p);
+            Require(hungryTarget < 0.6f, $"五天沒餵健康目標應明顯下降（{hungryTarget:F2}）");
+
+            var bad = Simulate(p, cycle, Tank(0.8f, 0f, 0f, light: 1.5f), 20f, feedPerDay: 2f);
+            var badTarget = WaterQualityModel.HealthTarget(bad, Tank(0.8f, 0f, 0f), p);
+            Require(badTarget < 0.6f, $"水質惡化時健康目標應下降（{badTarget:F2}）");
+
+            var health = 1f;
+            for (var h = 0; h < 72; h++) health = WaterQualityModel.StepHealth(health, badTarget, 0.5f, p, 1f);
+            var declined = health;
+            for (var h = 0; h < 72; h++) health = WaterQualityModel.StepHealth(health, healthyTarget, 0.5f, p, 1f);
+            Require(declined < 0.75f && health > declined + 0.2f, $"健康應在惡化時下降、改善後恢復（{declined:F2} → {health:F2}）");
+            // 恢復比下降慢；個體差異讓同樣的水質下健康略有不同。
+            var fast = 1f - WaterQualityModel.StepHealth(1f, 0f, 0.5f, p, 10f);
+            var slow = WaterQualityModel.StepHealth(0f, 1f, 0.5f, p, 10f);
+            Require(fast > slow, "健康下降應比恢復快");
+            var hardy = WaterQualityModel.StepHealth(0.5f, 0.5f, 1f, p, 200f);
+            var frail = WaterQualityModel.StepHealth(0.5f, 0.5f, 0f, p, 200f);
+            Require(hardy > frail, "個體差異沒有作用");
+            // 大步長不會越過目標值。
+            Require(Mathf.Abs(WaterQualityModel.StepHealth(1f, 0.3f, 0.5f, p, 1e6f) - 0.3f) < 1e-4f, "大步長時健康越過了目標值");
+            return $"健康目標：水質良好 {healthyTarget:F2}、五天沒餵 {hungryTarget:F2}、水質惡化 {badTarget:F2}；三天內 1 → {declined:F2}，改善後三天回到 {health:F2}；下降比恢復快、個體差異有效";
+        }
+
+        /// <summary>元件：同樣的遊戲時間以 30／60／120 fps、不同加速倍率與一次前進推進，結果一致。</summary>
+        private static string FrameInvariance(WaterQualityProfile p, DayCycleProfile cycle, List<Object> temporary)
+        {
+            WaterQualityState Run(float fps, float timeScale, float gameHours, bool single)
+            {
+                var go = new GameObject("__AQ110Quality") { hideFlags = HideFlags.HideAndDontSave };
+                temporary.Add(go);
+                var quality = go.AddComponent<WaterQuality>();
+                quality.Configure(p, null, cycle, null, null, null);
+                var serialized = new SerializedObject(quality);
+                serialized.FindProperty("fallbackTimeScale").floatValue = timeScale;
+                serialized.FindProperty("fallbackHour").floatValue = 8f;
+                serialized.ApplyModifiedPropertiesWithoutUndo();
+                quality.OverrideInputs(Tank(0.5f, 0.2f, 0.3f, wood: 1f));
+                if (single) quality.AdvanceHours(gameHours);
+                else
+                {
+                    var realSeconds = gameHours * 3600f / timeScale;
+                    var frames = Mathf.RoundToInt(realSeconds * fps);
+                    for (var i = 0; i < frames; i++) quality.Advance(1f / fps);
+                }
+                Require(Math.Abs(quality.ElapsedHours - gameHours) <= p.stepHours + 1e-3, $"累計時間不對（{quality.ElapsedHours:F2} 小時）");
+                return quality.State;
+            }
+
+            const float hours = 48f;
+            var reference = Run(0f, 60f, hours, true);
+            var worst = 0f;
+            foreach (var (fps, scale) in new[] { (30f, 60f), (60f, 60f), (120f, 60f), (60f, 600f), (30f, 3600f) })
+            {
+                var s = Run(fps, scale, hours, false);
+                worst = Mathf.Max(worst, Mathf.Max(Mathf.Abs(s.algae - reference.algae), Mathf.Max(Mathf.Abs(s.turbidity - reference.turbidity),
+                    Mathf.Max(Mathf.Abs(s.tannin - reference.tannin), Mathf.Abs(s.glassDirt - reference.glassDirt)))));
+            }
+            Require(worst < 1e-4f, $"不同幀率或加速倍率的結果不一致（最大差 {worst:E1}）");
+            // 模型本身也要與同樣光照時程的直接積分一致（元件的時刻對齊正確）。
+            var direct = Simulate(p, cycle, Tank(0.5f, 0.2f, 0.3f, wood: 1f), hours / 24f, feedPerDay: 0f,
+                start: WaterQualityState.Fresh);
+            Require(Mathf.Abs(direct.algae - reference.algae) < 1e-3f, $"元件的光照時刻與直接積分不一致（藻類 {reference.algae:F4} vs {direct.algae:F4}）");
+            return $"元件：遊戲 48 小時以一次前進、30／60／120 fps（60 倍）、60 fps（600 倍）、30 fps（3600 倍）推進，最大差 {worst:E1}；與直接積分一致";
+        }
+
+        private static void Require(bool condition, string message)
+        {
+            if (!condition) throw new InvalidOperationException("[AQ-110] " + message);
+        }
+    }
+}

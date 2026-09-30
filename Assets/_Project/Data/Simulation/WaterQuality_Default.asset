@@ -1,0 +1,48 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 152ad2115964345439e2bbd98ad785af, type: 3}
+  m_Name: WaterQuality_Default
+  m_EditorClassIdentifier: Aquarium.Runtime::Aquarium.Simulation.WaterQualityProfile
+  stepHours: 0.25
+  referenceBodyLength: 0.04
+  capacity: 40
+  plantCapacity: 1000
+  wasteRate: 0.004
+  plantUptake: 0.012
+  algaeUptake: 0.02
+  filterExport: 0.004
+  nutrientDecay: 0.002
+  algaeGrowth: 0.04
+  algaeDecay: 0.004
+  plantCompetition: 0.008
+  dustRate: 0.002
+  settleRate: 0.01
+  filterClearing: 0.06
+  tanninLeach: 0.0008
+  tanninDecay: 0.001
+  tanninFilter: 0.001
+  carbonAdsorption: 0.03
+  glassFilm: 0.0002
+  glassAlgae: {x: 0.1, y: 0.005}
+  leftoverTurbidity: 0.25
+  leftoverNutrients: 0.15
+  eatenNutrients: 0.01
+  hungerGrace: 36
+  hungerRamp: 72
+  turbidityStress: {x: 0.25, y: 1.2}
+  algaeStress: {x: 0.4, y: 1}
+  nutrientStress: {x: 0.5, y: 1.2}
+  hungerStress: 0.8
+  aerationBonus: 0.1
+  hardinessSpread: 0.1
+  healthDecline: 0.02
+  healthRecovery: 0.01

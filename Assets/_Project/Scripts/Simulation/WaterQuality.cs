@@ -1,0 +1,217 @@
+using System;
+using Aquarium.Aquascape;
+using Aquarium.Fish;
+using Aquarium.Lighting;
+using Aquarium.Plants;
+using UnityEngine;
+
+namespace Aquarium.Simulation
+{
+    /// <summary>
+    /// 缸的水質（AQ-110）：以 <see cref="WaterQualityModel"/> 推進濁度、藻類、單寧、玻璃髒污與每條魚的健康，
+    /// 主要用途是驅動畫面（水色 AQ-111、玻璃藻斑 AQ-112、魚的體色 AQ-113）。
+    ///
+    /// 時間與日夜週期共用：遊戲小時 = 實際秒數 × 日夜週期的倍率 / 3600，暫停時水質也停；
+    /// 累積的時間以固定步長（WaterQualityProfile.stepHours）積分，每一步的光照取該步在一天中的時刻，
+    /// 所以結果只與經過的遊戲時間有關，與幀率和加速倍率無關。
+    /// 外部條件每幀從場景收集：魚的負荷、水草株數、沉木件數；過濾、打氣、燈具等級由設備（AQ-114）設定。
+    /// </summary>
+    [DisallowMultipleComponent]
+    [DefaultExecutionOrder(50)]
+    public sealed class WaterQuality : MonoBehaviour
+    {
+        [SerializeField] private WaterQualityProfile profile;
+        [Tooltip("共用時間與光照；留空時以 fallbackTimeScale 推進，光照取 lightProfile")]
+        [SerializeField] private AquariumDayCycle dayCycle;
+        [Tooltip("沒有日夜週期時的光照時程")]
+        [SerializeField] private DayCycleProfile lightProfile;
+        [SerializeField] private FishSchool school;
+        [SerializeField] private PlantField plants;
+        [Tooltip("沉木所在的造景根物件；留空時計算場景中所有的沉木")]
+        [SerializeField] private Transform hardscapeRoot;
+
+        [Header("設備（AQ-114 依安裝的設備設定）")]
+        [Range(0f, 1f)] [SerializeField] private float filtration = 0.6f;
+        [Range(0f, 1f)] [SerializeField] private float aeration = 1f;
+        [Range(0f, 2f)] [SerializeField] private float lightScale = 1f;
+
+        [Header("沒有日夜週期時")]
+        [Range(1f, 3600f)] [SerializeField] private float fallbackTimeScale = 60f;
+        [Range(0f, 24f)] [SerializeField] private float fallbackHour = 10f;
+
+        [Header("目前狀態（可直接修改）")]
+        [SerializeField] private WaterQualityState state = WaterQualityState.Fresh;
+        [Tooltip("累計的遊戲小時")]
+        [SerializeField] private double elapsedHours;
+
+        private FishHealth[] fish = Array.Empty<FishHealth>();
+        private int fishCount;
+        // 以 double 累積並容許 1e-4 小時（0.36 秒）的誤差：每幀只有幾千分之一小時，捨入會讓最後一步有時少算。
+        private double accumulator;
+        private float stepClock;
+        private bool clockSynced;
+        private bool hasInputOverride;
+        private WaterQualityInputs inputOverride;
+
+        public WaterQualityProfile Profile => profile;
+        public double ElapsedHours => elapsedHours;
+        public float Filtration { get => filtration; set => filtration = Mathf.Clamp01(value); }
+        public float Aeration { get => aeration; set => aeration = Mathf.Clamp01(value); }
+        public float LightScale { get => lightScale; set => lightScale = Mathf.Clamp(value, 0f, 2f); }
+
+        /// <summary>目前的水質；設定時夾在 0～1（除錯、讀檔、Dev 預設用）。</summary>
+        public WaterQualityState State
+        {
+            get => state;
+            set
+            {
+                state = value;
+                state.Clamp();
+            }
+        }
+
+        /// <summary>場景中啟用的水質；沒有時為 null。</summary>
+        public static WaterQuality Active { get; private set; }
+
+        /// <summary>魚的平均健康（缸中沒有魚時為 1）。</summary>
+        public float AverageHealth
+        {
+            get
+            {
+                if (fishCount == 0) return 1f;
+                var sum = 0f;
+                for (var i = 0; i < fishCount; i++) sum += fish[i] != null ? fish[i].Value : 1f;
+                return sum / fishCount;
+            }
+        }
+
+        public void Configure(WaterQualityProfile qualityProfile, AquariumDayCycle cycle, DayCycleProfile fallbackLight,
+            FishSchool fishSchool, PlantField plantField, Transform hardscape)
+        {
+            profile = qualityProfile;
+            dayCycle = cycle;
+            lightProfile = fallbackLight;
+            school = fishSchool;
+            plants = plantField;
+            hardscapeRoot = hardscape;
+        }
+
+        /// <summary>固定外部條件（驗證用）；傳 null 恢復從場景收集。</summary>
+        internal void OverrideInputs(WaterQualityInputs? inputs)
+        {
+            hasInputOverride = inputs.HasValue;
+            inputOverride = inputs.GetValueOrDefault();
+        }
+
+        private void OnEnable() => Active = this;
+
+        private void OnDisable()
+        {
+            if (Active == this) Active = null;
+        }
+
+        private void Update()
+        {
+            if (Application.isPlaying) Advance(Time.deltaTime);
+        }
+
+        /// <summary>前進 realSeconds 秒的實際時間，依日夜週期（或 fallbackTimeScale）換算成遊戲小時。</summary>
+        public void Advance(float realSeconds)
+        {
+            if (dayCycle != null && dayCycle.Paused) return;
+            var scale = dayCycle != null ? dayCycle.TimeScale : fallbackTimeScale;
+            AdvanceHours(Mathf.Max(0f, realSeconds) * scale / 3600f);
+        }
+
+        /// <summary>前進 hours 個遊戲小時：累積後以固定步長積分。</summary>
+        public void AdvanceHours(float hours)
+        {
+            if (profile == null || hours <= 0f) return;
+            SyncClock(hours);
+            var inputs = hasInputOverride ? inputOverride : GatherInputs();
+            CollectFish();
+            var step = profile.stepHours;
+            accumulator += hours;
+            while (accumulator >= step - 1e-4)
+            {
+                accumulator -= step;
+                // 光照取這一步中點在一天中的時刻。
+                var light = LightAt(stepClock + step * 0.5f);
+                WaterQualityModel.Step(ref state, inputs, profile, light, step);
+                var target = WaterQualityModel.HealthTarget(state, inputs, profile);
+                for (var i = 0; i < fishCount; i++)
+                    if (fish[i] != null)
+                        fish[i].Value = WaterQualityModel.StepHealth(fish[i].Value, target, fish[i].Hardiness, profile, step);
+                stepClock = Mathf.Repeat(stepClock + step, 24f);
+                elapsedHours += step;
+            }
+        }
+
+        /// <summary>餵食 portions 份（1 份 = 一天的食量）。</summary>
+        public void Feed(float portions) => WaterQualityModel.Feed(ref state, profile, portions);
+
+        /// <summary>
+        /// 積分時刻跟著日夜週期：日夜週期的 Update 先執行（它已經前進了這一幀），所以這一幀的起點是目前時刻減去 hours。
+        /// 第一次或有人直接改了時刻（Inspector）時重新對齊；之後沿著固定步長前進，不受幀的切法影響。
+        /// </summary>
+        private void SyncClock(float hours)
+        {
+            var clock = dayCycle != null ? Mathf.Repeat(dayCycle.Hour - hours, 24f) : fallbackHour;
+            var expected = Mathf.Repeat(stepClock + (float)accumulator, 24f);
+            var drift = Mathf.Abs(Mathf.DeltaAngle(clock * 15f, expected * 15f)) / 15f;
+            if (!clockSynced || drift > 0.5f)
+            {
+                stepClock = Mathf.Repeat(clock - (float)accumulator, 24f);
+                clockSynced = true;
+            }
+            if (dayCycle == null) fallbackHour = Mathf.Repeat(fallbackHour + hours, 24f);
+        }
+
+        private float LightAt(float hour)
+        {
+            var cycleProfile = dayCycle != null && dayCycle.Profile != null ? dayCycle.Profile : lightProfile;
+            return cycleProfile != null ? Mathf.Clamp01(cycleProfile.Evaluate(Mathf.Repeat(hour, 24f)).Intensity) : 1f;
+        }
+
+        /// <summary>從場景收集外部條件；不配置記憶體。</summary>
+        public WaterQualityInputs GatherInputs()
+        {
+            var inputs = new WaterQualityInputs { Filtration = filtration, Aeration = aeration, LightScale = lightScale };
+            if (profile == null) return inputs;
+            if (school != null)
+            {
+                var load = 0f;
+                for (var i = 0; i < school.Count; i++)
+                {
+                    var t = school.FishAt(i);
+                    if (t != null && t.TryGetComponent<FishMotor>(out var motor) && motor.Profile != null)
+                        load += motor.Profile.BodyLength / profile.referenceBodyLength;
+                }
+                inputs.FishLoad = load / profile.capacity;
+            }
+            if (plants != null) inputs.PlantCover = Mathf.Clamp01(plants.Count / profile.plantCapacity);
+            var wood = 0f;
+            foreach (var item in HardscapeObject.Active)
+                if (item != null && item.Profile != null && item.Profile.Kind == HardscapeKind.Wood &&
+                    (hardscapeRoot == null || item.transform.IsChildOf(hardscapeRoot)))
+                    wood += item.Pose.Scale;
+            inputs.Wood = wood;
+            return inputs;
+        }
+
+        /// <summary>缸中每條魚的健康元件；沒有的（例如 Build 場景時建立的示範魚）補上。</summary>
+        private void CollectFish()
+        {
+            fishCount = 0;
+            if (school == null) return;
+            if (fish.Length < school.Count) fish = new FishHealth[Mathf.Max(8, school.Count * 2)];
+            for (var i = 0; i < school.Count; i++)
+            {
+                var t = school.FishAt(i);
+                if (t == null) continue;
+                if (!t.TryGetComponent<FishHealth>(out var health)) health = t.gameObject.AddComponent<FishHealth>();
+                fish[fishCount++] = health;
+            }
+        }
+    }
+}
