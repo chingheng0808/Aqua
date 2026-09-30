@@ -38,6 +38,7 @@ namespace Aquarium.Editor.Setup
 
                 var detected = ValidateDetection(temporary);
                 var transactions = ValidateTransactions(catalog);
+                var equipment = ValidateEquipment(catalog, temporary);
                 var economy = AssetDatabase.LoadAssetAtPath<EconomySettings>(BuildShopCatalog.EconomyPath);
                 Require(economy != null && economy.StartingMoney > 0, "找不到經濟參數，請重新執行 Build Shop Catalog");
 
@@ -47,6 +48,7 @@ namespace Aquarium.Editor.Setup
                           $"id 格式與唯一、分類與引用一致、價格與數量有效、設備等級不重複、Data/Shop/ 沒有目錄外的商品、造景目錄全部有對應商品、以 id 查詢正確；" +
                           $"刻意寫錯的 {detected} 種情況都被抓到。");
                 Debug.Log($"[AQ-107] 金錢與庫存驗證通過（起始金錢 {economy.StartingMoney}）：{transactions}");
+                Debug.Log($"[AQ-114] 設備驗證通過：{equipment}");
             }
             catch (Exception exception)
             {
@@ -293,6 +295,68 @@ namespace Aquarium.Editor.Setup
 
             return $"購買成功扣款 {neon.Price} 並加入庫存，事件各一次；水草一次得到 {rotala.QuantityPerPurchase} 叢；Check 不改變狀態；" +
                    $"餘額不足、超過上限（鼠魚 {cory.MaxOwned} 條）、重複安裝時金錢與庫存不變且不觸發事件；過濾器升級換下舊的、降級被拒；庫存、錢包邊界與清空通知正確";
+        }
+
+        /// <summary>
+        /// 設備（AQ-114）：新遊戲只有附贈的標準水族燈、沒有過濾器與打氣石（場景物件停用、水質因子為 0）；
+        /// 買外掛過濾器後出水口出現、流速與過濾強度對應等級，升級圓桶後再提高；買打氣石後出現並開啟打氣；
+        /// 燈具升級提高光照倍率；有過濾器的缸 10 天後比沒有的清。
+        /// </summary>
+        private static string ValidateEquipment(ShopCatalog catalog, List<Object> temporary)
+        {
+            var economy = AssetDatabase.LoadAssetAtPath<EconomySettings>(BuildShopCatalog.EconomyPath);
+            var root = new GameObject("__AQ114Equipment") { hideFlags = HideFlags.HideAndDontSave };
+            temporary.Add(root);
+            var outlet = new GameObject("FilterOutlet").AddComponent<Aquarium.Water.WaterFlowSource>();
+            outlet.transform.SetParent(root.transform, false);
+            outlet.Configure(Aquarium.Water.WaterFlowSourceKind.FilterOutlet, 0.16f, 0.05f, 0.8f);
+            var stone = new GameObject("AirStone").AddComponent<Aquarium.Water.WaterFlowSource>();
+            stone.transform.SetParent(root.transform, false);
+            stone.Configure(Aquarium.Water.WaterFlowSourceKind.AirStone, 0.075f, 0.04f, 0.5f);
+            var profile = ScriptableObject.CreateInstance<Aquarium.Simulation.WaterQualityProfile>();
+            temporary.Add(profile);
+            var quality = root.AddComponent<Aquarium.Simulation.WaterQuality>();
+            quality.Configure(profile, null, null, null, null, null);
+            var game = root.AddComponent<AquariumGame>();
+            game.Configure(catalog, economy);
+            var controller = root.AddComponent<EquipmentController>();
+            controller.Configure(game, quality, null, outlet, stone);
+            controller.Bind();
+
+            Require(controller.LightTier == 1 && controller.FilterTier == 0 && !controller.HasAirStone,
+                $"新遊戲應只有附贈的標準水族燈（燈 {controller.LightTier}、過濾 {controller.FilterTier}、打氣 {controller.HasAirStone}）");
+            Require(!outlet.gameObject.activeSelf && !stone.gameObject.activeSelf, "沒買過濾器與打氣石時場景物件應停用");
+            Require(quality.Filtration == 0f && quality.Aeration == 0f && Mathf.Approximately(quality.LightScale, 1f), "新遊戲的水質因子不對");
+            Require(outlet.Capture().Speed == 0f, "沒買過濾器時不應有出水水流");
+
+            game.Wallet.Set(100000);
+            catalog.TryGet("equipment.filter_basic", out var basic);
+            catalog.TryGet("equipment.filter_canister", out var canister);
+            catalog.TryGet("equipment.air_stone", out var airStone);
+            catalog.TryGet("equipment.light_high", out var highLight);
+            // 購買後由庫存事件自動套用。
+            Require(game.Purchase(basic).Succeeded, "外掛過濾器購買失敗");
+            Require(outlet.gameObject.activeSelf && Mathf.Approximately(outlet.Speed, 0.12f) && Mathf.Approximately(quality.Filtration, 0.55f),
+                $"外掛過濾器：出水口應出現、流速 0.12、過濾 0.55（流速 {outlet.Speed}、過濾 {quality.Filtration}）");
+            Require(game.Purchase(canister).Succeeded && controller.FilterTier == 2 && Mathf.Approximately(outlet.Speed, 0.18f) &&
+                    Mathf.Approximately(quality.Filtration, 1f), "升級圓桶過濾器後流速與過濾應提高");
+            Require(game.Purchase(airStone).Succeeded && stone.gameObject.activeSelf && quality.Aeration == 1f, "買打氣石後應出現並開啟打氣");
+            Require(game.Purchase(highLight).Succeeded && controller.LightTier == 2 && quality.LightScale > 1.2f, "高演色水族燈應提高光照倍率");
+
+            // 過濾器讓水變清：同樣的負荷，10 天後有過濾器的濁度較低。
+            var inputs = new Aquarium.Simulation.WaterQualityInputs { FishLoad = 0.5f, PlantCover = 0.3f, LightScale = 1f };
+            var withFilter = inputs;
+            withFilter.Filtration = quality.Filtration;
+            var a = Aquarium.Simulation.WaterQualityState.Fresh;
+            var b = a;
+            for (var h = 0; h < 240; h++)
+            {
+                Aquarium.Simulation.WaterQualityModel.Step(ref a, inputs, profile, 0.5f, 1f);
+                Aquarium.Simulation.WaterQualityModel.Step(ref b, withFilter, profile, 0.5f, 1f);
+            }
+            Require(b.turbidity < a.turbidity * 0.5f, $"有過濾器的缸應明顯較清（{a.turbidity:F3} → {b.turbidity:F3}）");
+            return $"新遊戲只有標準水族燈、沒有過濾器與打氣石；外掛過濾器流速 0.12／過濾 0.55，升級圓桶 0.18／1.0；打氣石出現並開啟打氣；" +
+                   $"高演色燈光照倍率 {quality.LightScale:F2}；10 天後濁度 無過濾 {a.turbidity:F3} → 圓桶 {b.turbidity:F3}";
         }
 
         private static ProductDefinition CreateProduct(List<Object> temporary, string id, FishProfile fish)

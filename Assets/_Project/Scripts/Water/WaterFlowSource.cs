@@ -28,6 +28,9 @@ namespace Aquarium.Water
             reach = distance;
         }
 
+        /// <summary>設定出水速度（AQ-114：過濾器等級）；流場下次烘焙時生效。</summary>
+        public void SetSpeed(float velocity) => speed = Mathf.Max(0f, velocity);
+
         /// <summary>讀取目前的位置、方向與參數成快照；停用時速度為零。WaterFlowField 每次烘焙只讀一次。</summary>
         public FlowSourceData Capture() => new FlowSourceData
         {

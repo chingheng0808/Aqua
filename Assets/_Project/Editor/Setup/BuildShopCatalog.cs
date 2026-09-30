@@ -199,6 +199,12 @@ namespace Aquarium.Editor.Setup
             }
             var economySerialized = new SerializedObject(economy);
             economySerialized.FindProperty("startingMoney").intValue = StartingMoney;
+            // 新遊戲附贈一盞標準水族燈（AQ-114）：沒有燈缸內太暗；過濾器與打氣石要自己買。
+            var starting = economySerialized.FindProperty("startingItems");
+            starting.arraySize = 1;
+            var light = starting.GetArrayElementAtIndex(0);
+            light.FindPropertyRelative("product").objectReferenceValue = products.Find(p => p.Id == "equipment.light_standard");
+            light.FindPropertyRelative("count").intValue = 1;
             economySerialized.ApplyModifiedPropertiesWithoutUndo();
             EditorUtility.SetDirty(economy);
             AssetDatabase.SaveAssets();

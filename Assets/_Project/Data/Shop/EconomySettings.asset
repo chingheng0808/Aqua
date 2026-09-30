@@ -13,3 +13,6 @@ MonoBehaviour:
   m_Name: EconomySettings
   m_EditorClassIdentifier: Aquarium.Runtime::Aquarium.Shop.EconomySettings
   startingMoney: 5000
+  startingItems:
+  - product: {fileID: 11400000, guid: 69ed940c06e65401db94d29ed05cc595, type: 2}
+    count: 1

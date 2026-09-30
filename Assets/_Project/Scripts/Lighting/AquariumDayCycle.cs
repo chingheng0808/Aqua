@@ -91,6 +91,22 @@ namespace Aquarium.Lighting
 
         private Color waterTint = Color.white;
 
+        /// <summary>
+        /// 燈具等級（AQ-114）：乘在燈光強度、燈具外殼亮度與水體散射上；0 = 沒有燈具（隱藏外殼，缸內只剩房間光）。
+        /// 設定時立即套用（暫停時也有效）。
+        /// </summary>
+        public float LampScale
+        {
+            get => lampScale;
+            set
+            {
+                lampScale = Mathf.Max(0f, value);
+                Apply();
+            }
+        }
+
+        private float lampScale = 1f;
+
         public void ConfigureBackdrop(AquariumBackdrop panel)
         {
             backdrop = panel;
@@ -173,7 +189,8 @@ namespace Aquarium.Lighting
 
         private void ApplyWater(DayCycleState state)
         {
-            if (water != null) water.scatterColor.value = waterScatter * waterTint * state.LightColor.linear * state.Intensity;
+            // 沒有燈具時水中只剩房間的散射光。
+            if (water != null) water.scatterColor.value = waterScatter * waterTint * state.LightColor.linear * (state.Intensity * Mathf.Max(lampScale, 0.15f));
         }
 
         /// <summary>依目前時刻套用到燈具、外殼、環境光與後製。</summary>
@@ -188,7 +205,8 @@ namespace Aquarium.Lighting
                 if (lamp == null) continue;
                 lamp.useColorTemperature = false;
                 lamp.color = state.LightColor;
-                lamp.intensity = lampIntensity * state.Intensity;
+                lamp.intensity = lampIntensity * state.Intensity * lampScale;
+                lamp.enabled = lampScale > 0f;
             }
             if (fixture != null)
             {
@@ -198,8 +216,9 @@ namespace Aquarium.Lighting
                 var brightness = Mathf.Max(fixtureEmission.r, Mathf.Max(fixtureEmission.g, fixtureEmission.b));
                 // 燈光顏色是 sRGB（與 Light.color 相同），亮度倍率是線性值：先把顏色轉成線性再乘倍率，以 SetVector 寫入原始數值。
                 // SetColor 會把整個乘積（含倍率）做 sRGB→線性轉換，白天的 1.5 倍變成約 2.4 倍、深夜的低亮度被壓到幾乎全黑（AQ-104）。
-                block.SetVector(EmissionColorId, (Vector4)(state.LightColor.linear * (brightness * state.Intensity)));
+                block.SetVector(EmissionColorId, (Vector4)(state.LightColor.linear * (brightness * state.Intensity * lampScale)));
                 fixture.SetPropertyBlock(block);
+                fixture.enabled = lampScale > 0f;
             }
             var roomFactor = Mathf.Lerp(roomNight, 1f, Mathf.Clamp01(state.Intensity));
             for (var i = 0; i < room.Length && i < roomEmission.Length; i++)

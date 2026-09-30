@@ -110,7 +110,7 @@ namespace Aquarium.Simulation
             if (particles != null) particles.Turbidity = state.turbidity;
             // 玻璃藻斑（AQ-112）：髒污與照在玻璃內側的燈光（跟著日夜週期明暗與色溫）。
             Shader.SetGlobalFloat(GlassDirtId, Mathf.Clamp01(state.glassDirt));
-            var light = dayCycle != null ? dayCycle.State.LightColor.linear * dayCycle.State.Intensity : Color.white;
+            var light = dayCycle != null ? dayCycle.State.LightColor.linear * (dayCycle.State.Intensity * Mathf.Max(dayCycle.LampScale, 0.15f)) : Color.white;
             Shader.SetGlobalVector(GlassLightId, new Vector4(light.r, light.g, light.b, 0f) * glassLight);
         }
 

@@ -63,7 +63,12 @@ namespace Aquarium.Shop
         private void EnsureState()
         {
             wallet ??= new PlayerWallet(economy != null ? economy.StartingMoney : 0);
-            inventory ??= new PlayerInventory();
+            if (inventory != null) return;
+            inventory = new PlayerInventory();
+            // 新遊戲附贈的商品（AQ-114：一盞標準水族燈）；讀檔（AQ-116）會整個取代。
+            if (economy != null)
+                foreach (var item in economy.StartingItems)
+                    if (item.product != null) inventory.Add(item.product.Id, item.count);
         }
 
         public PurchaseResult Check(ProductDefinition product) => ShopTransaction.Check(catalog, product, Wallet, Inventory);

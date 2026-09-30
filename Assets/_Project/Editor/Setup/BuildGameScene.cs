@@ -82,6 +82,15 @@ namespace Aquarium.Editor.Setup
             quality.AddComponent<Aquarium.Simulation.WaterAppearance>().Configure(waterQuality, dayCycle,
                 Object.FindAnyObjectByType<Aquarium.Water.SuspendedParticles>(), cleanAbsorption, cleanDensity);
 
+            // 設備（AQ-114）：過濾器、燈具、打氣石依庫存中已安裝的設備出現；新遊戲只附贈標準水族燈。
+            Aquarium.Water.WaterFlowSource filterOutlet = null, airStone = null;
+            foreach (var source in Object.FindObjectsByType<Aquarium.Water.WaterFlowSource>())
+            {
+                if (source.Kind == Aquarium.Water.WaterFlowSourceKind.FilterOutlet) filterOutlet = source;
+                else airStone = source;
+            }
+            root.AddComponent<EquipmentController>().Configure(game, waterQuality, dayCycle, filterOutlet, airStone);
+
             // 商店 UI：與造景 UI 共用 PanelSettings（同一個面板），排序在上面。
             var shop = new GameObject("ShopUI");
             shop.transform.SetParent(root.transform, false);
