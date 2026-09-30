@@ -32,6 +32,7 @@ namespace Aquarium.Editor.Setup
                 var reports = new List<string>
                 {
                     Trends(profile, cycle),
+                    Balance(profile, cycle),
                     Bounds(profile, cycle),
                     Health(profile, cycle),
                     FrameInvariance(profile, cycle, temporary),
@@ -51,8 +52,9 @@ namespace Aquarium.Editor.Setup
         }
 
         /// <summary>以模型直接模擬 days 天，每天 9 點餵 feedPerDay 份；光照取日夜週期（燈具倍率 lightScale）。</summary>
+        /// <param name="maintainEveryDays">每隔幾天的 10 點換水 30% 並刷玻璃（AQ-117）；0 = 不維護。</param>
         private static WaterQualityState Simulate(WaterQualityProfile p, DayCycleProfile cycle, WaterQualityInputs input, float days,
-            float feedPerDay = 1f, WaterQualityState? start = null)
+            float feedPerDay = 1f, WaterQualityState? start = null, int maintainEveryDays = 0)
         {
             var s = start ?? WaterQualityState.Fresh;
             var step = p.stepHours;
@@ -63,6 +65,12 @@ namespace Aquarium.Editor.Setup
                 var before = hour;
                 hour = Mathf.Repeat(hour + step, 24f);
                 if (feedPerDay > 0f && before < 9f && hour >= 9f) WaterQualityModel.Feed(ref s, p, feedPerDay);
+                var day = Mathf.FloorToInt(i * step / 24f);
+                if (maintainEveryDays > 0 && before < 10f && hour >= 10f && day % maintainEveryDays == maintainEveryDays - 1)
+                {
+                    WaterQualityModel.ChangeWater(ref s, 0.3f);
+                    WaterQualityModel.ScrubGlass(ref s);
+                }
                 WaterQualityModel.Step(ref s, input, p, cycle.Evaluate(Mathf.Repeat(before + step * 0.5f, 24f)).Intensity, step);
             }
             return s;
@@ -112,6 +120,34 @@ namespace Aquarium.Editor.Setup
             return $"照顧良好 30 天：濁度 {clean.turbidity:F2}、藻類 {clean.algae:F2}、玻璃 {clean.glassDirt:F2}；" +
                    $"疏於照顧：7 天藻類 {week.algae:F2}、14 天 {neglected.algae:F2}（玻璃 {neglected.glassDirt:F2}）；餵太多 7 天濁度 {overfed.turbidity:F2}；" +
                    $"兩件沉木 20 天單寧 {tea.tannin:F2}、活性碳 3 天後 {carbon.tannin:F2}；過濾、光照、水草的方向正確";
+        }
+
+        /// <summary>
+        /// 平衡（AQ-117），以示範缸（19 條魚、水草茂密、兩件沉木）為準：不維護（沒有過濾器、不換水、不刷玻璃，每天餵）
+        /// 三天開始偏綠、一週明顯變綠、兩週玻璃長滿藻斑；有圓桶過濾器並每週換水刷玻璃的缸一個月都保持清澈。
+        /// </summary>
+        private static string Balance(WaterQualityProfile p, DayCycleProfile cycle)
+        {
+            var neglect = Tank(0.49f, 1f, 0f, wood: 1.9f);
+            neglect.Aeration = 0f;
+            var kept = Tank(0.49f, 1f, 1f, wood: 1.9f);
+            var n3 = Simulate(p, cycle, neglect, 3f);
+            var n7 = Simulate(p, cycle, neglect, 7f);
+            var n14 = Simulate(p, cycle, neglect, 14f);
+            var n30 = Simulate(p, cycle, neglect, 30f);
+            Require(n3.algae > 0.15f && n7.algae > 0.35f, $"不維護的示範缸應在幾天內變綠（3 天 {n3.algae:F2}、7 天 {n7.algae:F2}）");
+            Require(n14.glassDirt > 0.5f && n30.glassDirt > 0.8f, $"不維護的示範缸玻璃應長滿藻斑（14 天 {n14.glassDirt:F2}、30 天 {n30.glassDirt:F2}）");
+            var worst = 0f;
+            var worstGlass = 0f;
+            for (var d = 1; d <= 30; d++)
+            {
+                var k = Simulate(p, cycle, kept, d, maintainEveryDays: 7);
+                worst = Mathf.Max(worst, k.algae);
+                worstGlass = Mathf.Max(worstGlass, k.glassDirt);
+            }
+            Require(worst < 0.15f && worstGlass < 0.1f, $"有維護的示範缸應一直保持清澈（藻類最高 {worst:F2}、玻璃最高 {worstGlass:F2}）");
+            return $"示範缸不維護：藻類 3 天 {n3.algae:F2}、7 天 {n7.algae:F2}、14 天 {n14.algae:F2}、30 天 {n30.algae:F2}，玻璃 14 天 {n14.glassDirt:F2}、30 天 {n30.glassDirt:F2}，單寧 30 天 {n30.tannin:F2}；" +
+                   $"圓桶過濾＋每週換水刷玻璃：30 天內藻類最高 {worst:F2}、玻璃最高 {worstGlass:F2}";
         }
 
         private static string Bounds(WaterQualityProfile p, DayCycleProfile cycle)

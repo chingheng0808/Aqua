@@ -71,7 +71,9 @@ namespace Aquarium.Simulation
             var n = s.nutrients;
             var a = s.algae;
             var dn = p.wasteRate * load - n * (p.plantUptake * plants + p.algaeUptake * a + p.filterExport * filtration + p.nutrientDecay);
-            var da = p.algaeGrowth * light * n * (1f - a) - a * (p.algaeDecay + p.plantCompetition * plants);
+            // 藻類只吃超過門檻的養分：養分被壓低的缸（過濾、換水）幾乎不長藻。
+            var available = Mathf.Max(0f, n - p.algaeNutrientThreshold) / Mathf.Max(1e-3f, 1f - p.algaeNutrientThreshold);
+            var da = p.algaeGrowth * light * available * (1f - a) - a * (p.algaeDecay + p.plantCompetition * plants);
             var dt = p.dustRate * load - s.turbidity * (p.settleRate + p.filterClearing * filtration);
             var carbon = s.carbonHours > 0f ? p.carbonAdsorption : 0f;
             var dtn = p.tanninLeach * Mathf.Max(0f, input.Wood) * (1f - s.tannin) - s.tannin * (p.tanninDecay + p.tanninFilter * filtration + carbon);

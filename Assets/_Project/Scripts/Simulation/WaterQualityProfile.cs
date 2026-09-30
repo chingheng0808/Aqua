@@ -4,8 +4,9 @@ namespace Aquarium.Simulation
 {
     /// <summary>
     /// 簡化水質模型的參數（AQ-110）。速率都以「每遊戲小時」計；目的在驅動畫面，不追求化學上的精確。
-    /// 平衡目標：有過濾器、水草茂密、每天餵一次的缸，一個月內保持清澈（玻璃慢慢長出薄膜，要偶爾刷）；
-    /// 沒有過濾器、沒有水草又開強光的缸，一週左右開始明顯變綠。
+    /// 平衡目標（AQ-117）：有過濾器、每週換水與刷玻璃的缸一直保持清澈；
+    /// 不維護（沒有過濾器、不換水）的缸即使水草茂密，三天左右開始偏綠、一週明顯變綠，兩週玻璃長滿藻斑；
+    /// 關鍵是養分：過濾器與換水把養分壓在藻類的門檻之下，不換水時養分慢慢累積。
     /// </summary>
     [CreateAssetMenu(fileName = "WaterQualityProfile", menuName = "Aquarium/Water Quality Profile")]
     public sealed class WaterQualityProfile : ScriptableObject
@@ -24,23 +25,25 @@ namespace Aquarium.Simulation
 
         [Header("養分（隱藏的中間量）")]
         [Tooltip("負荷為 1 時每小時產生的養分")]
-        public float wasteRate = 0.004f;
+        public float wasteRate = 0.006f;
         [Tooltip("水草覆蓋為 1 時每小時吸收的養分比例")]
-        public float plantUptake = 0.012f;
+        public float plantUptake = 0.004f;
         [Tooltip("藻類為 1 時每小時吸收的養分比例")]
         public float algaeUptake = 0.02f;
         [Tooltip("過濾為 1 時每小時移除的養分比例")]
-        public float filterExport = 0.004f;
+        public float filterExport = 0.015f;
         [Tooltip("自然分解（每小時比例）")]
-        public float nutrientDecay = 0.002f;
+        public float nutrientDecay = 0.0005f;
 
         [Header("藻類")]
         [Tooltip("光照與養分都為 1 時每小時的成長率")]
-        public float algaeGrowth = 0.04f;
+        public float algaeGrowth = 0.1f;
+        [Tooltip("養分低於這個值時藻類不長（有過濾、定期換水的缸保持在這之下）")]
+        [Range(0f, 0.9f)] public float algaeNutrientThreshold = 0.14f;
         [Tooltip("自然死亡（每小時比例）")]
         public float algaeDecay = 0.004f;
         [Tooltip("水草覆蓋為 1 時對藻類的抑制（每小時比例）")]
-        public float plantCompetition = 0.008f;
+        public float plantCompetition = 0.003f;
 
         [Header("濁度")]
         [Tooltip("負荷為 1 時每小時揚起的懸浮物")]
@@ -62,9 +65,9 @@ namespace Aquarium.Simulation
 
         [Header("玻璃髒污")]
         [Tooltip("光照為 1 時玻璃每小時長出的薄膜（即使水很乾淨也會慢慢變髒）")]
-        public float glassFilm = 0.0002f;
+        public float glassFilm = 0.00025f;
         [Tooltip("藻類超過門檻的部分附著到玻璃：門檻（乾淨的缸本來就有少量藻類）與藻類為 1 時每小時的量")]
-        public Vector2 glassAlgae = new Vector2(0.1f, 0.005f);
+        public Vector2 glassAlgae = new Vector2(0.1f, 0.009f);
 
         [Header("餵食")]
         [Tooltip("一份飼料剛好餵飽一天；超過食量的部分腐敗成濁度與養分")]

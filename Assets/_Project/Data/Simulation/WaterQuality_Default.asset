@@ -16,14 +16,15 @@ MonoBehaviour:
   referenceBodyLength: 0.04
   capacity: 40
   plantCapacity: 1000
-  wasteRate: 0.004
-  plantUptake: 0.012
+  wasteRate: 0.006
+  plantUptake: 0.004
   algaeUptake: 0.02
-  filterExport: 0.004
-  nutrientDecay: 0.002
-  algaeGrowth: 0.04
+  filterExport: 0.015
+  nutrientDecay: 0.0005
+  algaeGrowth: 0.1
+  algaeNutrientThreshold: 0.14
   algaeDecay: 0.004
-  plantCompetition: 0.008
+  plantCompetition: 0.003
   dustRate: 0.002
   settleRate: 0.01
   filterClearing: 0.06
@@ -31,8 +32,8 @@ MonoBehaviour:
   tanninDecay: 0.001
   tanninFilter: 0.001
   carbonAdsorption: 0.03
-  glassFilm: 0.0002
-  glassAlgae: {x: 0.1, y: 0.005}
+  glassFilm: 0.00025
+  glassAlgae: {x: 0.1, y: 0.009}
   leftoverTurbidity: 0.25
   leftoverNutrients: 0.15
   eatenNutrients: 0.01
