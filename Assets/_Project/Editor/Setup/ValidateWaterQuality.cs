@@ -35,6 +35,7 @@ namespace Aquarium.Editor.Setup
                     Bounds(profile, cycle),
                     Health(profile, cycle),
                     FrameInvariance(profile, cycle, temporary),
+                    Appearance(temporary),
                 };
                 Debug.Log("[AQ-110] 水質驗證通過：\n  " + string.Join("\n  ", reports));
             }
@@ -197,6 +198,43 @@ namespace Aquarium.Editor.Setup
                 start: WaterQualityState.Fresh);
             Require(Mathf.Abs(direct.algae - reference.algae) < 1e-3f, $"元件的光照時刻與直接積分不一致（藻類 {reference.algae:F4} vs {direct.algae:F4}）");
             return $"元件：遊戲 48 小時以一次前進、30／60／120 fps（60 倍）、60 fps（600 倍）、30 fps（3600 倍）推進，最大差 {worst:E1}；與直接積分一致";
+        }
+
+        /// <summary>
+        /// 水色（AQ-111）：水質乾淨時吸收、濃度與散射色調和場景原本的完全相同；綠水時綠光穿透最多、
+        /// 茶水時紅光比藍光多很多且能見度大致維持、混濁時濃度與散射亮度明顯上升。以 45 cm 的視線計算穿透率。
+        /// </summary>
+        private static string Appearance(List<Object> temporary)
+        {
+            var go = new GameObject("__AQ111Appearance") { hideFlags = HideFlags.HideAndDontSave };
+            temporary.Add(go);
+            go.AddComponent<UnityEngine.Rendering.Volume>();
+            var appearance = go.AddComponent<WaterAppearance>();
+            var baseAbsorption = new Vector3(1.6f, 0.5f, 0.6f);
+            appearance.Configure(null, null, null, baseAbsorption, 1f);
+            const float path = 0.45f;
+            Vector3 Transmit(Vector3 k, float d) => new Vector3(Mathf.Exp(-k.x * d * path), Mathf.Exp(-k.y * d * path), Mathf.Exp(-k.z * d * path));
+
+            appearance.Evaluate(WaterQualityState.Fresh, out var cleanK, out var cleanD, out var cleanTint);
+            Require(cleanK == baseAbsorption && Mathf.Approximately(cleanD, 1f) && cleanTint == Color.white, "水質乾淨時水色與原本不同");
+            var clean = Transmit(cleanK, cleanD);
+
+            appearance.Evaluate(new WaterQualityState { algae = 0.8f }, out var k, out var d, out var tint);
+            var green = Transmit(k, d);
+            Require(green.y > green.x * 2f && green.y > green.z * 2f && tint.g > tint.r && tint.g > tint.b,
+                $"綠水時綠光應穿透最多（{green}）");
+            Require(green.y < clean.y, "綠水的能見度應下降");
+
+            appearance.Evaluate(new WaterQualityState { tannin = 0.8f }, out k, out d, out tint);
+            var tea = Transmit(k, d);
+            Require(tea.x > tea.z * 4f && tint.r > tint.b, $"茶水時紅光應遠多於藍光（{tea}）");
+            Require(tea.x > clean.x * 0.6f, $"茶水的能見度應大致維持（紅光 {clean.x:F2} → {tea.x:F2}）");
+
+            appearance.Evaluate(new WaterQualityState { turbidity = 0.8f }, out k, out d, out tint);
+            Require(d > 2.5f && tint.r > 3f && tint.g > 2f && tint.b > 2f, $"混濁時濃度與散射亮度應明顯上升（濃度 {d:F2}）");
+            var murky = Transmit(k, d);
+            return $"水色：乾淨時與原本相同；45 cm 穿透率 乾淨 ({clean.x:F2}, {clean.y:F2}, {clean.z:F2})、綠水 ({green.x:F2}, {green.y:F2}, {green.z:F2})、" +
+                   $"茶水 ({tea.x:F2}, {tea.y:F2}, {tea.z:F2})、混濁 ({murky.x:F2}, {murky.y:F2}, {murky.z:F2})，濃度 {d:F2}";
         }
 
         private static void Require(bool condition, string message)

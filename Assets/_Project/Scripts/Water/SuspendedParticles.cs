@@ -22,6 +22,9 @@ namespace Aquarium.Water
         private WaterParticleBatch batch;
         public int Count => positions != null ? positions.Length : 0;
 
+        /// <summary>水的混濁程度（0～1，AQ-111）：越混濁微粒越明顯。</summary>
+        public float Turbidity { get; set; }
+
         public void Configure(WaterFlowField field, Material particleMaterial) { flow = field; material = particleMaterial; }
         private void OnEnable() => Initialize();
         private void OnDisable() { batch?.Dispose(); batch = null; positions = null; }
@@ -63,8 +66,9 @@ namespace Aquarium.Water
                 positions[i] = Wrap(positions[i] + ((Vector3)sampler.Sample(midpoint) - Vector3.up * Mathf.Max(0f, settlingSpeed)) * dt, bounds);
                 var p = positions[i];
                 var near = Vector3.Min(p - bounds.min, bounds.max - p);
-                var alpha = Mathf.Clamp01(Mathf.Min(near.x, Mathf.Min(near.y, near.z)) / fade) * opacity;
-                batch.Set(i, p, diameters[i], new Color(tint.r, tint.g, tint.b, alpha));
+                var murk = Mathf.Clamp01(Turbidity);
+                var alpha = Mathf.Clamp01(Mathf.Clamp01(Mathf.Min(near.x, Mathf.Min(near.y, near.z)) / fade) * opacity * (1f + 1.5f * murk));
+                batch.Set(i, p, diameters[i] * (1f + 0.8f * murk), new Color(tint.r, tint.g, tint.b, alpha));
             }
             batch.Upload(bounds);
         }

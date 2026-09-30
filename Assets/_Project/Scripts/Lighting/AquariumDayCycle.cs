@@ -75,6 +75,22 @@ namespace Aquarium.Lighting
         public DayCycleProfile Profile => profile;
         public DayCycleState State { get; private set; }
 
+        /// <summary>
+        /// 水質造成的散射色調（AQ-111）：乘在燈光決定的散射色上，綠水、茶水、混濁的顏色才會跟著日夜明暗。
+        /// 設定時立即更新（暫停時 Apply 不會每幀執行）。
+        /// </summary>
+        public Color WaterTint
+        {
+            get => waterTint;
+            set
+            {
+                waterTint = value;
+                ApplyWater(State);
+            }
+        }
+
+        private Color waterTint = Color.white;
+
         public void ConfigureBackdrop(AquariumBackdrop panel)
         {
             backdrop = panel;
@@ -155,6 +171,11 @@ namespace Aquarium.Lighting
             Apply();
         }
 
+        private void ApplyWater(DayCycleState state)
+        {
+            if (water != null) water.scatterColor.value = waterScatter * waterTint * state.LightColor.linear * state.Intensity;
+        }
+
         /// <summary>依目前時刻套用到燈具、外殼、環境光與後製。</summary>
         public void Apply()
         {
@@ -198,7 +219,7 @@ namespace Aquarium.Lighting
             probe.AddAmbientLight(ambient.linear);
             RenderSettings.ambientProbe = probe;
             // 水中霧化的散射光來自燈光：亮度與顏色跟著燈具（顏色換成線性空間相乘）。
-            if (water != null) water.scatterColor.value = waterScatter * state.LightColor.linear * state.Intensity;
+            ApplyWater(state);
             if (grading != null)
             {
                 grading.LampKelvin = state.Kelvin;

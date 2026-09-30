@@ -1,0 +1,120 @@
+using Aquarium.Lighting;
+using Aquarium.Water;
+using UnityEngine;
+using UnityEngine.Rendering;
+
+namespace Aquarium.Simulation
+{
+    /// <summary>
+    /// 把水質接到水體的畫面（AQ-111）：
+    /// - 藻類：吸收紅光與藍光、散射偏綠，能見度下降（綠水）
+    /// - 單寧：強烈吸收藍光，整缸變成琥珀茶色，能見度大致維持（黑水）
+    /// - 濁度：濃度與散射上升，遠處霧化成灰白；懸浮微粒變多、變明顯
+    ///
+    /// 吸收與濃度由這裡的執行期 Volume 覆寫（不修改 Volume Profile 資產）；散射色的明暗仍由日夜週期決定，
+    /// 這裡只給它一個色調（<see cref="AquariumDayCycle.WaterTint"/>）。水質乾淨時結果與原本的場景完全相同。
+    /// </summary>
+    [DisallowMultipleComponent]
+    [RequireComponent(typeof(Volume))]
+    [DefaultExecutionOrder(60)]
+    public sealed class WaterAppearance : MonoBehaviour
+    {
+        [SerializeField] private WaterQuality quality;
+        [SerializeField] private AquariumDayCycle dayCycle;
+        [SerializeField] private SuspendedParticles particles;
+
+        [Header("乾淨的水（取自場景的 UnderwaterVolume）")]
+        [SerializeField] private Vector3 baseAbsorption = new Vector3(1.6f, 0.5f, 0.6f);
+        [Min(0f)] [SerializeField] private float baseDensity = 1f;
+
+        [Header("藻類為 1 時")]
+        [Tooltip("增加的 RGB 吸收（1/公尺）：紅藍被吃掉，只剩綠")]
+        [SerializeField] private Vector3 algaeAbsorption = new Vector3(3.2f, 0.7f, 3.8f);
+        [Tooltip("增加的濃度：綠水的能見度下降")]
+        [Min(0f)] [SerializeField] private float algaeDensity = 0.8f;
+        [Tooltip("散射色的倍率：綠色、較亮")]
+        [SerializeField] private Color algaeScatter = new Color(0.7f, 2.6f, 0.8f);
+
+        [Header("單寧為 1 時")]
+        [SerializeField] private Vector3 tanninAbsorption = new Vector3(0.6f, 2f, 6.5f);
+        [Min(0f)] [SerializeField] private float tanninDensity = 0.1f;
+        [Tooltip("散射色的倍率：場景的散射色偏青（紅色很少），要大幅放大紅色才會變成琥珀色")]
+        [SerializeField] private Color tanninScatter = new Color(6f, 1.1f, 0.2f);
+
+        [Header("濁度為 1 時")]
+        [SerializeField] private Vector3 turbidityAbsorption = new Vector3(0.5f, 0.5f, 0.6f);
+        [Min(0f)] [SerializeField] private float turbidityDensity = 2.5f;
+        [Tooltip("散射色的倍率：灰白、明顯變亮（場景的散射色偏青，紅色放大較多才會接近中性的乳白）")]
+        [SerializeField] private Color turbidityScatter = new Color(9f, 3.2f, 2.6f);
+
+        private VolumeProfile runtimeProfile;
+        private UnderwaterVolume water;
+
+        public void Configure(WaterQuality waterQuality, AquariumDayCycle cycle, SuspendedParticles suspended,
+            Vector3 cleanAbsorption, float cleanDensity)
+        {
+            quality = waterQuality;
+            dayCycle = cycle;
+            particles = suspended;
+            baseAbsorption = cleanAbsorption;
+            baseDensity = cleanDensity;
+        }
+
+        private void OnEnable()
+        {
+            // 執行期的 Profile：只覆寫吸收與濃度，其餘參數由場景的 Volume 決定。
+            runtimeProfile = ScriptableObject.CreateInstance<VolumeProfile>();
+            runtimeProfile.hideFlags = HideFlags.DontSave;
+            water = runtimeProfile.Add<UnderwaterVolume>();
+            water.absorption.overrideState = true;
+            water.density.overrideState = true;
+            var volume = GetComponent<Volume>();
+            volume.isGlobal = true;
+            volume.priority = 13f;
+            volume.profile = runtimeProfile;
+            Apply();
+        }
+
+        private void OnDisable()
+        {
+            if (dayCycle != null) dayCycle.WaterTint = Color.white;
+            if (particles != null) particles.Turbidity = 0f;
+            var volume = GetComponent<Volume>();
+            if (volume != null && volume.profile == runtimeProfile) volume.profile = null;
+            if (runtimeProfile != null) DestroyImmediate(runtimeProfile);
+            runtimeProfile = null;
+            water = null;
+        }
+
+        private void LateUpdate() => Apply();
+
+        /// <summary>依目前的水質更新 Volume、日夜週期的散射色調與懸浮微粒。</summary>
+        public void Apply()
+        {
+            var state = quality != null ? quality.State : default;
+            Evaluate(state, out var absorption, out var density, out var tint);
+            if (water != null)
+            {
+                water.absorption.value = absorption;
+                water.density.value = density;
+            }
+            if (dayCycle != null && dayCycle.WaterTint != tint) dayCycle.WaterTint = tint;
+            if (particles != null) particles.Turbidity = state.turbidity;
+        }
+
+        /// <summary>水質對應的吸收（1/公尺）、濃度與散射色調。純運算，驗證直接呼叫。</summary>
+        public void Evaluate(in WaterQualityState state, out Vector3 absorption, out float density, out Color scatterTint)
+        {
+            var a = Mathf.Clamp01(state.algae);
+            var t = Mathf.Clamp01(state.tannin);
+            var m = Mathf.Clamp01(state.turbidity);
+            absorption = baseAbsorption + algaeAbsorption * a + tanninAbsorption * t + turbidityAbsorption * m;
+            // 濃度同時放大吸收與散射；以乾淨時的濃度為基準疊加。
+            density = baseDensity * (1f + algaeDensity * a + tanninDensity * t + turbidityDensity * m);
+            // 散射色調：從白色（不改變）朝各自的顏色內插，三者相乘。
+            scatterTint = Color.Lerp(Color.white, algaeScatter, a) * Color.Lerp(Color.white, tanninScatter, t) *
+                          Color.Lerp(Color.white, turbidityScatter, m);
+            scatterTint.a = 1f;
+        }
+    }
+}

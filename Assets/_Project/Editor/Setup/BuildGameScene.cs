@@ -62,10 +62,25 @@ namespace Aquarium.Editor.Setup
             // 水質（AQ-110）：時間與光照跟著日夜週期；設備（過濾、打氣、燈具）的初始值對應場景中已有的器材。
             var quality = new GameObject("WaterQuality");
             quality.transform.SetParent(root.transform, false);
-            quality.AddComponent<Aquarium.Simulation.WaterQuality>().Configure(SaveWaterQualityProfile(),
-                Object.FindAnyObjectByType<Aquarium.Lighting.AquariumDayCycle>(),
+            var dayCycle = Object.FindAnyObjectByType<Aquarium.Lighting.AquariumDayCycle>();
+            var waterQuality = quality.AddComponent<Aquarium.Simulation.WaterQuality>();
+            waterQuality.Configure(SaveWaterQualityProfile(), dayCycle,
                 AssetDatabase.LoadAssetAtPath<Aquarium.Lighting.DayCycleProfile>(BuildShowcaseScene.DayCyclePath),
                 school, Object.FindAnyObjectByType<Aquarium.Plants.PlantField>(), operations != null ? operations.HardscapeRoot : null);
+
+            // 水色（AQ-111）：乾淨時的吸收與濃度取自場景的 UnderwaterVolume，水質乾淨時畫面與原本相同。
+            var cleanAbsorption = new Vector3(1.6f, 0.5f, 0.6f);
+            var cleanDensity = 1f;
+            foreach (var volume in Object.FindObjectsByType<UnityEngine.Rendering.Volume>())
+                if (volume.sharedProfile != null && volume.sharedProfile.TryGet<Aquarium.Water.UnderwaterVolume>(out var clean) &&
+                    clean.absorption.overrideState)
+                {
+                    cleanAbsorption = clean.absorption.value;
+                    cleanDensity = clean.density.overrideState ? clean.density.value : 1f;
+                }
+            quality.AddComponent<UnityEngine.Rendering.Volume>();
+            quality.AddComponent<Aquarium.Simulation.WaterAppearance>().Configure(waterQuality, dayCycle,
+                Object.FindAnyObjectByType<Aquarium.Water.SuspendedParticles>(), cleanAbsorption, cleanDensity);
 
             // 商店 UI：與造景 UI 共用 PanelSettings（同一個面板），排序在上面。
             var shop = new GameObject("ShopUI");
