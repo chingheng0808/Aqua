@@ -1,4 +1,5 @@
 // 魚缸玻璃（AQ-32/33）：菲涅耳環境反射、含鐵玻璃吸收與螢幕空間折射。
+// AQ-112：水面下、一側是水的玻璃，依玻璃髒污（全域 _AquaGlassDirt）在內側長出藻斑與藻膜。
 Shader "Aquarium/TankGlass"
 {
     Properties
@@ -41,6 +42,7 @@ Shader "Aquarium/TankGlass"
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/DeclareOpaqueTexture.hlsl"
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/DeclareDepthTexture.hlsl"
             #include "WaterOptics.hlsl"
+            #include "GlassAlgae.hlsl"
 
             CBUFFER_START(UnityPerMaterial)
                 float _GlassThickness;
@@ -188,6 +190,21 @@ Shader "Aquarium/TankGlass"
                     guided.g = SampleSceneColor(clamp(guidedUV, 0.001, 0.999)).g;
                     guided.b = SampleSceneColor(clamp(guidedUV + dispersionOffset, 0.001, 0.999)).b;
                     transmitted = lerp(transmitted, guided, edge);
+                }
+                // 玻璃內側的藻斑與藻膜（AQ-112）：只在隔開水與空氣、水面以下的立面玻璃；在玻璃吸收之前疊加（藻在水側）。
+                [branch] if (_AquaGlassDirt > 0.001 && nearIsWater != farIsWater && abs(normalWS.y) < 0.5
+                    && input.positionWS.y <= _AquaWaterBoundsMax.y)
+                {
+                    // 玻璃平面上的座標（公尺）：前後玻璃用 (x, y)，側玻璃用 (z, y)。
+                    float2 planePosition = abs(normalWS.z) > abs(normalWS.x) ? input.positionWS.xy : input.positionWS.zy;
+                    // 藻膜的霧面：四點模糊，半徑隨髒污增加。
+                    float blurRadius = 0.004 * saturate(_AquaGlassDirt);
+                    half3 blurred = 0.25h * (SampleSceneColor(clamp(sampleUV + float2(blurRadius, 0), 0.001, 0.999))
+                        + SampleSceneColor(clamp(sampleUV - float2(blurRadius, 0), 0.001, 0.999))
+                        + SampleSceneColor(clamp(sampleUV + float2(0, blurRadius), 0.001, 0.999))
+                        + SampleSceneColor(clamp(sampleUV - float2(0, blurRadius), 0.001, 0.999)));
+                    transmitted = AquaApplyGlassAlgae(transmitted, blurred, planePosition,
+                        input.positionWS.y - _AquaWaterBoundsMin.y, nearestEdge);
                 }
                 transmitted *= glassTransmittance;
 

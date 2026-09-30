@@ -6,7 +6,7 @@ using UnityEngine.Rendering;
 namespace Aquarium.Simulation
 {
     /// <summary>
-    /// 把水質接到水體的畫面（AQ-111）：
+    /// 把水質接到水體的畫面（AQ-111），以及玻璃內側的藻斑（AQ-112）：
     /// - 藻類：吸收紅光與藍光、散射偏綠，能見度下降（綠水）
     /// - 單寧：強烈吸收藍光，整缸變成琥珀茶色，能見度大致維持（黑水）
     /// - 濁度：濃度與散射上升，遠處霧化成灰白；懸浮微粒變多、變明顯
@@ -47,6 +47,12 @@ namespace Aquarium.Simulation
         [Tooltip("散射色的倍率：灰白、明顯變亮（場景的散射色偏青，紅色放大較多才會接近中性的乳白）")]
         [SerializeField] private Color turbidityScatter = new Color(9f, 3.2f, 2.6f);
 
+        [Header("玻璃藻斑（AQ-112）")]
+        [Tooltip("照在玻璃內側藻斑上的燈光倍率（乘上日夜週期的燈光顏色與強度）")]
+        [Min(0f)] [SerializeField] private float glassLight = 1.2f;
+
+        private static readonly int GlassDirtId = Shader.PropertyToID("_AquaGlassDirt");
+        private static readonly int GlassLightId = Shader.PropertyToID("_AquaGlassLight");
         private VolumeProfile runtimeProfile;
         private UnderwaterVolume water;
 
@@ -79,6 +85,8 @@ namespace Aquarium.Simulation
         {
             if (dayCycle != null) dayCycle.WaterTint = Color.white;
             if (particles != null) particles.Turbidity = 0f;
+            // 其他場景的玻璃不受影響：全域髒污歸零。
+            Shader.SetGlobalFloat(GlassDirtId, 0f);
             var volume = GetComponent<Volume>();
             if (volume != null && volume.profile == runtimeProfile) volume.profile = null;
             if (runtimeProfile != null) DestroyImmediate(runtimeProfile);
@@ -100,6 +108,10 @@ namespace Aquarium.Simulation
             }
             if (dayCycle != null && dayCycle.WaterTint != tint) dayCycle.WaterTint = tint;
             if (particles != null) particles.Turbidity = state.turbidity;
+            // 玻璃藻斑（AQ-112）：髒污與照在玻璃內側的燈光（跟著日夜週期明暗與色溫）。
+            Shader.SetGlobalFloat(GlassDirtId, Mathf.Clamp01(state.glassDirt));
+            var light = dayCycle != null ? dayCycle.State.LightColor.linear * dayCycle.State.Intensity : Color.white;
+            Shader.SetGlobalVector(GlassLightId, new Vector4(light.r, light.g, light.b, 0f) * glassLight);
         }
 
         /// <summary>水質對應的吸收（1/公尺）、濃度與散射色調。純運算，驗證直接呼叫。</summary>

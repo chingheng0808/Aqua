@@ -233,8 +233,13 @@ namespace Aquarium.Editor.Setup
             appearance.Evaluate(new WaterQualityState { turbidity = 0.8f }, out k, out d, out tint);
             Require(d > 2.5f && tint.r > 3f && tint.g > 2f && tint.b > 2f, $"混濁時濃度與散射亮度應明顯上升（濃度 {d:F2}）");
             var murky = Transmit(k, d);
+
+            // 玻璃藻斑（AQ-112）：TankGlass 編譯無誤；停止 Play 後全域髒污為 0，其他場景的玻璃保持乾淨。
+            var glass = Shader.Find("Aquarium/TankGlass");
+            Require(glass != null && !ShaderUtil.ShaderHasError(glass), "TankGlass shader 有編譯錯誤");
+            Require(Shader.GetGlobalFloat("_AquaGlassDirt") == 0f, "停止 Play 後玻璃髒污的全域值沒有歸零");
             return $"水色：乾淨時與原本相同；45 cm 穿透率 乾淨 ({clean.x:F2}, {clean.y:F2}, {clean.z:F2})、綠水 ({green.x:F2}, {green.y:F2}, {green.z:F2})、" +
-                   $"茶水 ({tea.x:F2}, {tea.y:F2}, {tea.z:F2})、混濁 ({murky.x:F2}, {murky.y:F2}, {murky.z:F2})，濃度 {d:F2}";
+                   $"茶水 ({tea.x:F2}, {tea.y:F2}, {tea.z:F2})、混濁 ({murky.x:F2}, {murky.y:F2}, {murky.z:F2})，濃度 {d:F2}；玻璃藻斑 shader 正常、Play 外不殘留";
         }
 
         private static void Require(bool condition, string message)

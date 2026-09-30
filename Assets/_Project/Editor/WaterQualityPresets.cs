@@ -24,6 +24,18 @@ namespace Aquarium.Editor
         [MenuItem(Root + "混濁")]
         private static void Murky() => Apply("混濁", (ref WaterQualityState s) => s.turbidity = 0.8f);
 
+        [MenuItem(Root + "玻璃：乾淨")]
+        private static void GlassClean() => ApplyGlass(0f);
+
+        [MenuItem(Root + "玻璃：輕度髒污（0.4）")]
+        private static void GlassLight() => ApplyGlass(0.4f);
+
+        [MenuItem(Root + "玻璃：重度髒污（0.8）")]
+        private static void GlassHeavy() => ApplyGlass(0.8f);
+
+        [MenuItem(Root + "玻璃：乾淨", true)]
+        [MenuItem(Root + "玻璃：輕度髒污（0.4）", true)]
+        [MenuItem(Root + "玻璃：重度髒污（0.8）", true)]
         [MenuItem(Root + "乾淨", true)]
         [MenuItem(Root + "綠水（藻類）", true)]
         [MenuItem(Root + "茶水（單寧）", true)]
@@ -31,6 +43,18 @@ namespace Aquarium.Editor
         private static bool CanApply() => EditorApplication.isPlaying && WaterQuality.Active != null;
 
         internal delegate void Edit(ref WaterQualityState state);
+
+        /// <summary>只改玻璃髒污（AQ-112），水的其他數值不變。</summary>
+        private static void ApplyGlass(float dirt)
+        {
+            var quality = WaterQuality.Active;
+            if (quality == null) return;
+            var state = quality.State;
+            state.glassDirt = dirt;
+            quality.State = state;
+            foreach (var appearance in Object.FindObjectsByType<WaterAppearance>()) appearance.Apply();
+            Debug.Log($"[AQ-112] 玻璃髒污：{dirt:F1}");
+        }
 
         private static void Apply(string label, Edit edit)
         {
