@@ -58,9 +58,15 @@ namespace Aquarium.Plants
         [Header("渲染")]
         [SerializeField] private bool castShadows = true;
 
-        [Header("生長（階段 8 預留）")]
+        [Header("生長（AQ-131）")]
         [Tooltip("成株高度（公尺）；網格以此高度產生")]
         [Min(0.001f)] [SerializeField] private float matureHeight = 0.12f;
+        [Tooltip("條件充足時，從剛種下長到成株所需的遊戲小時")]
+        [Min(1f)] [SerializeField] private float growthHours = 120f;
+        [Tooltip("需要的燈具光照（WaterQuality.LightScale：標準燈 1、高演色燈 1.35、沒有燈 0）")]
+        [Min(0.01f)] [SerializeField] private float lightRequirement = 0.8f;
+        [Tooltip("需要的水中養分（WaterQualityState.nutrients）")]
+        [Min(0.001f)] [SerializeField] private float nutrientRequirement = 0.05f;
 
         public string DisplayName => displayName;
         public PlantKind Kind => kind;
@@ -76,6 +82,9 @@ namespace Aquarium.Plants
         public float Flutter => flutter;
         public bool CastShadows => castShadows;
         public float MatureHeight => matureHeight;
+        public float GrowthHours => growthHours;
+        public float LightRequirement => lightRequirement;
+        public float NutrientRequirement => nutrientRequirement;
         public int VariantCount => variants != null ? variants.Length : 0;
     }
 }

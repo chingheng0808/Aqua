@@ -14,10 +14,10 @@ namespace Aquarium.Shop
     public sealed class GameSaveData
     {
         /// <summary>
-        /// 2：加入委託進度（AQ-128）。3：魚的個體 ID、暱稱與入缸時間（AQ-126）。
-        /// 舊版存檔照常載入：委託從頭開始，沒有 ID 的魚補發 ID。
+        /// 2：加入委託進度（AQ-128）。3：魚的個體 ID、暱稱與入缸時間（AQ-126）。4：水草的生長進度（AQ-131，在造景資料中）。
+        /// 舊版存檔照常載入：委託從頭開始，沒有 ID 的魚補發 ID，水草視為成株。
         /// </summary>
-        public const int CurrentVersion = 3;
+        public const int CurrentVersion = 4;
 
         public int version = CurrentVersion;
         public string savedAt;

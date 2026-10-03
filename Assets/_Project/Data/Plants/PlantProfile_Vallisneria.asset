@@ -29,3 +29,6 @@ MonoBehaviour:
   flutter: 0.35
   castShadows: 1
   matureHeight: 0.28
+  growthHours: 168
+  lightRequirement: 0.6
+  nutrientRequirement: 0.03

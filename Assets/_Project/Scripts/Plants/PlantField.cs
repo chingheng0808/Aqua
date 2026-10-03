@@ -32,6 +32,9 @@ namespace Aquarium.Plants
         /// <summary>生長方向（世界座標）；零向量視為朝上（底砂上的水草與舊資料）。</summary>
         public Vector3 normal;
 
+        /// <summary>還沒長完的比例（AQ-131）：0 = 成株、1 = 剛種下。舊資料沒有這個欄位時為 0，也就是成株。</summary>
+        public float immaturity;
+
         public bool IsAttached => host != 0;
     }
 
@@ -68,6 +71,10 @@ namespace Aquarium.Plants
         [Tooltip("每株帶狀葉對所在格密度的貢獻")]
         [Min(0f)] [SerializeField] private float ribbonCoverWeight = 0.25f;
 
+        [Header("生長（AQ-131）")]
+        [Tooltip("新種下的水草還沒長完的比例：0 = 直接是成株（驗收場景）、遊戲場景種下時從小株開始長")]
+        [Range(0f, 1f)] [SerializeField] private float newPlantImmaturity;
+
         [Header("除錯")]
         [Tooltip("選取時在每株根部畫標記")]
         [SerializeField] private bool drawRoots = true;
@@ -89,7 +96,13 @@ namespace Aquarium.Plants
             public bool CastShadows;
             public bool IsCarpet;
             public MaterialPropertyBlock Properties;
+            public int Species;
         }
+
+        /// <summary>剛種下時的大小（相對成株）；生長以等比例縮放呈現（AQ-131）。</summary>
+        public const float MinGrowthScale = 0.35f;
+        /// <summary>生長分成的階段數：階段改變時才重寫 GPU 資料，不每幀重建。</summary>
+        public const int GrowthStages = 64;
 
         private static readonly int InstancesId = Shader.PropertyToID("_PlantInstances");
         private static readonly int OffsetId = Shader.PropertyToID("_PlantInstanceOffset");
@@ -98,11 +111,17 @@ namespace Aquarium.Plants
         private static readonly int FadeRangeId = Shader.PropertyToID("_FadeRange");
         private static readonly int PlantStyleId = Shader.PropertyToID("_PlantStyle");
         private static readonly int SwayParamsId = Shader.PropertyToID("_SwayParams");
+        private static readonly int PaleId = Shader.PropertyToID("_PlantPale");
 
         private static readonly List<PlantField> enabledFields = new List<PlantField>();
         private readonly List<Batch> batches = new List<Batch>();
         private GraphicsBuffer buffer;
         private bool dirty = true;
+        /// <summary>只有生長階段改變（排序與批次不變）：原地重寫 GPU 資料，不重建批次（AQ-131）。</summary>
+        private bool growthDirty;
+        private int[] gpuOrder = Array.Empty<int>();
+        private NativeArray<GpuInstance> gpuData;
+        private readonly List<float> speciesPale = new List<float>();
         private bool coverDirty = true;
         private NativeArray<float2> cover;
         private float2 coverMin;
@@ -122,6 +141,47 @@ namespace Aquarium.Plants
 
         public PlantInstance this[int index] => instances[index];
 
+        /// <summary>新種下的水草還沒長完的比例（AQ-131）。</summary>
+        public float NewPlantImmaturity
+        {
+            get => newPlantImmaturity;
+            set => newPlantImmaturity = Mathf.Clamp01(value);
+        }
+
+        /// <summary>最近一次生長造成的 GPU 資料重寫次數（驗證用：只有階段改變時才重寫）。</summary>
+        public int GrowthRefreshCount { get; private set; }
+
+        /// <summary>生長階段：0 = 剛種下、GrowthStages = 成株。</summary>
+        public static int GrowthStage(float immaturity) => Mathf.RoundToInt((1f - Mathf.Clamp01(immaturity)) * GrowthStages);
+
+        /// <summary>目前的大小（相對成株），以生長階段量化。</summary>
+        public static float GrowthScale(float immaturity) => Mathf.Lerp(MinGrowthScale, 1f, (float)GrowthStage(immaturity) / GrowthStages);
+
+        /// <summary>設定一株還沒長完的比例；生長階段改變時下一次繪製前重寫 GPU 資料（不重建批次）。</summary>
+        public void SetImmaturity(int index, float value)
+        {
+            var instance = instances[index];
+            value = Mathf.Clamp01(value);
+            var changed = GrowthStage(instance.immaturity) != GrowthStage(value);
+            instance.immaturity = value;
+            instances[index] = instance;
+            if (changed) growthDirty = true;
+        }
+
+        /// <summary>物種的褪色程度（0～1，AQ-131）：光照或養分不足時由生長元件設定。</summary>
+        public float PaleOf(int speciesIndex) => speciesIndex >= 0 && speciesIndex < speciesPale.Count ? speciesPale[speciesIndex] : 0f;
+
+        public void SetSpeciesPale(int speciesIndex, float pale)
+        {
+            if (speciesIndex < 0) return;
+            while (speciesPale.Count <= speciesIndex) speciesPale.Add(0f);
+            pale = Mathf.Clamp01(pale);
+            if (Mathf.Abs(speciesPale[speciesIndex] - pale) < 1e-4f) return;
+            speciesPale[speciesIndex] = pale;
+            foreach (var batch in batches)
+                if (batch.Species == speciesIndex) batch.Properties.SetFloat(PaleId, pale);
+        }
+
         /// <summary>新增一株；物種不在清單中時自動加入。回傳索引。</summary>
         public int Add(PlantProfile profile, int variant, Vector3 position, float yaw, float scale, float tint)
         {
@@ -140,6 +200,7 @@ namespace Aquarium.Plants
                 yaw = yaw,
                 scale = scale,
                 tint = Mathf.Clamp01(tint),
+                immaturity = newPlantImmaturity,
             });
             SetDirty();
             return instances.Count - 1;
@@ -418,6 +479,9 @@ namespace Aquarium.Plants
             buffer?.Release();
             buffer = null;
             batches.Clear();
+            if (gpuData.IsCreated) gpuData.Dispose();
+            gpuOrder = Array.Empty<int>();
+            growthDirty = false;
         }
 
         private void OnBeginCameraRendering(ScriptableRenderContext context, Camera camera)
@@ -437,6 +501,7 @@ namespace Aquarium.Plants
         private void Submit(Camera camera)
         {
             if (dirty) Rebuild();
+            else if (growthDirty) RefreshGrowth();
             if (buffer == null) return;
 
             var submitted = 0;
@@ -487,7 +552,10 @@ namespace Aquarium.Plants
                 return ia.species != ib.species ? ia.species.CompareTo(ib.species) : ia.variant.CompareTo(ib.variant);
             });
 
-            var data = new NativeArray<GpuInstance>(order.Count, Allocator.Temp);
+            gpuOrder = order.ToArray();
+            gpuData = new NativeArray<GpuInstance>(order.Count, Allocator.Persistent);
+            var data = gpuData;
+            growthDirty = false;
             Batch current = null;
             for (var k = 0; k < order.Count; k++)
             {
@@ -506,7 +574,9 @@ namespace Aquarium.Plants
                         IsCarpet = profile.Kind == PlantKind.Carpet,
                         Bounds = new Bounds(instance.position, Vector3.zero),
                         Properties = new MaterialPropertyBlock(),
+                        Species = instance.species,
                     };
+                    current.Properties.SetFloat(PaleId, PaleOf(instance.species));
                     current.Properties.SetInteger(OffsetId, k);
                     current.Properties.SetColor(TintAId, profile.TintA);
                     current.Properties.SetColor(TintBId, profile.TintB);
@@ -520,16 +590,10 @@ namespace Aquarium.Plants
                 current.Count++;
 
                 var scale = Mathf.Max(0.01f, instance.scale);
-                // 附生水草（AQ-75）沿表面法線生長：先繞自身 Y 軸轉 yaw，再把 +Y 轉到法線方向。
                 var up = instance.normal.sqrMagnitude > 1e-6f ? instance.normal.normalized : Vector3.up;
-                var rotation = Quaternion.FromToRotation(Vector3.up, up) * Quaternion.Euler(0f, instance.yaw, 0f);
-                var matrix = Matrix4x4.TRS(instance.position, rotation, Vector3.one * scale);
-                data[k] = new GpuInstance
-                {
-                    ObjectToWorld = matrix,
-                    Data = new float4(instance.tint, Phase(instance.position), scale, 0f),
-                };
+                data[k] = GpuData(instance);
                 // 範圍含網格尺寸，並預留水流彎曲的空間（網格最高處可以往任一方向倒下）。
+                // 以成株的大小計算，生長只會變大到這個範圍，原地重寫資料時不必更新範圍。
                 var meshBounds = mesh.bounds;
                 var reach = Mathf.Max(meshBounds.extents.x, meshBounds.extents.z, meshBounds.size.y) * scale;
                 current.Bounds.Encapsulate(new Bounds(instance.position + up * (meshBounds.center.y * scale),
@@ -538,8 +602,32 @@ namespace Aquarium.Plants
 
             buffer = new GraphicsBuffer(GraphicsBuffer.Target.Structured, order.Count, 80) { name = "PlantField_Instances" };
             buffer.SetData(data);
-            data.Dispose();
             foreach (var batch in batches) batch.Properties.SetBuffer(InstancesId, buffer);
+        }
+
+        /// <summary>一株的 GPU 資料：大小含生長階段（AQ-131）。</summary>
+        private static GpuInstance GpuData(in PlantInstance instance)
+        {
+            var scale = Mathf.Max(0.01f, instance.scale) * GrowthScale(instance.immaturity);
+            // 附生水草（AQ-75）沿表面法線生長：先繞自身 Y 軸轉 yaw，再把 +Y 轉到法線方向。
+            var up = instance.normal.sqrMagnitude > 1e-6f ? instance.normal.normalized : Vector3.up;
+            var rotation = Quaternion.FromToRotation(Vector3.up, up) * Quaternion.Euler(0f, instance.yaw, 0f);
+            return new GpuInstance
+            {
+                ObjectToWorld = Matrix4x4.TRS(instance.position, rotation, Vector3.one * scale),
+                Data = new float4(instance.tint, Phase(instance.position), scale, 0f),
+            };
+        }
+
+        /// <summary>只有生長階段改變：依既有排序原地重寫 GPU 資料，批次與範圍不變，不配置記憶體。</summary>
+        private void RefreshGrowth()
+        {
+            growthDirty = false;
+            if (buffer == null || !gpuData.IsCreated || gpuOrder.Length != gpuData.Length) return;
+            for (var k = 0; k < gpuOrder.Length; k++)
+                if (gpuOrder[k] < instances.Count) gpuData[k] = GpuData(instances[gpuOrder[k]]);
+            buffer.SetData(gpuData);
+            GrowthRefreshCount++;
         }
 
         /// <summary>

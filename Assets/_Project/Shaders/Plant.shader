@@ -56,6 +56,7 @@ Shader "Aquarium/Plant"
         // 每批由 MaterialPropertyBlock 設定（物種的色調範圍、草皮的淡出距離）。
         half4 _TintA;
         half4 _TintB;
+        half _PlantPale; // 光照或養分不足時的褪色程度（AQ-131）
         float4 _FadeRange; // x = 開始淡出的距離、y = 完全消失的距離；y <= 0 表示不淡出
         float4 _PlantStyle; // x = 葉脈樣式（0 羽狀、1 平行、2 無），y = 高度 AO 倍率（草皮較強）
 
@@ -145,7 +146,10 @@ Shader "Aquarium/Plant"
                 PlantSwayWS(instance, input.uv1.x, output.positionWS, output.normalWS);
                 output.positionCS = TransformWorldToHClip(output.positionWS);
                 half3 tint = lerp(_TintA.rgb, _TintB.rgb, instance.data.x);
-                output.color = half4(input.color.rgb * tint * _BaseColor.rgb, input.color.a);
+                half3 baseColor = input.color.rgb * tint * _BaseColor.rgb;
+                // 褪色（AQ-131）：往偏黃的灰色靠，飽和度下降，像缺光缺肥的水草。
+                half3 faded = dot(baseColor, half3(0.299, 0.587, 0.114)) * half3(1.12, 1.04, 0.62);
+                output.color = half4(lerp(baseColor, faded, saturate(_PlantPale) * 0.6), input.color.a);
                 output.uv0 = input.uv0;
                 output.uv1 = input.uv1;
                 output.fogFactor = ComputeFogFactor(output.positionCS.z);

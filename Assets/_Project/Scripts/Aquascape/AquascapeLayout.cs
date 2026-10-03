@@ -48,6 +48,8 @@ namespace Aquarium.Aquascape
             public int host;
             public Vector3 localPosition;
             public Vector3 localNormal;
+            /// <summary>還沒長完的比例（AQ-131）；舊存檔沒有這個欄位時為 0，也就是成株。</summary>
+            public float immaturity;
         }
 
         /// <summary>擷取目前的造景：hardscapeRoot 底下的造景物（不含擺放預覽）與 PlantField 的所有水草。</summary>
@@ -87,6 +89,7 @@ namespace Aquarium.Aquascape
                         host = plant.host,
                         localPosition = plant.localPosition,
                         localNormal = plant.localNormal,
+                        immaturity = plant.immaturity,
                     });
                 }
             }
@@ -153,13 +156,13 @@ namespace Aquarium.Aquascape
                     if (profile == null) { skipped++; continue; }
                     if (plant.host == 0)
                     {
-                        field.Add(profile, plant.variant, plant.position, plant.yaw, plant.scale, plant.tint);
+                        field.SetImmaturity(field.Add(profile, plant.variant, plant.position, plant.yaw, plant.scale, plant.tint), plant.immaturity);
                         continue;
                     }
                     // 附生水草：附著對象不存在（Profile 缺少而略過）時一併略過。
                     if (!hosts.TryGetValue(plant.host, out var host) || host == null) { skipped++; continue; }
-                    field.AddAttached(profile, plant.variant, host.Id, host.transform.localToWorldMatrix,
-                        plant.localPosition, plant.localNormal, plant.yaw, plant.scale, plant.tint);
+                    field.SetImmaturity(field.AddAttached(profile, plant.variant, host.Id, host.transform.localToWorldMatrix,
+                        plant.localPosition, plant.localNormal, plant.yaw, plant.scale, plant.tint), plant.immaturity);
                 }
             }
             return skipped;

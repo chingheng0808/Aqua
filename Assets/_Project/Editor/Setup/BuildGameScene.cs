@@ -80,6 +80,14 @@ namespace Aquarium.Editor.Setup
                     cleanAbsorption = clean.absorption.value;
                     cleanDensity = clean.density.overrideState ? clean.density.value : 1f;
                 }
+            // 水草生長（AQ-131）：遊戲中新種下的水草從小株開始，依燈具光照與養分長大；示範水草維持成株。
+            var plantField = Object.FindAnyObjectByType<Aquarium.Plants.PlantField>();
+            if (plantField != null)
+            {
+                plantField.NewPlantImmaturity = 0.65f;
+                quality.AddComponent<Aquarium.Simulation.PlantGrowth>().Configure(plantField, waterQuality);
+            }
+
             // 水族箱評分（AQ-129）：每秒依目前狀態重算，維護面板顯示。
             quality.AddComponent<Aquarium.Simulation.AquariumRatingMonitor>().Configure(SaveRatingProfile(), waterQuality);
             quality.AddComponent<UnityEngine.Rendering.Volume>();

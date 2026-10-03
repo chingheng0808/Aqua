@@ -134,7 +134,7 @@ namespace Aquarium.Editor.Setup
                 // 存檔讀回另一個缸。
                 var json = JsonUtility.ToJson(a.Save.Capture());
                 var data = JsonUtility.FromJson<GameSaveData>(json);
-                Require(data.version == 3, "存檔版本應為 3");
+                Require(data.version == GameSaveData.CurrentVersion, "存檔應為目前版本");
                 var b = new Rig(catalog, economy, new Vector3(-900f, 50f, -900f));
                 rigs.Add(b);
                 b.Save.Apply(data);
@@ -150,7 +150,7 @@ namespace Aquarium.Editor.Setup
                 }
 
                 // 舊版存檔：沒有 ID 欄位時補發唯一 ID。
-                var legacy = JsonUtility.FromJson<GameSaveData>(json.Replace("\"individualId\"", "\"unusedId\"").Replace("\"version\":3", "\"version\":2"));
+                var legacy = JsonUtility.FromJson<GameSaveData>(json.Replace("\"individualId\"", "\"unusedId\"").Replace($"\"version\":{GameSaveData.CurrentVersion}", "\"version\":2"));
                 b.Save.Apply(legacy);
                 var legacyIds = new HashSet<string>();
                 for (var i = 0; i < b.School.Count; i++)
@@ -168,7 +168,7 @@ namespace Aquarium.Editor.Setup
                     "死亡紀錄或提示沒有帶個體 ID 與暱稱");
 
                 Debug.Log($"[AQ-126] 個體驗證通過：購買的 3 條魚各有唯一 ID（例 {named.IndividualId}）與入缸時間 30 h；暱稱去除空白與控制字元、最多 12 字、不切斷 emoji、空白取消命名；" +
-                          "存檔版本 3 讀回另一個缸後同一 ID 的魚保留暱稱與入缸時間；舊版存檔補發唯一 ID；死亡紀錄與提示帶個體 ID 與暱稱");
+                          "存檔讀回另一個缸後同一 ID 的魚保留暱稱與入缸時間；舊版存檔補發唯一 ID；死亡紀錄與提示帶個體 ID 與暱稱");
             }
             catch (Exception exception)
             {

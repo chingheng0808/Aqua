@@ -46,6 +46,10 @@ namespace Aquarium.Editor.Setup
             serialized.FindProperty("flutter").floatValue = 0.25f;
             serialized.FindProperty("castShadows").boolValue = true;
             serialized.FindProperty("matureHeight").floatValue = 0.15f;
+            // 生長（AQ-131）：有莖草長得快，需要中等光照。
+            serialized.FindProperty("growthHours").floatValue = 120f;
+            serialized.FindProperty("lightRequirement").floatValue = 0.8f;
+            serialized.FindProperty("nutrientRequirement").floatValue = 0.05f;
             serialized.FindProperty("material").objectReferenceValue = material;
             serialized.ApplyModifiedPropertiesWithoutUndo();
             EditorUtility.SetDirty(rotala);
@@ -65,6 +69,10 @@ namespace Aquarium.Editor.Setup
             serialized.FindProperty("flutter").floatValue = 0.35f;
             serialized.FindProperty("castShadows").boolValue = true;
             serialized.FindProperty("matureHeight").floatValue = 0.28f;
+            // 生長（AQ-131）：苦草耐陰。
+            serialized.FindProperty("growthHours").floatValue = 168f;
+            serialized.FindProperty("lightRequirement").floatValue = 0.6f;
+            serialized.FindProperty("nutrientRequirement").floatValue = 0.03f;
             serialized.FindProperty("material").objectReferenceValue = material;
             serialized.ApplyModifiedPropertiesWithoutUndo();
             EditorUtility.SetDirty(vallisneria);
@@ -85,6 +93,10 @@ namespace Aquarium.Editor.Setup
             // 數千叢都投影太貴；根部變暗由 shader 的高度 AO 補償。
             serialized.FindProperty("castShadows").boolValue = false;
             serialized.FindProperty("matureHeight").floatValue = 0.05f;
+            // 生長（AQ-131）：草皮需要強光與充足養分：標準燈只能勉強長。
+            serialized.FindProperty("growthHours").floatValue = 240f;
+            serialized.FindProperty("lightRequirement").floatValue = 1.2f;
+            serialized.FindProperty("nutrientRequirement").floatValue = 0.08f;
             serialized.FindProperty("material").objectReferenceValue = material;
             serialized.ApplyModifiedPropertiesWithoutUndo();
             EditorUtility.SetDirty(eleocharis);
@@ -107,6 +119,10 @@ namespace Aquarium.Editor.Setup
             // 貼在造景物上，投影幾乎看不到，數量又多。
             serialized.FindProperty("castShadows").boolValue = false;
             serialized.FindProperty("matureHeight").floatValue = 0.012f;
+            // 生長（AQ-131）：莫絲很耐陰，但長得慢。
+            serialized.FindProperty("growthHours").floatValue = 336f;
+            serialized.FindProperty("lightRequirement").floatValue = 0.3f;
+            serialized.FindProperty("nutrientRequirement").floatValue = 0.02f;
             serialized.FindProperty("material").objectReferenceValue = material;
             serialized.ApplyModifiedPropertiesWithoutUndo();
             EditorUtility.SetDirty(moss);
