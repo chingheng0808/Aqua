@@ -465,3 +465,53 @@
     -unity-text-align: middle-left;
     padding-left: 6px;
 }
+
+/* 相簿（AQ-130） */
+.album-grid {
+    flex-direction: row;
+    flex-wrap: wrap;
+}
+
+.album-thumb {
+    width: 140px;
+    height: 80px;
+    margin: 0 6px 6px 0;
+    border-width: 1px;
+    border-color: rgba(255, 255, 255, 0.18);
+    border-radius: 4px;
+    -unity-background-scale-mode: scale-and-crop;
+}
+
+.album-thumb:hover {
+    border-color: rgba(150, 230, 200, 0.8);
+}
+
+.album-preview {
+    position: absolute;
+    left: 50%;
+    top: 50%;
+    width: 900px;
+    translate: -50% -50%;
+    padding: 12px;
+    background-color: rgba(14, 20, 22, 0.96);
+    border-width: 1px;
+    border-color: rgba(255, 255, 255, 0.14);
+    border-radius: 10px;
+    display: none;
+}
+
+.album-preview.shop-visible {
+    display: flex;
+}
+
+.album-preview-image {
+    height: 490px;
+    -unity-background-scale-mode: scale-to-fit;
+}
+
+.album-caption {
+    flex-grow: 1;
+    font-size: 12px;
+    white-space: normal;
+    color: rgb(190, 205, 200);
+}

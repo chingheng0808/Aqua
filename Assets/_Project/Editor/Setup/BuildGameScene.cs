@@ -162,7 +162,15 @@ namespace Aquarium.Editor.Setup
             var board = root.AddComponent<CommissionBoard>();
             board.Configure(AssetDatabase.LoadAssetAtPath<CommissionCatalog>(BuildCommissions.CatalogPath), game, waterQuality,
                 quality.GetComponent<Aquarium.Simulation.AquariumRatingMonitor>(), Object.FindAnyObjectByType<Aquarium.Plants.PlantField>());
-            shop.AddComponent<CommissionUI>().Configure(board,
+            var commissionUI = shop.AddComponent<CommissionUI>();
+            commissionUI.Configure(board, AssetDatabase.LoadAssetAtPath<InputActionAsset>(BuildAquascapeAssets.InputActionsPath), document);
+
+            // 相簿與攝影挑戰（AQ-130）：攝影模式拍下的相片登記索引、檢查挑戰並發放一次性獎勵。
+            var album = root.AddComponent<PhotoAlbum>();
+            album.Configure(root.GetComponent<Aquarium.Viewing.PhotoMode>(), game, waterQuality,
+                quality.GetComponent<Aquarium.Simulation.AquariumRatingMonitor>(), school,
+                Object.FindAnyObjectByType<Aquarium.Viewing.FishShotController>());
+            shop.AddComponent<PhotoAlbumUI>().Configure(album, commissionUI,
                 AssetDatabase.LoadAssetAtPath<InputActionAsset>(BuildAquascapeAssets.InputActionsPath), document);
 
             // 遊戲存讀檔（AQ-116）：造景一起存在遊戲存檔裡，關閉 Game 場景的造景存檔（layout.json 留給 Aquascape／Showcase）。
@@ -172,6 +180,7 @@ namespace Aquarium.Editor.Setup
             gameSave.Configure(game, waterQuality, dayCycle, aquascape, operations,
                 Object.FindAnyObjectByType<Aquarium.Aquascape.AquascapeHistory>());
             gameSave.SetCommissions(board);
+            gameSave.SetAlbum(album);
 
             Debug.Log("[AQ-110] 水質模型已加入（" + WaterQualityProfilePath + "）。");
             Debug.Log("[AQ-108] Build Game Scene：遊戲狀態與商店 UI 已建立；Play 後按 B 開啟商店。");

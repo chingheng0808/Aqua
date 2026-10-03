@@ -9,6 +9,7 @@
             <ui:Button name="shop-open" class="shop-open" text="商店（B）" />
             <ui:Button name="maint-open" class="shop-open maint-open" text="維護（M）" />
             <ui:Button name="comm-open" class="shop-open maint-open" text="委託（J）" />
+            <ui:Button name="album-open" class="shop-open maint-open" text="相簿（L）" />
             <ui:Button name="settings-open" class="shop-open maint-open" text="設定（O）" />
         </ui:VisualElement>
         <!-- 維護面板（AQ-115）：水質狀態、耗材與維護動作。內容由 MaintenanceUI 填入。 -->
@@ -60,6 +61,23 @@
                 <ui:Button name="comm-close" class="shop-close" text="關閉（J）" />
             </ui:VisualElement>
             <ui:ScrollView name="comm-list" class="maint-scroll" />
+        </ui:VisualElement>
+        <!-- 相簿（AQ-130）：攝影挑戰與縮圖，內容由 PhotoAlbumUI 填入；與委託面板同一個位置，兩者不同時開啟。 -->
+        <ui:VisualElement name="album-panel" class="comm-panel">
+            <ui:VisualElement class="shop-header">
+                <ui:Label text="相簿" class="shop-title" />
+                <ui:Button name="album-close" class="shop-close" text="關閉（L）" />
+            </ui:VisualElement>
+            <ui:ScrollView name="album-list" class="maint-scroll" />
+        </ui:VisualElement>
+        <ui:VisualElement name="album-preview" class="album-preview">
+            <ui:Image name="album-preview-image" class="album-preview-image" />
+            <ui:VisualElement class="fish-card-actions">
+                <ui:Label name="album-preview-caption" class="album-caption" text="" />
+                <ui:Button name="album-preview-open" class="shop-buy" text="開啟原圖" />
+                <ui:Button name="album-preview-delete" class="shop-buy" text="刪除" />
+                <ui:Button name="album-preview-close" class="shop-buy" text="關閉" />
+            </ui:VisualElement>
         </ui:VisualElement>
         <!-- 畫質與幀率設定（AQ-123）：選項由 GraphicsSettingsUI 填入。 -->
         <ui:VisualElement name="settings-panel" class="maint-panel">

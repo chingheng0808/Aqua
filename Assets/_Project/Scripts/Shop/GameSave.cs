@@ -15,9 +15,10 @@ namespace Aquarium.Shop
     {
         /// <summary>
         /// 2：加入委託進度（AQ-128）。3：魚的個體 ID、暱稱與入缸時間（AQ-126）。4：水草的生長進度（AQ-131，在造景資料中）。
-        /// 舊版存檔照常載入：委託從頭開始，沒有 ID 的魚補發 ID，水草視為成株。
+        /// 5：相簿索引與攝影挑戰（AQ-130）。
+        /// 舊版存檔照常載入：委託與挑戰從頭開始，沒有 ID 的魚補發 ID，水草視為成株。
         /// </summary>
-        public const int CurrentVersion = 4;
+        public const int CurrentVersion = 5;
 
         public int version = CurrentVersion;
         public string savedAt;
@@ -34,6 +35,9 @@ namespace Aquarium.Shop
         public List<AquariumGame.DeathRecord> deaths = new List<AquariumGame.DeathRecord>();
         /// <summary>委託進度、完成與已領獎狀態（AQ-128）；舊存檔沒有這個欄位時為空。</summary>
         public List<CommissionBoard.CommissionState> commissions = new List<CommissionBoard.CommissionState>();
+        /// <summary>相簿索引與已完成的攝影挑戰（AQ-130）；舊存檔沒有這些欄位時為空。</summary>
+        public List<PhotoEntry> photos = new List<PhotoEntry>();
+        public List<string> photoChallenges = new List<string>();
 
         [Serializable]
         public struct InventoryEntry
@@ -87,6 +91,8 @@ namespace Aquarium.Shop
         [SerializeField] private AquascapeHistory history;
         [Tooltip("委託（AQ-128）；留空時不存委託")]
         [SerializeField] private CommissionBoard commissions;
+        [Tooltip("相簿（AQ-130）；留空時不存相簿")]
+        [SerializeField] private PhotoAlbum album;
         [SerializeField] private string slot = DefaultSlot;
         [Tooltip("最後一次變動後等待多久才寫入（秒），合併連續操作")]
         [Min(0f)] [SerializeField] private float saveDelay = 1f;
@@ -118,6 +124,9 @@ namespace Aquarium.Shop
         /// <summary>委託（AQ-128）一起存讀。</summary>
         public void SetCommissions(CommissionBoard board) => commissions = board;
 
+        /// <summary>相簿（AQ-130）一起存讀。</summary>
+        public void SetAlbum(PhotoAlbum photoAlbum) => album = photoAlbum;
+
         private void OnEnable()
         {
             // 停止 Play（Editor）或結束遊戲時先存檔：此時場景還完整；到 OnDisable 時其他物件可能已經拆掉。
@@ -130,6 +139,7 @@ namespace Aquarium.Shop
             if (history != null) history.Applied += OnHistory;
             if (quality != null) quality.ActionApplied += OnAction;
             if (commissions != null) commissions.Changed += OnCommissions;
+            if (album != null) album.Changed += OnCommissions;
             FishAgent.NicknameChanged += OnNickname;
             subscribed = true;
         }
@@ -144,6 +154,7 @@ namespace Aquarium.Shop
                 if (history != null) history.Applied -= OnHistory;
                 if (quality != null) quality.ActionApplied -= OnAction;
                 if (commissions != null) commissions.Changed -= OnCommissions;
+                if (album != null) album.Changed -= OnCommissions;
                 FishAgent.NicknameChanged -= OnNickname;
             }
             subscribed = false;
@@ -247,6 +258,7 @@ namespace Aquarium.Shop
                 data.deaths.AddRange(game.Deaths);
             }
             if (commissions != null) data.commissions = commissions.Capture();
+            if (album != null) album.Capture(data.photos, data.photoChallenges);
             if (quality != null)
             {
                 data.water = quality.State;
@@ -345,6 +357,7 @@ namespace Aquarium.Shop
                 if (data.deaths != null) game.Deaths.AddRange(data.deaths);
             }
             if (commissions != null) commissions.Restore(data.commissions);
+            if (album != null) album.Restore(data.photos, data.photoChallenges);
             return skipped;
         }
 

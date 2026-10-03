@@ -68,8 +68,17 @@ namespace Aquarium.Viewing
         public bool FreezeMotion { get; private set; }
         public string LastPhotoPath { get; private set; } = string.Empty;
 
-        /// <summary>拍好一張相片時觸發（參數：檔案路徑）；相簿（AQ-130）由此登記。</summary>
-        public event Action<string> PhotoTaken;
+        /// <summary>拍好一張相片時觸發（參數：相片路徑、縮圖路徑、拍攝時的視角）；相簿（AQ-130）由此登記。</summary>
+        public event Action<string, string, ViewMode> PhotoTaken;
+
+        /// <summary>縮圖的寬度（像素）。</summary>
+        public const int ThumbnailWidth = 320;
+
+        /// <summary>縮圖的資料夾。</summary>
+        public static string ThumbnailDirectory => Path.Combine(PhotoDirectory, "Thumbnails");
+
+        /// <summary>目前的視角（沒有觀賞攝影機時為正面）。</summary>
+        public ViewMode CurrentView => cameraRig != null ? cameraRig.Mode : ViewMode.Front;
         /// <summary>進入或離開時觸發。</summary>
         public event Action<bool> ActiveChanged;
 
@@ -352,16 +361,45 @@ namespace Aquarium.Viewing
             capturing = true;
             var path = NextPhotoPath(DateTime.Now);
             if (panel != null) panel.style.display = DisplayStyle.None;
-            // 下一幀畫面已經沒有面板；ScreenCapture 在該幀結束時擷取。
+            // 下一幀畫面已經沒有面板；在該幀結束時擷取（含後製與 UI 疊加層，面板已隱藏）。
             yield return null;
-            ScreenCapture.CaptureScreenshot(path);
-            yield return null;
+            yield return new WaitForEndOfFrame();
+            var shot = ScreenCapture.CaptureScreenshotAsTexture();
+            var thumbnail = string.Empty;
+            try
+            {
+                File.WriteAllBytes(path, shot.EncodeToPNG());
+                thumbnail = SaveThumbnail(shot, path);
+            }
+            finally
+            {
+                Destroy(shot);
+            }
             yield return null;
             if (panel != null && IsActive) panel.style.display = DisplayStyle.Flex;
             capturing = false;
             LastPhotoPath = path;
             if (message != null) message.text = $"已儲存：{Path.GetFileName(path)}";
-            PhotoTaken?.Invoke(path);
+            PhotoTaken?.Invoke(path, thumbnail, CurrentView);
+        }
+
+        /// <summary>以雙線性取樣縮小成寬 <see cref="ThumbnailWidth"/> 的 JPG，回傳路徑。</summary>
+        public static string SaveThumbnail(Texture2D source, string photoPath)
+        {
+            Directory.CreateDirectory(ThumbnailDirectory);
+            var width = Mathf.Min(ThumbnailWidth, source.width);
+            var height = Mathf.Max(1, Mathf.RoundToInt(source.height * (float)width / source.width));
+            var thumbnail = new Texture2D(width, height, TextureFormat.RGB24, false);
+            var pixels = new Color[width * height];
+            for (var y = 0; y < height; y++)
+            for (var x = 0; x < width; x++)
+                pixels[y * width + x] = source.GetPixelBilinear((x + 0.5f) / width, (y + 0.5f) / height);
+            thumbnail.SetPixels(pixels);
+            thumbnail.Apply();
+            var path = Path.Combine(ThumbnailDirectory, Path.GetFileNameWithoutExtension(photoPath) + ".jpg");
+            File.WriteAllBytes(path, thumbnail.EncodeToJPG(85));
+            if (Application.isPlaying) Destroy(thumbnail); else DestroyImmediate(thumbnail);
+            return path;
         }
 
         private void ShowPanel(bool show)
