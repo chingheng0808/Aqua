@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using Aquarium.Fish;
 using UnityEngine;
 
@@ -33,14 +34,80 @@ namespace Aquarium.Shop
         /// <summary>購買成功後觸發（扣款與加庫存都已完成）。</summary>
         public event Action<PurchaseResult> Purchased;
 
+        /// <summary>要提示玩家的事件（例如魚死亡，AQ-122）；UI 顯示幾秒。</summary>
+        public event Action<string> Notice;
+
+        /// <summary>一條魚的死亡紀錄（AQ-122），存在存檔中。</summary>
+        [Serializable]
+        public struct DeathRecord
+        {
+            /// <summary>商品 id；找不到對應商品時為物種名稱。</summary>
+            public string species;
+            /// <summary>死亡時的累計遊戲小時。</summary>
+            public double hours;
+        }
+
+        private readonly List<DeathRecord> deaths = new List<DeathRecord>();
+        private bool subscribed;
+
+        /// <summary>這個缸中死亡的魚（依時間順序）。</summary>
+        public List<DeathRecord> Deaths => deaths;
+
         public void Configure(ShopCatalog shopCatalog, EconomySettings economySettings, FishSpawner fishSpawner = null)
         {
             catalog = shopCatalog;
             economy = economySettings;
             spawner = fishSpawner;
+            Subscribe();
         }
 
-        private void OnEnable() => Current = this;
+        private void OnEnable()
+        {
+            Current = this;
+            Subscribe();
+        }
+
+        // 編輯模式的驗證不會呼叫 OnEnable，Configure 時也訂閱；以旗標避免重複。
+        private void Subscribe()
+        {
+            if (subscribed) return;
+            FishCorpse.Died += OnFishDied;
+            subscribed = true;
+        }
+
+        private void OnDestroy()
+        {
+            FishCorpse.Died -= OnFishDied;
+            subscribed = false;
+        }
+
+        /// <summary>顯示提示（AQ-122）。</summary>
+        public void Notify(string message) => Notice?.Invoke(message);
+
+        /// <summary>魚死亡（AQ-122）：庫存依缸中實際條數同步、記錄、提示玩家。</summary>
+        private void OnFishDied(FishCorpse corpse)
+        {
+            // 編輯模式銷毀的驗證物件不會呼叫 OnDestroy：發現自己已被銷毀就退訂。
+            if (this == null)
+            {
+                FishCorpse.Died -= OnFishDied;
+                return;
+            }
+            if (corpse == null || spawner == null || corpse.School != spawner.School) return;
+            ProductDefinition product = null;
+            if (catalog != null)
+                foreach (var candidate in catalog.Products)
+                    if (candidate != null && candidate.Category == ProductCategory.Livestock && candidate.Fish == corpse.Profile)
+                        product = candidate;
+            SyncLivestock();
+            deaths.Add(new DeathRecord
+            {
+                species = product != null ? product.Id : corpse.Profile != null ? corpse.Profile.name : string.Empty,
+                hours = corpse.DiedAtHours,
+            });
+            var name = product != null ? product.DisplayName : "一條魚";
+            Notify($"{name}死了：健康長期過低。請換水、餵食並檢查過濾器");
+        }
 
         /// <summary>場景中已有的魚（例如示範魚）計入活體庫存，擁有上限才會正確（AQ-118）。</summary>
         private void Start() => SyncLivestock();

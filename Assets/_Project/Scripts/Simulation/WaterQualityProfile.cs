@@ -97,5 +97,17 @@ namespace Aquarium.Simulation
         public float healthDecline = 0.02f;
         [Tooltip("健康往目標值恢復的速率（每小時比例）")]
         public float healthRecovery = 0.01f;
+
+        [Header("死亡（AQ-122）")]
+        [Tooltip("健康低於這個值就開始累計瀕死時間；回到門檻以上時歸零")]
+        [Range(0f, 0.5f)] public float deathHealth = 0.05f;
+        [Tooltip("健康持續低於門檻多少遊戲小時後死亡")]
+        [Min(0.25f)] public float deathHours = 24f;
+        [Tooltip("死魚留在缸中多少遊戲小時後移除")]
+        [Min(0f)] public float corpseHours = 6f;
+        [Tooltip("死魚至少在畫面上停留的實際秒數（時間加速時也看得到翻肚、沉底）")]
+        [Min(0f)] public float minCorpseSeconds = 20f;
+        [Tooltip("每條死魚每小時增加的養分（腐敗）")]
+        [Min(0f)] public float corpseNutrients = 0.01f;
     }
 }

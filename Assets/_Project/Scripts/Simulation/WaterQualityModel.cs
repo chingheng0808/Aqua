@@ -52,6 +52,8 @@ namespace Aquarium.Simulation
         public float Aeration;
         /// <summary>燈具的光照（0～1，含燈具等級；日夜週期的強度由 lightAt 在每一步取得）。</summary>
         public float LightScale;
+        /// <summary>缸中還沒移除的死魚條數（AQ-122），腐敗增加養分。</summary>
+        public float Corpses;
     }
 
     /// <summary>
@@ -70,7 +72,8 @@ namespace Aquarium.Simulation
 
             var n = s.nutrients;
             var a = s.algae;
-            var dn = p.wasteRate * load - n * (p.plantUptake * plants + p.algaeUptake * a + p.filterExport * filtration + p.nutrientDecay);
+            var dn = p.wasteRate * load + p.corpseNutrients * Mathf.Max(0f, input.Corpses)
+                     - n * (p.plantUptake * plants + p.algaeUptake * a + p.filterExport * filtration + p.nutrientDecay);
             // 藻類只吃超過門檻的養分：養分被壓低的缸（過濾、換水）幾乎不長藻。
             var available = Mathf.Max(0f, n - p.algaeNutrientThreshold) / Mathf.Max(1e-3f, 1f - p.algaeNutrientThreshold);
             var da = p.algaeGrowth * light * available * (1f - a) - a * (p.algaeDecay + p.plantCompetition * plants);

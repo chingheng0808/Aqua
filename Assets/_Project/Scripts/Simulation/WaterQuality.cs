@@ -143,12 +143,46 @@ namespace Aquarium.Simulation
                 WaterQualityModel.Step(ref state, inputs, profile, light, step);
                 var target = WaterQualityModel.HealthTarget(state, inputs, profile);
                 for (var i = 0; i < fishCount; i++)
-                    if (fish[i] != null)
-                        fish[i].Value = WaterQualityModel.StepHealth(fish[i].Value, target, fish[i].Hardiness, profile, step);
+                {
+                    var health = fish[i];
+                    if (health == null || health.Dead) continue;
+                    health.Value = WaterQualityModel.StepHealth(health.Value, target, health.Hardiness, profile, step);
+                    // 死亡（AQ-122）：健康持續低於門檻累計到 deathHours 就死亡；回到門檻以上時重新計算。
+                    health.LowHours = health.Value <= profile.deathHealth ? health.LowHours + step : 0f;
+                    if (health.LowHours >= profile.deathHours - 1e-4f)
+                    {
+                        FishCorpse.Kill(health, elapsedHours + step);
+                        fish[i] = null;
+                        inputs.FishLoad = Mathf.Max(0f, inputs.FishLoad - LoadOf(health));
+                        inputs.Corpses += 1f;
+                    }
+                }
+                // 死魚留在缸中的時間；到了而且畫面上已經停留夠久就移除。
+                foreach (var corpse in FishCorpse.All)
+                    if (corpse != null && corpse.School == school) corpse.HoursInTank += step;
                 stepClock = Mathf.Repeat(stepClock + step, 24f);
                 elapsedHours += step;
             }
+            RemoveDecayedCorpses();
         }
+
+        /// <summary>移除留在缸中超過 corpseHours、而且畫面上已停留 minCorpseSeconds 的死魚（AQ-122）。</summary>
+        private void RemoveDecayedCorpses()
+        {
+            var corpses = FishCorpse.All;
+            for (var i = corpses.Count - 1; i >= 0; i--)
+            {
+                var corpse = corpses[i];
+                if (corpse == null || corpse.School != school) continue;
+                if (corpse.HoursInTank >= profile.corpseHours && corpse.RealAge >= profile.minCorpseSeconds) corpse.Remove();
+            }
+        }
+
+        /// <summary>一條魚的生物負荷（體長相對於標準魚，已除以承載量）。</summary>
+        private float LoadOf(FishHealth health) =>
+            health.TryGetComponent<FishMotor>(out var motor) && motor.Profile != null
+                ? motor.Profile.BodyLength / profile.referenceBodyLength / profile.capacity
+                : 0f;
 
         /// <summary>水質被動作（餵食、換水、耗材、刷玻璃）改變時觸發（AQ-115）。</summary>
         public event Action<string> ActionApplied;
@@ -234,6 +268,9 @@ namespace Aquarium.Simulation
                     (hardscapeRoot == null || item.transform.IsChildOf(hardscapeRoot)))
                     wood += item.Pose.Scale;
             inputs.Wood = wood;
+            // 還沒移除的死魚（AQ-122）：腐敗增加養分。
+            foreach (var corpse in FishCorpse.All)
+                if (corpse != null && corpse.School == school) inputs.Corpses += 1f;
             return inputs;
         }
 

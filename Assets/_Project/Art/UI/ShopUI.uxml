@@ -2,6 +2,8 @@
     <!-- 商店 UI（AQ-108）：右上角的金錢與商店按鈕，以及分類瀏覽的商店面板。商品卡片由 ShopUI 依 ShopCatalog 填入。 -->
     <Style src="ShopUI.uss" />
     <ui:VisualElement name="shop-root" class="shop-root" picking-mode="Ignore">
+        <!-- 提示（AQ-122）：例如魚死亡，顯示幾秒後消失。 -->
+        <ui:Label name="shop-toast" class="shop-toast" picking-mode="Ignore" text="" />
         <ui:VisualElement name="shop-hud" class="shop-hud">
             <ui:Label name="shop-money" class="shop-money" text="0 元" />
             <ui:Button name="shop-open" class="shop-open" text="商店（B）" />

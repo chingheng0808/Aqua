@@ -11,6 +11,8 @@ namespace Aquarium.Fish
     {
         [Tooltip("0 = 非常虛弱、1 = 健康")]
         [Range(0f, 1f)] [SerializeField] private float health = 1f;
+        [Tooltip("健康持續低於死亡門檻的遊戲小時數（AQ-122）；回到門檻以上時歸零，累計到 WaterQualityProfile.deathHours 時死亡")]
+        [Min(0f)] [SerializeField] private float lowHours;
 
         public float Value
         {
@@ -18,9 +20,20 @@ namespace Aquarium.Fish
             set => health = Mathf.Clamp01(value);
         }
 
+        /// <summary>健康持續低於死亡門檻的遊戲小時數（AQ-122），存檔保存。</summary>
+        public float LowHours
+        {
+            get => lowHours;
+            set => lowHours = Mathf.Max(0f, value);
+        }
+
+        /// <summary>已經死亡（AQ-122）：不再由水質推進、不計入魚群。</summary>
+        public bool Dead { get; internal set; }
+
         // 魚群每幀讀取這個值（限制速度、傳給 shader，AQ-113）；在登記之後才加上時通知魚群。
         private void OnEnable()
         {
+            if (Dead) return;
             if (TryGetComponent<FishAgent>(out var agent) && agent.School != null) agent.School.AttachHealth(agent, this);
         }
 

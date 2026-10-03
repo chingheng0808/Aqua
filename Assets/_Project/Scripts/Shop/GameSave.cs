@@ -26,6 +26,8 @@ namespace Aquarium.Shop
         public float timeScale = 60f;
         public bool paused;
         public AquascapeLayout layout;
+        /// <summary>死亡紀錄（AQ-122）；舊存檔沒有這個欄位時為空。</summary>
+        public List<AquariumGame.DeathRecord> deaths = new List<AquariumGame.DeathRecord>();
 
         [Serializable]
         public struct InventoryEntry
@@ -44,6 +46,8 @@ namespace Aquarium.Shop
             public Quaternion rotation;
             public int seed;
             public float health;
+            /// <summary>健康持續低於死亡門檻的遊戲小時數（AQ-122）；舊存檔沒有這個欄位時為 0。</summary>
+            public float lowHours;
         }
     }
 
@@ -210,8 +214,10 @@ namespace Aquarium.Shop
                             rotation = fish.rotation,
                             seed = agent.Seed,
                             health = fish.TryGetComponent<FishHealth>(out var health) ? health.Value : 1f,
+                            lowHours = health != null ? health.LowHours : 0f,
                         });
                     }
+                data.deaths.AddRange(game.Deaths);
             }
             if (quality != null)
             {
@@ -270,6 +276,7 @@ namespace Aquarium.Shop
                     if (agent == null) { skipped++; continue; }
                     var health = agent.GetComponent<FishHealth>() ?? agent.gameObject.AddComponent<FishHealth>();
                     health.Value = entry.health;
+                    health.LowHours = entry.lowHours;
                 }
             }
 
@@ -302,6 +309,8 @@ namespace Aquarium.Shop
                     }
                     game.Inventory.SetCount(entry.id, entry.count);
                 }
+                game.Deaths.Clear();
+                if (data.deaths != null) game.Deaths.AddRange(data.deaths);
             }
             return skipped;
         }

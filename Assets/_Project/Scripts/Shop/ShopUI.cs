@@ -44,6 +44,9 @@ namespace Aquarium.Shop
         private Label moneyLabel;
         private Label panelMoneyLabel;
         private Label messageLabel;
+        private Label toast;
+        private float toastUntil;
+        private const float ToastSeconds = 7f;
         private Button openButton;
 
         private sealed class Card
@@ -90,6 +93,7 @@ namespace Aquarium.Shop
             {
                 game.Wallet.Changed += OnMoneyChanged;
                 game.Inventory.Changed += OnInventoryChanged;
+                game.Notice += ShowToast;
             }
             BuildUI();
             SetOpen(false);
@@ -115,8 +119,30 @@ namespace Aquarium.Shop
             {
                 game.Wallet.Changed -= OnMoneyChanged;
                 game.Inventory.Changed -= OnInventoryChanged;
+                game.Notice -= ShowToast;
             }
             IsOpen = false;
+        }
+
+        /// <summary>畫面上方的提示（AQ-122，例如魚死亡），顯示 ToastSeconds 秒。</summary>
+        public void ShowToast(string message)
+        {
+            if (toast == null) return;
+            toast.text = message;
+            toast.EnableInClassList("shop-visible", true);
+            toastUntil = Time.unscaledTime + ToastSeconds;
+        }
+
+        /// <summary>目前顯示中的提示；沒有時為空字串（驗證用）。</summary>
+        public string Toast => toast != null && toast.ClassListContains("shop-visible") ? toast.text : string.Empty;
+
+        private void Update()
+        {
+            if (toast != null && toastUntil > 0f && Time.unscaledTime >= toastUntil)
+            {
+                toast.EnableInClassList("shop-visible", false);
+                toastUntil = 0f;
+            }
         }
 
         private void OnToggle(InputAction.CallbackContext context) => SetOpen(!IsOpen);
@@ -217,6 +243,7 @@ namespace Aquarium.Shop
             moneyLabel = root.Q<Label>("shop-money");
             panelMoneyLabel = root.Q<Label>("shop-panel-money");
             messageLabel = root.Q<Label>("shop-message");
+            toast = root.Q<Label>("shop-toast");
             openButton = root.Q<Button>("shop-open");
             if (openButton != null)
             {

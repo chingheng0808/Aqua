@@ -47,3 +47,8 @@ MonoBehaviour:
   hardinessSpread: 0.1
   healthDecline: 0.02
   healthRecovery: 0.01
+  deathHealth: 0.05
+  deathHours: 24
+  corpseHours: 6
+  minCorpseSeconds: 20
+  corpseNutrients: 0.01
