@@ -66,18 +66,20 @@ namespace Aquarium.Editor.Setup
                 serialized.FindProperty("iridescenceStrength").floatValue = 1.3f;
                 serialized.ApplyModifiedPropertiesWithoutUndo();
                 Invoke(appearance, "OnValidate");
-                Invoke(motor, "PushToShader", 1f, 0.004f, 0f);
+                // 反射呼叫要傳齊所有參數，包含預設值的健康（AQ-113）。
+                Invoke(motor, "PushToShader", 1f, 0.004f, 0f, 1f);
                 var block = new MaterialPropertyBlock();
                 renderer.GetPropertyBlock(block);
                 Require(block.GetColor("_BaseColor") == new Color(0.1f, 0.4f, 0.9f), "外觀的色調沒有寫進逐魚參數");
                 Require(Mathf.Abs(block.GetVector("_IridescenceParams").x - 1.3f) < 1e-5f, "虹彩強度沒有寫進逐魚參數");
                 Require(block.GetFloat("_Amplitude") > 0f, "寫入外觀後擺動參數沒有照常寫入");
+                Require(Mathf.Abs(block.GetFloat("_Health") - 1f) < 1e-5f, "健康沒有寫進逐魚參數");
 
                 serialized.Update();
                 serialized.FindProperty("tint").colorValue = new Color(0.8f, 0.3f, 0.2f);
                 serialized.ApplyModifiedPropertiesWithoutUndo();
                 Invoke(appearance, "OnValidate");
-                Invoke(motor, "PushToShader", 1.1f, 0.004f, 0f);
+                Invoke(motor, "PushToShader", 1.1f, 0.004f, 0f, 1f);
                 renderer.GetPropertyBlock(block);
                 Require(block.GetColor("_BaseColor") == new Color(0.8f, 0.3f, 0.2f), "修改外觀後逐魚參數沒有即時更新");
                 Require(material.GetColor("_BaseColor") == materialColor, "外觀修改了共用材質");
