@@ -32,3 +32,7 @@ MonoBehaviour:
   growthHours: 336
   lightRequirement: 0.3
   nutrientRequirement: 0.02
+  trimmableBelow: 0.2
+  trimmedImmaturity: 0.5
+  propagation: 0
+  yieldPerTrim: 1

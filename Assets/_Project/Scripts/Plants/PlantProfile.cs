@@ -23,6 +23,17 @@ namespace Aquarium.Plants
     /// uv0 = 葉面座標；uv1 = (相對高度 0 根～1 頂, 每片葉的隨機值, 部位 0 莖／1 葉, 沿葉長位置 0 基部～1 葉尖)；
     /// color.rgb = 底色，color.a = 葉片厚度（透光用，越薄越透）。原點在根部，+Y 朝上，單位公尺。
     /// </summary>
+    /// <summary>修剪時的繁殖方式（AQ-133）。</summary>
+    public enum PlantPropagation
+    {
+        /// <summary>只修剪、不產生可種植的部分（苦草、莫絲）。</summary>
+        None,
+        /// <summary>剪下的頂芽當插枝（有莖草）。</summary>
+        Cuttings,
+        /// <summary>分株（草皮的走莖）。</summary>
+        Division,
+    }
+
     [CreateAssetMenu(fileName = "PlantProfile", menuName = "Aquarium/Plant Profile")]
     public sealed class PlantProfile : ScriptableObject
     {
@@ -68,6 +79,16 @@ namespace Aquarium.Plants
         [Tooltip("需要的水中養分（WaterQualityState.nutrients）")]
         [Min(0.001f)] [SerializeField] private float nutrientRequirement = 0.05f;
 
+        [Header("修剪與繁殖（AQ-133）")]
+        [Tooltip("生長進度剩不到這個比例（immaturity ≤ 這個值，0 = 成株）才能修剪")]
+        [Range(0f, 1f)] [SerializeField] private float trimmableBelow = 0.15f;
+        [Tooltip("修剪後回到的生長進度（immaturity）；之後依生長條件再長回來")]
+        [Range(0f, 1f)] [SerializeField] private float trimmedImmaturity = 0.55f;
+        [Tooltip("修剪時的繁殖方式：有莖草剪下插枝、草皮分株、其餘不產生")]
+        [SerializeField] private PlantPropagation propagation = PlantPropagation.None;
+        [Tooltip("每修剪一株得到的可種植數量（插枝或分株）")]
+        [Min(0)] [SerializeField] private int yieldPerTrim = 1;
+
         public string DisplayName => displayName;
         public PlantKind Kind => kind;
         public bool Epiphyte => epiphyte;
@@ -85,6 +106,14 @@ namespace Aquarium.Plants
         public float GrowthHours => growthHours;
         public float LightRequirement => lightRequirement;
         public float NutrientRequirement => nutrientRequirement;
+        public float TrimmableBelow => trimmableBelow;
+        public float TrimmedImmaturity => trimmedImmaturity;
+        public PlantPropagation Propagation => propagation;
+        /// <summary>每修剪一株得到的可種植數量；不繁殖的物種為 0。</summary>
+        public int YieldPerTrim => propagation == PlantPropagation.None ? 0 : yieldPerTrim;
+
+        /// <summary>這個生長進度能不能修剪（修剪後一定比現在矮）。</summary>
+        public bool CanTrim(float immaturity) => immaturity <= trimmableBelow && trimmedImmaturity > immaturity;
         public int VariantCount => variants != null ? variants.Length : 0;
     }
 }

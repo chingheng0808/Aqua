@@ -50,6 +50,11 @@ namespace Aquarium.Editor.Setup
             serialized.FindProperty("growthHours").floatValue = 120f;
             serialized.FindProperty("lightRequirement").floatValue = 0.8f;
             serialized.FindProperty("nutrientRequirement").floatValue = 0.05f;
+            // 修剪與繁殖（AQ-133）：有莖草：剪下頂芽當插枝。
+            serialized.FindProperty("trimmableBelow").floatValue = 0.15f;
+            serialized.FindProperty("trimmedImmaturity").floatValue = 0.55f;
+            serialized.FindProperty("propagation").enumValueIndex = (int)PlantPropagation.Cuttings;
+            serialized.FindProperty("yieldPerTrim").intValue = 1;
             serialized.FindProperty("material").objectReferenceValue = material;
             serialized.ApplyModifiedPropertiesWithoutUndo();
             EditorUtility.SetDirty(rotala);
@@ -73,6 +78,11 @@ namespace Aquarium.Editor.Setup
             serialized.FindProperty("growthHours").floatValue = 168f;
             serialized.FindProperty("lightRequirement").floatValue = 0.6f;
             serialized.FindProperty("nutrientRequirement").floatValue = 0.03f;
+            // 修剪與繁殖（AQ-133）：苦草：只剪短老葉，靠走莖自己蔓延，不產生插枝。
+            serialized.FindProperty("trimmableBelow").floatValue = 0.15f;
+            serialized.FindProperty("trimmedImmaturity").floatValue = 0.4f;
+            serialized.FindProperty("propagation").enumValueIndex = (int)PlantPropagation.None;
+            serialized.FindProperty("yieldPerTrim").intValue = 1;
             serialized.FindProperty("material").objectReferenceValue = material;
             serialized.ApplyModifiedPropertiesWithoutUndo();
             EditorUtility.SetDirty(vallisneria);
@@ -97,6 +107,11 @@ namespace Aquarium.Editor.Setup
             serialized.FindProperty("growthHours").floatValue = 240f;
             serialized.FindProperty("lightRequirement").floatValue = 1.2f;
             serialized.FindProperty("nutrientRequirement").floatValue = 0.08f;
+            // 修剪與繁殖（AQ-133）：草皮：修剪後可以分株。
+            serialized.FindProperty("trimmableBelow").floatValue = 0.2f;
+            serialized.FindProperty("trimmedImmaturity").floatValue = 0.5f;
+            serialized.FindProperty("propagation").enumValueIndex = (int)PlantPropagation.Division;
+            serialized.FindProperty("yieldPerTrim").intValue = 1;
             serialized.FindProperty("material").objectReferenceValue = material;
             serialized.ApplyModifiedPropertiesWithoutUndo();
             EditorUtility.SetDirty(eleocharis);
@@ -123,6 +138,11 @@ namespace Aquarium.Editor.Setup
             serialized.FindProperty("growthHours").floatValue = 336f;
             serialized.FindProperty("lightRequirement").floatValue = 0.3f;
             serialized.FindProperty("nutrientRequirement").floatValue = 0.02f;
+            // 修剪與繁殖（AQ-133）：莫絲：修剪只是整形，碎片不另外計入庫存。
+            serialized.FindProperty("trimmableBelow").floatValue = 0.2f;
+            serialized.FindProperty("trimmedImmaturity").floatValue = 0.5f;
+            serialized.FindProperty("propagation").enumValueIndex = (int)PlantPropagation.None;
+            serialized.FindProperty("yieldPerTrim").intValue = 1;
             serialized.FindProperty("material").objectReferenceValue = material;
             serialized.ApplyModifiedPropertiesWithoutUndo();
             EditorUtility.SetDirty(moss);

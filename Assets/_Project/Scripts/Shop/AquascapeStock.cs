@@ -84,6 +84,14 @@ namespace Aquarium.Shop
             return product != null && game.Inventory.Count(product.Id) > 0;
         }
 
+        public void Grant(ScriptableObject profile, int amount)
+        {
+            var product = ProductOf(profile);
+            if (product == null || amount == 0) return;
+            if (amount > 0) game.Inventory.Add(product.Id, amount);
+            else game.Inventory.SetCount(product.Id, Mathf.Max(0, game.Inventory.Count(product.Id) + amount));
+        }
+
         public int Available(ScriptableObject profile)
         {
             var product = ProductOf(profile);

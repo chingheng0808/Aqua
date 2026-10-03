@@ -14,6 +14,7 @@ namespace Aquarium.Aquascape
     /// Ctrl＋拖曳擦除同一種水草，Ctrl＋Shift 擦除所有水草。滾輪調半徑（1～10 cm），Shift＋滾輪調密度。
     /// 附生水草（AQ-75，例如莫絲）只種在造景物表面：在游標所在表面的切平面上撒點、沿法線投射回同一個造景物，
     /// 以三維距離檢查間距；游標在造景物上時橡皮擦也改用三維距離。
+    /// Alt（Option）＋拖曳修剪（AQ-133）：範圍內接近成株的同種水草變矮，有莖草得到插枝、草皮得到分株，加進庫存；＋Shift 修剪所有水草。
     /// </summary>
     [DisallowMultipleComponent]
     public sealed class AquascapePlantBrush : MonoBehaviour
@@ -39,7 +40,8 @@ namespace Aquarium.Aquascape
         private bool hasLastDab;
         private Vector3 lastDab;
         private float scrollAccumulator;
-        private InputAction pointAction, primaryAction, scrollAction, shiftAction, ctrlAction;
+        private InputAction pointAction, primaryAction, scrollAction, shiftAction, ctrlAction, altAction;
+        private int strokeTrimmed, strokeYield;
 
         public bool IsPainting => painting;
 
@@ -79,6 +81,7 @@ namespace Aquarium.Aquascape
                 Scroll = scrollAction.ReadValue<Vector2>().y,
                 Shift = shiftAction.IsPressed(),
                 Ctrl = ctrlAction.IsPressed(),
+                Alt = altAction != null && altAction.IsPressed(),
             });
         }
 
@@ -92,6 +95,7 @@ namespace Aquarium.Aquascape
             scrollAction = map.FindAction("Scroll");
             shiftAction = map.FindAction("Shift");
             ctrlAction = map.FindAction("Ctrl");
+            altAction = map.FindAction("Alt");
             return pointAction != null;
         }
 
@@ -118,18 +122,24 @@ namespace Aquarium.Aquascape
             RaycastHit hit = default;
             HardscapeObject hitObject = null;
             var hasHit = !input.OverUI && HardscapeObject.Raycast(input.Ray, 10f, null, out hit, out _, out hitObject);
-            UpdateRing(hasHit, hasHit ? hit.point : Vector3.zero, hitObject != null ? hit.normal : Vector3.up, hitObject != null, input.Ctrl);
+            UpdateRing(hasHit, hasHit ? hit.point : Vector3.zero, hitObject != null ? hit.normal : Vector3.up, hitObject != null, input.Ctrl || input.Alt);
 
             if (input.PrimaryDown && hasHit && !painting)
             {
                 operations.BeginStroke();
                 painting = true;
                 hasLastDab = false;
+                strokeTrimmed = strokeYield = 0;
             }
             if (painting && input.PrimaryHeld && hasHit &&
                 (!hasLastDab || (hit.point - lastDab).sqrMagnitude > Sq(mode.BrushRadius * dabSpacing)))
             {
-                if (input.Ctrl) Erase(hit.point, mode.BrushRadius, input.Shift ? null : profile, onHardscape: hitObject != null);
+                if (input.Alt)
+                {
+                    strokeTrimmed += Trim(hit.point, mode.BrushRadius, input.Shift ? null : profile, out var yield, onHardscape: hitObject != null);
+                    strokeYield += yield;
+                }
+                else if (input.Ctrl) Erase(hit.point, mode.BrushRadius, input.Shift ? null : profile, onHardscape: hitObject != null);
                 else if (profile.Epiphyte) { if (hitObject != null) PaintAttached(profile, hitObject, hit.point, hit.normal, mode.BrushRadius, mode.BrushDensity); }
                 else Paint(profile, hit.point, mode.BrushRadius, mode.BrushDensity);
                 lastDab = hit.point;
@@ -140,9 +150,15 @@ namespace Aquarium.Aquascape
                 operations.EndStroke();
                 painting = false;
             }
+            if (input.Alt)
+            {
+                mode.SetToolStatus($"修剪（{(input.Shift ? "所有水草" : profile.DisplayName)}）｜半徑 {mode.BrushRadius * 100f:F1} cm｜" +
+                                   (strokeTrimmed > 0 ? $"這一筆修剪 {strokeTrimmed} 株、得到插枝或分株 {strokeYield}" : "接近成株的水草才能修剪") + "｜放開 Alt 回到筆刷");
+                return;
+            }
             mode.SetToolStatus(input.Ctrl
                 ? $"橡皮擦（{(input.Shift ? "所有水草" : profile.DisplayName)}）｜半徑 {mode.BrushRadius * 100f:F1} cm｜放開 Ctrl 回到筆刷"
-                : $"筆刷：{profile.DisplayName}{(profile.Epiphyte ? "（附生：刷在石頭或沉木上）" : string.Empty)}｜半徑 {mode.BrushRadius * 100f:F1} cm、密度 {mode.BrushDensity:P0}｜滾輪調半徑、Shift＋滾輪調密度｜Ctrl 擦除（＋Shift 全部）");
+                : $"筆刷：{profile.DisplayName}{(profile.Epiphyte ? "（附生：刷在石頭或沉木上）" : string.Empty)}｜半徑 {mode.BrushRadius * 100f:F1} cm、密度 {mode.BrushDensity:P0}｜滾輪調半徑、Shift＋滾輪調密度｜Ctrl 擦除（＋Shift 全部）｜Alt 修剪");
         }
 
         /// <summary>在圓內撒點：只種在底砂上，避開造景物，並與既有水草保持間距。回傳種下的數量。</summary>
@@ -219,6 +235,17 @@ namespace Aquarium.Aquascape
             var count = query.Count;
             if (count > 0) operations.RemovePlants(query);
             return count;
+        }
+
+        /// <summary>
+        /// 修剪範圍內的水草（AQ-133）；only 為 null 時修剪所有物種，判斷距離的方式與橡皮擦相同。
+        /// 回傳修剪的株數，yield 為得到的插枝或分株數量。
+        /// </summary>
+        public int Trim(Vector3 center, float radius, PlantProfile only, out int yield, bool onHardscape = false)
+        {
+            if (onHardscape) operations.Plants.QuerySphere(center, radius, query, only);
+            else operations.Plants.QueryRadius(center, radius, query, only);
+            return operations.TrimPlants(query, out yield);
         }
 
         private static bool UnderHardscape(Vector3 point)

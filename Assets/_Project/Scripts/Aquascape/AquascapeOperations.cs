@@ -16,6 +16,40 @@ namespace Aquarium.Aquascape
         PaintPlants,
         /// <summary>橡皮擦一筆：移除的水草（AQ-69）。</summary>
         ErasePlants,
+        /// <summary>修剪一筆（AQ-133）：水草變矮，可能得到插枝或分株。</summary>
+        TrimPlants,
+    }
+
+    /// <summary>一筆修剪的內容（AQ-133）：每株修剪前後的生長進度，以及得到的插枝或分株（復原時收回）。</summary>
+    public sealed class PlantTrim
+    {
+        public readonly List<PlantInstance> Plants = new List<PlantInstance>();
+        public readonly List<float> Before = new List<float>();
+        public readonly List<float> After = new List<float>();
+        public readonly List<PlantProfile> GrantProfiles = new List<PlantProfile>();
+        public readonly List<int> GrantAmounts = new List<int>();
+
+        public int Yield
+        {
+            get
+            {
+                var total = 0;
+                foreach (var amount in GrantAmounts) total += amount;
+                return total;
+            }
+        }
+
+        public void AddGrant(PlantProfile profile, int amount)
+        {
+            if (amount <= 0) return;
+            var index = GrantProfiles.IndexOf(profile);
+            if (index >= 0) GrantAmounts[index] += amount;
+            else
+            {
+                GrantProfiles.Add(profile);
+                GrantAmounts.Add(amount);
+            }
+        }
     }
 
     /// <summary>一筆完成的造景操作：前後姿態足以復原或重做（AQ-70），也供存檔（AQ-71）。</summary>
@@ -34,11 +68,14 @@ namespace Aquarium.Aquascape
         public readonly PlantInstance[] RemovedPlants;
         /// <summary>水草資料所屬 PlantField 的物種清單快照（PlantInstance.species 的索引對象）。</summary>
         public readonly PlantField Field;
+        /// <summary>修剪的內容（AQ-133）；其他操作為 null。</summary>
+        public readonly PlantTrim Trim;
 
         public AquascapeOperation(AquascapeOperationKind kind, HardscapeObject target, HardscapeProfile profile,
             HardscapePose before, HardscapePose after, PlantField field = null,
-            PlantInstance[] addedPlants = null, PlantInstance[] removedPlants = null, int targetId = 0)
+            PlantInstance[] addedPlants = null, PlantInstance[] removedPlants = null, int targetId = 0, PlantTrim trim = null)
         {
+            Trim = trim;
             Kind = kind;
             Target = target;
             TargetId = targetId != 0 ? targetId : target != null ? target.Id : 0;
@@ -52,7 +89,7 @@ namespace Aquarium.Aquascape
 
         /// <summary>同一筆紀錄改指向另一個物件（復原或重做重新建立造景物後使用）。</summary>
         public AquascapeOperation WithTarget(HardscapeObject target) =>
-            new AquascapeOperation(Kind, target, Profile, Before, After, Field, AddedPlants, RemovedPlants, TargetId);
+            new AquascapeOperation(Kind, target, Profile, Before, After, Field, AddedPlants, RemovedPlants, TargetId, Trim);
     }
 
     /// <summary>
@@ -77,6 +114,7 @@ namespace Aquarium.Aquascape
         private readonly List<int> query = new List<int>();
         private readonly List<PlantInstance> strokeAdded = new List<PlantInstance>();
         private readonly List<PlantInstance> strokeRemoved = new List<PlantInstance>();
+        private PlantTrim strokeTrim;
         private bool inStroke;
 
         private HardscapeObject gestureTarget;
@@ -212,6 +250,40 @@ namespace Aquarium.Aquascape
             lastDepleted = null;
             strokeAdded.Clear();
             strokeRemoved.Clear();
+            strokeTrim = null;
+        }
+
+        /// <summary>
+        /// 修剪指定索引的水草（AQ-133）：能修剪的（接近成株）回到物種設定的生長進度，依繁殖方式得到插枝或分株、加進庫存。
+        /// 回傳修剪的株數；yield 為這次得到的可種植數量。筆刷中合成一筆紀錄，否則立即記錄。
+        /// </summary>
+        public int TrimPlants(List<int> indices, out int yield)
+        {
+            yield = 0;
+            if (plants == null || indices.Count == 0) return 0;
+            var trim = inStroke ? strokeTrim ??= new PlantTrim() : new PlantTrim();
+            var trimmed = 0;
+            foreach (var index in indices)
+            {
+                var instance = plants[index];
+                var profile = instance.species >= 0 && instance.species < plants.Species.Count ? plants.Species[instance.species] : null;
+                if (profile == null || !profile.CanTrim(instance.immaturity)) continue;
+                trim.Plants.Add(instance);
+                trim.Before.Add(instance.immaturity);
+                trim.After.Add(profile.TrimmedImmaturity);
+                plants.SetImmaturity(index, profile.TrimmedImmaturity);
+                var amount = profile.YieldPerTrim;
+                if (amount > 0)
+                {
+                    trim.AddGrant(profile, amount);
+                    Stock?.Grant(profile, amount);
+                    yield += amount;
+                }
+                trimmed++;
+            }
+            if (!inStroke && trimmed > 0)
+                Performed?.Invoke(new AquascapeOperation(AquascapeOperationKind.TrimPlants, null, null, default, default, plants, trim: trim));
+            return trimmed;
         }
 
         public int AddPlant(PlantProfile profile, int variant, Vector3 position, float yaw, float scale, float tint)
@@ -261,8 +333,12 @@ namespace Aquarium.Aquascape
             if (strokeRemoved.Count > 0)
                 Performed?.Invoke(new AquascapeOperation(AquascapeOperationKind.ErasePlants, null, null, default, default,
                     plants, null, strokeRemoved.ToArray()));
+            if (strokeTrim != null && strokeTrim.Plants.Count > 0)
+                Performed?.Invoke(new AquascapeOperation(AquascapeOperationKind.TrimPlants, null, null, default, default,
+                    plants, trim: strokeTrim));
             strokeAdded.Clear();
             strokeRemoved.Clear();
+            strokeTrim = null;
         }
 
         private static bool Same(HardscapePose a, HardscapePose b) =>

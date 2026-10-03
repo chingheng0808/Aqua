@@ -138,6 +138,10 @@ namespace Aquarium.Aquascape
                 case AquascapeOperationKind.ErasePlants:
                     RestorePlants(operation.Field, operation.RemovedPlants);
                     return operation;
+                case AquascapeOperationKind.TrimPlants:
+                    // 水草長回修剪前的高度，並收回得到的插枝或分株（AQ-133）。
+                    ApplyTrim(operation, revert: true);
+                    return operation;
             }
             return operation;
         }
@@ -163,8 +167,28 @@ namespace Aquarium.Aquascape
                 case AquascapeOperationKind.ErasePlants:
                     RemovePlants(operation.Field, operation.RemovedPlants);
                     return operation;
+                case AquascapeOperationKind.TrimPlants:
+                    ApplyTrim(operation, revert: false);
+                    return operation;
             }
             return operation;
+        }
+
+        /// <summary>修剪的復原或重做（AQ-133）：每株設回前或後的生長進度，庫存收回或再給一次同樣的數量。</summary>
+        private void ApplyTrim(AquascapeOperation operation, bool revert)
+        {
+            var trim = operation.Trim;
+            var field = operation.Field;
+            if (trim == null || field == null) return;
+            for (var i = 0; i < trim.Plants.Count; i++)
+            {
+                var index = field.FindIndex(trim.Plants[i]);
+                if (index >= 0) field.SetImmaturity(index, revert ? trim.Before[i] : trim.After[i]);
+            }
+            var stock = operations != null ? operations.Stock : null;
+            if (stock == null) return;
+            for (var i = 0; i < trim.GrantProfiles.Count; i++)
+                stock.Grant(trim.GrantProfiles[i], revert ? -trim.GrantAmounts[i] : trim.GrantAmounts[i]);
         }
 
         /// <summary>依 Profile 與姿態重建造景物，並把兩個堆疊中指向舊物件的紀錄改指向新物件。</summary>
@@ -236,6 +260,9 @@ namespace Aquarium.Aquascape
                 case AquascapeOperationKind.ReposeHardscape: return $"調整{name}";
                 case AquascapeOperationKind.DeleteHardscape: return $"刪除{name}";
                 case AquascapeOperationKind.PaintPlants: return $"種植 {operation.AddedPlants.Length} 株水草";
+                case AquascapeOperationKind.TrimPlants:
+                    var yield = operation.Trim != null ? operation.Trim.Yield : 0;
+                    return $"修剪 {operation.Trim?.Plants.Count ?? 0} 株水草{(yield > 0 ? $"（插枝或分株 {yield}）" : string.Empty)}";
                 default: return $"擦除 {operation.RemovedPlants.Length} 株水草";
             }
         }

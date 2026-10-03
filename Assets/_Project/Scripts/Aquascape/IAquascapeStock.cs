@@ -15,6 +15,11 @@ namespace Aquarium.Aquascape
         /// <summary>還能放幾件或種幾株（擁有數減去缸中已有的數量，不為負）。</summary>
         int Available(ScriptableObject profile);
 
+        /// <summary>
+        /// 修剪得到插枝或分株（AQ-133）：增加擁有數；amount 為負時收回（復原修剪），擁有數不低於 0。
+        /// </summary>
+        void Grant(ScriptableObject profile, int amount);
+
         /// <summary>擁有的內容改變（例如買了新的商品）。</summary>
         event Action Changed;
     }
