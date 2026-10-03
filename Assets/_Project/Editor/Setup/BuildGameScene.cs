@@ -113,6 +113,19 @@ namespace Aquarium.Editor.Setup
             shop.AddComponent<MaintenanceUI>().Configure(game, maintenance,
                 AssetDatabase.LoadAssetAtPath<InputActionAsset>(BuildAquascapeAssets.InputActionsPath), document);
 
+            // 畫質與幀率設定（AQ-123）：燈具陰影與光柱依畫質調整；設定面板與商店共用同一份 UIDocument。
+            var lamps = new System.Collections.Generic.List<Light>();
+            foreach (var light in Object.FindObjectsByType<Light>())
+                if (light.type == LightType.Spot && light.shadows != LightShadows.None) lamps.Add(light);
+            lamps.Sort((a, b) => string.CompareOrdinal(a.name, b.name));
+            var shafts = Object.FindAnyObjectByType<Aquarium.Water.LightShafts>();
+            var graphicsObject = new GameObject("GraphicsSettings");
+            graphicsObject.transform.SetParent(root.transform, false);
+            var graphics = graphicsObject.AddComponent<Aquarium.Settings.PlayerGraphicsSettings>();
+            graphics.Configure(lamps.ToArray(), shafts != null ? shafts.gameObject : null);
+            shop.AddComponent<Aquarium.Settings.GraphicsSettingsUI>().Configure(graphics, shop.GetComponent<MaintenanceUI>(),
+                AssetDatabase.LoadAssetAtPath<InputActionAsset>(BuildAquascapeAssets.InputActionsPath), document);
+
             // 遊戲存讀檔（AQ-116）：造景一起存在遊戲存檔裡，關閉 Game 場景的造景存檔（layout.json 留給 Aquascape／Showcase）。
             var aquascapeSave = Object.FindAnyObjectByType<Aquarium.Aquascape.AquascapeSave>();
             if (aquascapeSave != null) aquascapeSave.enabled = false;

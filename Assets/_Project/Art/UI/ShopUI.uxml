@@ -6,6 +6,7 @@
             <ui:Label name="shop-money" class="shop-money" text="0 元" />
             <ui:Button name="shop-open" class="shop-open" text="商店（B）" />
             <ui:Button name="maint-open" class="shop-open maint-open" text="維護（M）" />
+            <ui:Button name="settings-open" class="shop-open maint-open" text="設定（O）" />
         </ui:VisualElement>
         <!-- 維護面板（AQ-115）：水質狀態、耗材與維護動作。內容由 MaintenanceUI 填入。 -->
         <ui:VisualElement name="maint-panel" class="maint-panel">
@@ -21,6 +22,19 @@
             <ui:Button name="maint-water" class="shop-buy maint-action" text="換水" />
             <ui:Button name="maint-glass" class="shop-buy maint-action" text="刷玻璃" />
             <ui:Label name="maint-message" class="shop-message maint-message" text="" />
+        </ui:VisualElement>
+        <!-- 畫質與幀率設定（AQ-123）：選項由 GraphicsSettingsUI 填入。 -->
+        <ui:VisualElement name="settings-panel" class="maint-panel">
+            <ui:VisualElement class="shop-header">
+                <ui:Label text="設定" class="shop-title" />
+                <ui:Button name="settings-close" class="shop-close" text="關閉（O）" />
+            </ui:VisualElement>
+            <ui:Label text="畫質" class="maint-section" />
+            <ui:VisualElement name="settings-quality" class="shop-tabs settings-options" />
+            <ui:Label text="幀率上限" class="maint-section" />
+            <ui:VisualElement name="settings-framerate" class="shop-tabs settings-options" />
+            <ui:Label name="settings-fps" class="settings-fps" text="" />
+            <ui:Label text="主機發熱或耗電時，降低畫質或把幀率上限設為 30。" class="shop-message maint-message settings-hint" />
         </ui:VisualElement>
         <ui:VisualElement name="shop-panel" class="shop-panel">
             <ui:VisualElement class="shop-header">
