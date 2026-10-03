@@ -8,6 +8,7 @@
             <ui:Label name="shop-money" class="shop-money" text="0 元" />
             <ui:Button name="shop-open" class="shop-open" text="商店（B）" />
             <ui:Button name="maint-open" class="shop-open maint-open" text="維護（M）" />
+            <ui:Button name="comm-open" class="shop-open maint-open" text="委託（J）" />
             <ui:Button name="settings-open" class="shop-open maint-open" text="設定（O）" />
         </ui:VisualElement>
         <!-- 維護面板（AQ-115）：水質狀態、耗材與維護動作。內容由 MaintenanceUI 填入。 -->
@@ -33,6 +34,14 @@
             <ui:Button name="maint-glass" class="shop-buy maint-action" text="刷玻璃" />
             <ui:Label name="maint-message" class="shop-message maint-message" text="" />
             </ui:ScrollView>
+        </ui:VisualElement>
+        <!-- 委託（AQ-128）：清單由 CommissionUI 填入，畫面左側。 -->
+        <ui:VisualElement name="comm-panel" class="comm-panel">
+            <ui:VisualElement class="shop-header">
+                <ui:Label text="委託" class="shop-title" />
+                <ui:Button name="comm-close" class="shop-close" text="關閉（J）" />
+            </ui:VisualElement>
+            <ui:ScrollView name="comm-list" class="maint-scroll" />
         </ui:VisualElement>
         <!-- 畫質與幀率設定（AQ-123）：選項由 GraphicsSettingsUI 填入。 -->
         <ui:VisualElement name="settings-panel" class="maint-panel">

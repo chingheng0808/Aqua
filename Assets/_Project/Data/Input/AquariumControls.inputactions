@@ -132,6 +132,15 @@
                     "initialStateCheck": false
                 },
                 {
+                    "name": "ToggleCommissions",
+                    "type": "Button",
+                    "id": "3e1b13b3-d03f-5197-93ae-87c00b1ce3ef",
+                    "expectedControlType": "Button",
+                    "processors": "",
+                    "interactions": "",
+                    "initialStateCheck": false
+                },
+                {
                     "name": "ToggleSettings",
                     "type": "Button",
                     "id": "b2826568-b756-53cf-b1f5-832a65d2cf01",
@@ -304,6 +313,17 @@
                     "processors": "",
                     "groups": "",
                     "action": "ToggleSettings",
+                    "isComposite": false,
+                    "isPartOfComposite": false
+                },
+                {
+                    "name": "",
+                    "id": "b99000cf-4eaf-549e-bdc3-df2af410e417",
+                    "path": "<Keyboard>/j",
+                    "interactions": "",
+                    "processors": "",
+                    "groups": "",
+                    "action": "ToggleCommissions",
                     "isComposite": false,
                     "isPartOfComposite": false
                 }

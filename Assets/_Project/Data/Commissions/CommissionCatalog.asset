@@ -1,0 +1,21 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: db1c2233d7caf472ca7136908722d9b8, type: 3}
+  m_Name: CommissionCatalog
+  m_EditorClassIdentifier: Aquarium.Runtime::Aquarium.Shop.CommissionCatalog
+  commissions:
+  - {fileID: 11400000, guid: 26aed51ada6c64edaaeea53ff6b236d6, type: 2}
+  - {fileID: 11400000, guid: b8f965e575c824b6cb28bfd146270d4f, type: 2}
+  - {fileID: 11400000, guid: dcb5eef46c8e1443db33e23b8d0e73cb, type: 2}
+  - {fileID: 11400000, guid: 098ad2f68efbb4faab01b51e4ee36d23, type: 2}
+  - {fileID: 11400000, guid: ef760614e14a8431dab20601cf7ed47d, type: 2}
+  - {fileID: 11400000, guid: f6a180aa6aea74360b28762610e15772, type: 2}

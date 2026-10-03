@@ -132,11 +132,21 @@ namespace Aquarium.Editor.Setup
             shop.AddComponent<Aquarium.Settings.GraphicsSettingsUI>().Configure(graphics, shop.GetComponent<MaintenanceUI>(),
                 AssetDatabase.LoadAssetAtPath<InputActionAsset>(BuildAquascapeAssets.InputActionsPath), document);
 
+            // 委託（AQ-128）：依評分、缸中數量與維護動作追蹤進度，完成後在左側面板領取獎勵。
+            if (AssetDatabase.LoadAssetAtPath<CommissionCatalog>(BuildCommissions.CatalogPath) == null) BuildCommissions.Run();
+            var board = root.AddComponent<CommissionBoard>();
+            board.Configure(AssetDatabase.LoadAssetAtPath<CommissionCatalog>(BuildCommissions.CatalogPath), game, waterQuality,
+                quality.GetComponent<Aquarium.Simulation.AquariumRatingMonitor>(), Object.FindAnyObjectByType<Aquarium.Plants.PlantField>());
+            shop.AddComponent<CommissionUI>().Configure(board,
+                AssetDatabase.LoadAssetAtPath<InputActionAsset>(BuildAquascapeAssets.InputActionsPath), document);
+
             // 遊戲存讀檔（AQ-116）：造景一起存在遊戲存檔裡，關閉 Game 場景的造景存檔（layout.json 留給 Aquascape／Showcase）。
             var aquascapeSave = Object.FindAnyObjectByType<Aquarium.Aquascape.AquascapeSave>();
             if (aquascapeSave != null) aquascapeSave.enabled = false;
-            root.AddComponent<GameSave>().Configure(game, waterQuality, dayCycle, aquascape, operations,
+            var gameSave = root.AddComponent<GameSave>();
+            gameSave.Configure(game, waterQuality, dayCycle, aquascape, operations,
                 Object.FindAnyObjectByType<Aquarium.Aquascape.AquascapeHistory>());
+            gameSave.SetCommissions(board);
 
             Debug.Log("[AQ-110] 水質模型已加入（" + WaterQualityProfilePath + "）。");
             Debug.Log("[AQ-108] Build Game Scene：遊戲狀態與商店 UI 已建立；Play 後按 B 開啟商店。");

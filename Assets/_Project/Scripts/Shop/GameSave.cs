@@ -13,7 +13,8 @@ namespace Aquarium.Shop
     [Serializable]
     public sealed class GameSaveData
     {
-        public const int CurrentVersion = 1;
+        /// <summary>2：加入委託進度（AQ-128）。版本 1 的存檔照常載入，委託從頭開始。</summary>
+        public const int CurrentVersion = 2;
 
         public int version = CurrentVersion;
         public string savedAt;
@@ -28,6 +29,8 @@ namespace Aquarium.Shop
         public AquascapeLayout layout;
         /// <summary>死亡紀錄（AQ-122）；舊存檔沒有這個欄位時為空。</summary>
         public List<AquariumGame.DeathRecord> deaths = new List<AquariumGame.DeathRecord>();
+        /// <summary>委託進度、完成與已領獎狀態（AQ-128）；舊存檔沒有這個欄位時為空。</summary>
+        public List<CommissionBoard.CommissionState> commissions = new List<CommissionBoard.CommissionState>();
 
         [Serializable]
         public struct InventoryEntry
@@ -73,6 +76,8 @@ namespace Aquarium.Shop
         [SerializeField] private AquascapeMode mode;
         [SerializeField] private AquascapeOperations operations;
         [SerializeField] private AquascapeHistory history;
+        [Tooltip("委託（AQ-128）；留空時不存委託")]
+        [SerializeField] private CommissionBoard commissions;
         [SerializeField] private string slot = DefaultSlot;
         [Tooltip("最後一次變動後等待多久才寫入（秒），合併連續操作")]
         [Min(0f)] [SerializeField] private float saveDelay = 1f;
@@ -101,6 +106,9 @@ namespace Aquarium.Shop
             history = aquascapeHistory;
         }
 
+        /// <summary>委託（AQ-128）一起存讀。</summary>
+        public void SetCommissions(CommissionBoard board) => commissions = board;
+
         private void OnEnable()
         {
             // 停止 Play（Editor）或結束遊戲時先存檔：此時場景還完整；到 OnDisable 時其他物件可能已經拆掉。
@@ -112,6 +120,7 @@ namespace Aquarium.Shop
             if (operations != null) operations.Performed += OnOperation;
             if (history != null) history.Applied += OnHistory;
             if (quality != null) quality.ActionApplied += OnAction;
+            if (commissions != null) commissions.Changed += OnCommissions;
             subscribed = true;
         }
 
@@ -124,6 +133,7 @@ namespace Aquarium.Shop
                 if (operations != null) operations.Performed -= OnOperation;
                 if (history != null) history.Applied -= OnHistory;
                 if (quality != null) quality.ActionApplied -= OnAction;
+                if (commissions != null) commissions.Changed -= OnCommissions;
             }
             subscribed = false;
             Application.quitting -= OnQuitting;
@@ -159,6 +169,7 @@ namespace Aquarium.Shop
         private void OnOperation(AquascapeOperation operation) => MarkDirty();
         private void OnHistory(string description) => MarkDirty();
         private void OnAction(string action) => MarkDirty();
+        private void OnCommissions() => MarkDirty();
 
         private void MarkDirty()
         {
@@ -219,6 +230,7 @@ namespace Aquarium.Shop
                     }
                 data.deaths.AddRange(game.Deaths);
             }
+            if (commissions != null) data.commissions = commissions.Capture();
             if (quality != null)
             {
                 data.water = quality.State;
@@ -312,6 +324,7 @@ namespace Aquarium.Shop
                 game.Deaths.Clear();
                 if (data.deaths != null) game.Deaths.AddRange(data.deaths);
             }
+            if (commissions != null) commissions.Restore(data.commissions);
             return skipped;
         }
 
