@@ -35,6 +35,18 @@
             <ui:Label name="maint-message" class="shop-message maint-message" text="" />
             </ui:ScrollView>
         </ui:VisualElement>
+        <!-- 個體資訊卡（AQ-127）：點選一條魚後出現在畫面下方中央，內容由 FishInfoUI 填入。 -->
+        <ui:VisualElement name="fish-card" class="fish-card">
+            <ui:VisualElement class="shop-header">
+                <ui:Label name="fish-card-title" class="shop-title" text="" />
+                <ui:Button name="fish-card-close" class="shop-close" text="關閉" />
+            </ui:VisualElement>
+            <ui:Label name="fish-card-info" class="fish-card-info" text="" />
+            <ui:VisualElement class="fish-card-actions">
+                <ui:Button name="fish-card-follow" class="shop-buy fish-card-button" text="跟拍" />
+                <ui:Button name="fish-card-next" class="shop-buy fish-card-button" text="下一條同種魚" />
+            </ui:VisualElement>
+        </ui:VisualElement>
         <!-- 委託（AQ-128）：清單由 CommissionUI 填入，畫面左側。 -->
         <ui:VisualElement name="comm-panel" class="comm-panel">
             <ui:VisualElement class="shop-header">

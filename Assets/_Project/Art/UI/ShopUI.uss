@@ -401,3 +401,38 @@
     white-space: normal;
     color: rgb(150, 230, 200);
 }
+
+/* 個體資訊卡（AQ-127）：畫面下方中央，時刻與狀態列上方。 */
+.fish-card {
+    position: absolute;
+    left: 50%;
+    bottom: 96px;
+    width: 360px;
+    translate: -50% 0;
+    padding: 12px;
+    background-color: rgba(14, 20, 22, 0.92);
+    border-width: 1px;
+    border-color: rgba(255, 255, 255, 0.14);
+    border-radius: 10px;
+    display: none;
+}
+
+.fish-card.shop-visible {
+    display: flex;
+}
+
+.fish-card-info {
+    font-size: 13px;
+    white-space: normal;
+    color: rgb(215, 225, 222);
+}
+
+.fish-card-actions {
+    flex-direction: row;
+    margin-top: 8px;
+}
+
+.fish-card-button {
+    flex-grow: 1;
+    margin-right: 6px;
+}

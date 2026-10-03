@@ -44,7 +44,10 @@ namespace Aquarium.Tank
             var mode = Aquascape.AquascapeMode.Current;
             var position = pointAction.ReadValue<Vector2>();
             if (mode != null && (mode.IsActive || mode.IsPointerOverUI(position))) return;
-            Tap(viewCamera.ScreenPointToRay(position));
+            var ray = viewCamera.ScreenPointToRay(position);
+            // 點到魚就選取（AQ-127），不敲玻璃。
+            if (FishSelection.Active != null && FishSelection.Active.TrySelect(ray)) return;
+            Tap(ray);
         }
 
         /// <summary>輸入與驗證共用入口。選最近的玻璃；trigger 僅供射線，不造成實體碰撞。</summary>

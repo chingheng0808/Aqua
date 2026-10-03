@@ -794,6 +794,13 @@ namespace Aquarium.Fish
             set => food = value;
         }
 
+        /// <summary>目前的受驚程度（0～1，AQ-127 個體資訊卡用）。</summary>
+        public float StartleLevelOf(int index)
+        {
+            CompletePending();
+            return BuffersValid() && index >= 0 && index < count ? navStates[index].StartleLevel : 0f;
+        }
+
         /// <summary>進食狀態（AQ-121）：吃掉的片數、這一步是否在追飼料、飽足度。</summary>
         public bool TryGetFeedInfo(int index, out int feedCount, out bool feeding, out float satiety)
         {

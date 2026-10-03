@@ -132,6 +132,16 @@ namespace Aquarium.Editor.Setup
             shop.AddComponent<Aquarium.Settings.GraphicsSettingsUI>().Configure(graphics, shop.GetComponent<MaintenanceUI>(),
                 AssetDatabase.LoadAssetAtPath<InputActionAsset>(BuildAquascapeAssets.InputActionsPath), document);
 
+            // 魚隻選取與個體資訊卡（AQ-127）：點魚選取（不敲玻璃），資訊卡可跟拍與切換同種魚。
+            if (school != null)
+            {
+                var selection = school.gameObject.AddComponent<FishSelection>();
+                selection.Configure(school);
+                shop.AddComponent<FishInfoUI>().Configure(selection, game,
+                    Object.FindAnyObjectByType<Aquarium.Viewing.AquariumCameraRig>(),
+                    Object.FindAnyObjectByType<Aquarium.Viewing.FishShotController>(), document);
+            }
+
             // 委託（AQ-128）：依評分、缸中數量與維護動作追蹤進度，完成後在左側面板領取獎勵。
             if (AssetDatabase.LoadAssetAtPath<CommissionCatalog>(BuildCommissions.CatalogPath) == null) BuildCommissions.Run();
             var board = root.AddComponent<CommissionBoard>();

@@ -27,6 +27,9 @@ namespace Aquarium.Fish
         public FishMotor Motor => motor != null ? motor : motor = GetComponent<FishMotor>();
         public FishProfile Profile => Motor != null ? Motor.Profile : null;
 
+        /// <summary>入缸時的累計遊戲小時（AQ-127）；NaN 代表開缸時就在（場景原有的示範魚）。</summary>
+        public double EnteredAtHours { get; set; } = double.NaN;
+
         private FishMotor motor;
 
         public void Configure(FishSchool targetSchool, int randomSeed)

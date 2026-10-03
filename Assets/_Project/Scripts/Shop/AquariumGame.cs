@@ -148,7 +148,12 @@ namespace Aquarium.Shop
             if (product.Category == ProductCategory.Livestock && spawner != null)
             {
                 for (var i = 0; i < product.QuantityPerPurchase; i++)
-                    if (spawner.Release(product.Fish) == null) Inventory.TryRemove(product.Id, 1);
+                {
+                    var agent = spawner.Release(product.Fish);
+                    if (agent == null) Inventory.TryRemove(product.Id, 1);
+                    // 入缸時間（AQ-127），個體資訊卡顯示。
+                    else if (Simulation.WaterQuality.Active != null) agent.EnteredAtHours = Simulation.WaterQuality.Active.ElapsedHours;
+                }
             }
             Purchased?.Invoke(result);
             return result;
