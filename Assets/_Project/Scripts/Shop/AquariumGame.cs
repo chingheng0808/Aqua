@@ -86,6 +86,43 @@ namespace Aquarium.Shop
             subscribed = false;
         }
 
+        /// <summary>
+        /// 購買活體前的建議（AQ-134）：買完後的群體數、生物負載（與水質模型相同的定義）、缸的水量與相容性。
+        /// 不是活體時回傳空的建議。
+        /// </summary>
+        public StockingAdvice StockingAdviceFor(ProductDefinition product)
+        {
+            if (product == null || product.Category != ProductCategory.Livestock || product.Fish == null) return default;
+            var clock = quality != null ? quality : Simulation.WaterQuality.Active;
+            var school = spawner != null ? spawner.School : null;
+            var input = new StockingInput
+            {
+                Species = product.Fish,
+                Owned = spawner != null ? spawner.CountOf(product.Fish) : Inventory.Count(product.Id),
+                Adding = Mathf.Max(1, product.QuantityPerPurchase),
+            };
+            if (clock != null && clock.Profile != null)
+            {
+                input.LoadBefore = clock.GatherInputs().FishLoad;
+                input.LoadPerFish = product.Fish.BodyLength * product.Fish.LoadFactor / clock.Profile.referenceBodyLength / clock.Profile.capacity;
+            }
+            if (school != null && school.SwimBounds != null)
+            {
+                var size = school.SwimBounds.WorldBounds.size;
+                input.TankLiters = size.x * size.y * size.z * 1000f;
+            }
+            var others = new List<FishProfile>();
+            if (school != null)
+                for (var i = 0; i < school.Count; i++)
+                {
+                    var fish = school.FishAt(i);
+                    if (fish != null && fish.TryGetComponent<FishAgent>(out var agent) && agent.Profile != null && !others.Contains(agent.Profile))
+                        others.Add(agent.Profile);
+                }
+            input.OtherSpecies = others;
+            return StockingAdvisor.Evaluate(input);
+        }
+
         /// <summary>遊戲時間來源（入缸時間）。</summary>
         public void SetQuality(Simulation.WaterQuality waterQuality) => quality = waterQuality;
 

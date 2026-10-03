@@ -50,6 +50,11 @@ MonoBehaviour:
   foragePitch: 35
   clingSeconds: {x: 4, y: 12}
   clingPitch: 60
+  minGroupSize: 3
+  activityZone: 0
+  minTankLiters: 30
+  loadFactor: 1
+  temperament: 5
   wanderYawRange: 0
   wanderPitchRange: 0
   wanderFrequency: 0.15

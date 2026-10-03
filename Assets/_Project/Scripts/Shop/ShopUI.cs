@@ -56,6 +56,8 @@ namespace Aquarium.Shop
             public Button Buy;
             public Button Remove;
             public Label Reason;
+            public Label Advice;
+            public Label Warning;
         }
 
         public bool IsOpen { get; private set; }
@@ -203,6 +205,31 @@ namespace Aquarium.Shop
             list.scrollOffset = Vector2.zero;
         }
 
+        private ProductDefinition pendingConfirm;
+
+        /// <summary>
+        /// 購買按鈕（AQ-134）：活體有入缸警告時，第一次只顯示警告、按鈕變成「仍要購買」，再按一次才購買（只警告、不禁止）。
+        /// 回傳是否真的購買。
+        /// </summary>
+        public bool RequestBuy(ProductDefinition product)
+        {
+            if (product != null && product.Category == ProductCategory.Livestock && game != null && pendingConfirm != product)
+            {
+                var advice = game.StockingAdviceFor(product);
+                if (advice.HasWarning)
+                {
+                    pendingConfirm = product;
+                    if (messageLabel != null) messageLabel.text = $"購買 {product.DisplayName} 前請注意：{string.Join("；", advice.Warnings)}。再按一次「仍要購買」確認。";
+                    RefreshCards();
+                    return false;
+                }
+            }
+            pendingConfirm = null;
+            var result = Buy(product);
+            RefreshCards();
+            return result.Succeeded;
+        }
+
         /// <summary>購買（UI 按鈕與驗證共用）。結果顯示在面板底部。</summary>
         public PurchaseResult Buy(ProductDefinition product)
         {
@@ -303,6 +330,17 @@ namespace Aquarium.Shop
             info.Add(name);
             info.Add(description);
             info.Add(owned);
+            // 入缸建議（AQ-134）：活體才有。
+            Label advice = null, warning = null;
+            if (product.Category == ProductCategory.Livestock)
+            {
+                advice = new Label();
+                advice.AddToClassList("shop-advice");
+                warning = new Label();
+                warning.AddToClassList("shop-warning");
+                info.Add(advice);
+                info.Add(warning);
+            }
             card.Add(info);
 
             var side = new VisualElement();
@@ -311,7 +349,7 @@ namespace Aquarium.Shop
             price.AddToClassList("shop-price");
             var buy = new Button { text = "購買" };
             buy.AddToClassList("shop-buy");
-            buy.clicked += () => Buy(product);
+            buy.clicked += () => RequestBuy(product);
             var reason = new Label();
             reason.AddToClassList("shop-reason");
             side.Add(price);
@@ -329,7 +367,7 @@ namespace Aquarium.Shop
             side.Add(reason);
             card.Add(side);
 
-            cards.Add(new Card { Product = product, Owned = owned, Buy = buy, Remove = remove, Reason = reason });
+            cards.Add(new Card { Product = product, Owned = owned, Buy = buy, Remove = remove, Reason = reason, Advice = advice, Warning = warning });
             return card;
         }
 
@@ -343,7 +381,13 @@ namespace Aquarium.Shop
                 card.Remove?.SetEnabled(count > 0);
                 var check = game.Check(card.Product);
                 card.Buy.SetEnabled(check.Succeeded);
-                card.Buy.text = check.Succeeded && check.Replaced != null ? "升級" : "購買";
+                card.Buy.text = check.Succeeded && check.Replaced != null ? "升級" : pendingConfirm == card.Product ? "仍要購買" : "購買";
+                if (card.Advice != null)
+                {
+                    var stocking = game.StockingAdviceFor(card.Product);
+                    card.Advice.text = stocking.Summary;
+                    card.Warning.text = stocking.HasWarning ? "⚠ " + string.Join("\n⚠ ", stocking.Warnings) : string.Empty;
+                }
                 card.Reason.text = check.Succeeded ? (check.Replaced != null ? $"取代 {check.Replaced.DisplayName}" : "") : check.Message;
             }
         }

@@ -515,3 +515,16 @@
     white-space: normal;
     color: rgb(190, 205, 200);
 }
+
+/* 入缸建議（AQ-134） */
+.shop-advice {
+    margin-top: 2px;
+    font-size: 12px;
+    color: rgb(150, 230, 200);
+}
+
+.shop-warning {
+    font-size: 12px;
+    white-space: normal;
+    color: rgb(240, 170, 110);
+}

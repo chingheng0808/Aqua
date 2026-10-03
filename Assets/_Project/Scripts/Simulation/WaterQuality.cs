@@ -257,7 +257,7 @@ namespace Aquarium.Simulation
                 {
                     var t = school.FishAt(i);
                     if (t != null && t.TryGetComponent<FishMotor>(out var motor) && motor.Profile != null)
-                        load += motor.Profile.BodyLength / profile.referenceBodyLength;
+                        load += motor.Profile.BodyLength * motor.Profile.LoadFactor / profile.referenceBodyLength;
                 }
                 inputs.FishLoad = load / profile.capacity;
             }

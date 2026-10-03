@@ -9,6 +9,29 @@ namespace Aquarium.Fish
     /// 半徑類參數一律以「體長倍數」表示、泳層以「相對水深」表示，
     /// 換缸尺寸或換魚體大小時物種資產都不必重調。
     /// </summary>
+    /// <summary>魚主要活動的泳層（AQ-134）。</summary>
+    public enum FishZone
+    {
+        Top,
+        Middle,
+        Bottom,
+    }
+
+    /// <summary>性格標籤（AQ-134），用來判斷相容性。</summary>
+    [System.Flags]
+    public enum FishTemperament
+    {
+        None = 0,
+        /// <summary>溫和。</summary>
+        Peaceful = 1,
+        /// <summary>會咬其他魚的長鰭。</summary>
+        FinNipper = 2,
+        /// <summary>有長鰭，容易被咬。</summary>
+        LongFinned = 4,
+        /// <summary>膽小，魚多時容易緊張。</summary>
+        Shy = 8,
+    }
+
     [CreateAssetMenu(fileName = "FishProfile", menuName = "Aquarium/Fish Profile")]
     public sealed class FishProfile : ScriptableObject
     {
@@ -122,6 +145,18 @@ namespace Aquarium.Fish
         [Tooltip("吸附缸壁時頭朝上的俯仰角（度），腹部貼著玻璃")]
         [Range(30f, 75f)] [SerializeField] private float clingPitch = 60f;
 
+        [Header("飼養建議（AQ-134）")]
+        [Tooltip("建議的最小群體數；少於這個數量時購買前提醒")]
+        [Min(1)] [SerializeField] private int minGroupSize = 1;
+        [Tooltip("主要活動的泳層")]
+        [SerializeField] private FishZone activityZone = FishZone.Middle;
+        [Tooltip("建議的最小水量（公升）")]
+        [Min(0f)] [SerializeField] private float minTankLiters = 20f;
+        [Tooltip("個體負載倍率：體型以外的排泄量差異（1 = 依體長計算）")]
+        [Min(0.1f)] [SerializeField] private float loadFactor = 1f;
+        [Tooltip("性格標籤，用來判斷相容性")]
+        [SerializeField] private FishTemperament temperament = FishTemperament.Peaceful;
+
         [Header("無導航時的佔位漂移")]
         [Tooltip("AQ-10 接上導航後應關閉。僅用於讓 FishMotor 可單獨測試")]
         [SerializeField] private float wanderYawRange = 70f;
@@ -180,6 +215,11 @@ namespace Aquarium.Fish
         public float StartleDecayRate => 1f / StartleDuration;
 
         public bool BottomBehavior => bottomBehavior;
+        public int MinGroupSize => Mathf.Max(1, minGroupSize);
+        public FishZone ActivityZone => activityZone;
+        public float MinTankLiters => minTankLiters;
+        public float LoadFactor => Mathf.Max(0.1f, loadFactor);
+        public FishTemperament Temperament => temperament;
         public Vector2 GlideSeconds => OrderedRange(glideSeconds, 0.5f);
         public float GlideSpeedFactor => Mathf.Clamp(glideSpeedFactor, 0.1f, 1f);
         public float ForageChance => Mathf.Clamp01(forageChance);

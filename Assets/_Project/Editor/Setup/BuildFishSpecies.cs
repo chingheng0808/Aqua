@@ -61,6 +61,11 @@ namespace Aquarium.Editor.Setup
 
             /// <summary>底棲行為（AQ-98）：貼底滑行、翻土、吸附缸壁、上浮換氣。其餘行為參數沿用 FishProfile 的預設值。</summary>
             public bool BottomBehavior;
+            // 飼養建議（AQ-134）
+            public int MinGroupSize = 1;
+            public FishZone Zone = FishZone.Middle;
+            public float MinTankLiters = 20f;
+            public FishTemperament Temperament = FishTemperament.Peaceful;
         }
 
         /// <summary>一個物種的外觀作者值（寫進 FishAppearance）。</summary>
@@ -93,6 +98,7 @@ namespace Aquarium.Editor.Setup
             {
                 FileName = "FishProfile_NeonTetra",
                 Summary = "燈科魚：緊密群游、泳層中段",
+                MinGroupSize = 8, Zone = FishZone.Middle, MinTankLiters = 40f, Temperament = FishTemperament.Peaceful | FishTemperament.Shy,
                 // 專屬的程序化網格（AQ-96）：Generate Fish Mesh 產生的 Fish_NeonTetra，細長、全長 3.5 cm，有脂鰭與臀鰭。
                 Model = "NeonTetra",
                 BodyLength = 0.035f, StrideLength = 0.65f,
@@ -131,6 +137,7 @@ namespace Aquarium.Editor.Setup
             {
                 FileName = "FishProfile_Guppy",
                 Summary = "孔雀魚：鬆散、泳層偏上",
+                MinGroupSize = 3, Zone = FishZone.Top, MinTankLiters = 30f, Temperament = FishTemperament.Peaceful | FishTemperament.LongFinned,
                 BodyLength = 0.05f, StrideLength = 0.7f,
                 MinSpeed = 0.02f, CruiseSpeed = 0.05f, BurstSpeed = 0.16f, BurstAcceleration = 0.6f,
                 BurstDuration = 0.35f, BurstIntervalMin = 0.8f, BurstIntervalMax = 2.5f, DragCoefficient = 1.2f,
@@ -155,6 +162,7 @@ namespace Aquarium.Editor.Setup
             {
                 FileName = "FishProfile_Corydoras",
                 Summary = "鼠魚：底棲、幾乎不成群，貼底滑行、翻土、吸附缸壁",
+                MinGroupSize = 5, Zone = FishZone.Bottom, MinTankLiters = 60f, Temperament = FishTemperament.Peaceful,
                 Model = "Corydoras",
                 BottomBehavior = true,
                 BodyLength = 0.06f, StrideLength = 0.55f,
@@ -318,6 +326,12 @@ namespace Aquarium.Editor.Setup
 
             // 底棲行為（AQ-98）：開關依物種，其餘參數一律寫回預設值，重跑結果一致。
             serialized.FindProperty("bottomBehavior").boolValue = species.BottomBehavior;
+            // 飼養建議（AQ-134）。
+            serialized.FindProperty("minGroupSize").intValue = species.MinGroupSize;
+            serialized.FindProperty("activityZone").enumValueIndex = (int)species.Zone;
+            serialized.FindProperty("minTankLiters").floatValue = species.MinTankLiters;
+            serialized.FindProperty("loadFactor").floatValue = 1f;
+            serialized.FindProperty("temperament").intValue = (int)species.Temperament;
             serialized.FindProperty("glideSeconds").vector2Value = new Vector2(5f, 12f);
             serialized.FindProperty("glideSpeedFactor").floatValue = 0.45f;
             serialized.FindProperty("forageChance").floatValue = 0.55f;
