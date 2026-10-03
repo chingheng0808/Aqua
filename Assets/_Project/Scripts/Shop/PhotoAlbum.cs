@@ -112,6 +112,9 @@ namespace Aquarium.Shop
         /// <summary>相片或挑戰改變時觸發（UI 更新、存檔）。</summary>
         public event Action Changed;
 
+        /// <summary>登記了一張新相片（AQ-136 圖鑑記錄拍攝次數）。</summary>
+        public event Action<PhotoEntry> Registered;
+
         public void Configure(PhotoMode mode, AquariumGame aquariumGame, WaterQuality waterQuality, AquariumRatingMonitor ratingMonitor,
             FishSchool fishSchool, FishShotController shotController)
         {
@@ -200,6 +203,7 @@ namespace Aquarium.Shop
                 }
             }
             photos.Add(entry);
+            Registered?.Invoke(entry);
             Changed?.Invoke();
             return entry.challenges.Count;
         }

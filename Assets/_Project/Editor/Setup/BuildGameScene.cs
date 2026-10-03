@@ -187,6 +187,12 @@ namespace Aquarium.Editor.Setup
             shop.AddComponent<PhotoAlbumUI>().Configure(album, commissionUI,
                 AssetDatabase.LoadAssetAtPath<InputActionAsset>(BuildAquascapeAssets.InputActionsPath), document);
 
+            // 生物圖鑑（AQ-136）：缸中出現、安裝或拍到時發現，統計飼養天數與拍攝次數。
+            var encyclopedia = root.AddComponent<Encyclopedia>();
+            encyclopedia.Configure(game, waterQuality, school, plantField, album);
+            shop.AddComponent<EncyclopediaUI>().Configure(encyclopedia, shop.GetComponent<ShopUI>(),
+                AssetDatabase.LoadAssetAtPath<InputActionAsset>(BuildAquascapeAssets.InputActionsPath), document);
+
             // 遊戲存讀檔（AQ-116）：造景一起存在遊戲存檔裡，關閉 Game 場景的造景存檔（layout.json 留給 Aquascape／Showcase）。
             var aquascapeSave = Object.FindAnyObjectByType<Aquarium.Aquascape.AquascapeSave>();
             if (aquascapeSave != null) aquascapeSave.enabled = false;
@@ -195,6 +201,7 @@ namespace Aquarium.Editor.Setup
                 Object.FindAnyObjectByType<Aquarium.Aquascape.AquascapeHistory>());
             gameSave.SetCommissions(board);
             gameSave.SetAlbum(album);
+            gameSave.SetEncyclopedia(encyclopedia);
 
             Debug.Log("[AQ-110] 水質模型已加入（" + WaterQualityProfilePath + "）。");
             Debug.Log("[AQ-108] Build Game Scene：遊戲狀態與商店 UI 已建立；Play 後按 B 開啟商店。");

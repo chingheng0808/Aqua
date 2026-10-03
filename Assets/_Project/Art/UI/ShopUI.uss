@@ -539,3 +539,27 @@
     font-size: 12px;
     color: rgb(210, 220, 215);
 }
+
+/* 生物圖鑑（AQ-136） */
+.ency-unknown {
+    background-color: rgb(8, 10, 12);
+    color: rgb(60, 66, 70);
+    border-color: rgba(255, 255, 255, 0.08);
+}
+
+.ency-card-unknown .shop-name,
+.ency-card-unknown .shop-description {
+    color: rgb(110, 118, 122);
+}
+
+.ency-stats {
+    margin-top: 2px;
+    font-size: 12px;
+    color: rgb(150, 230, 200);
+}
+
+.ency-detail {
+    font-size: 12px;
+    white-space: normal;
+    color: rgb(200, 210, 205);
+}

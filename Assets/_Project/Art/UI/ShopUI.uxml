@@ -10,6 +10,7 @@
             <ui:Button name="maint-open" class="shop-open maint-open" text="維護（M）" />
             <ui:Button name="comm-open" class="shop-open maint-open" text="委託（J）" />
             <ui:Button name="album-open" class="shop-open maint-open" text="相簿（L）" />
+            <ui:Button name="ency-open" class="shop-open maint-open" text="圖鑑（N）" />
             <ui:Button name="settings-open" class="shop-open maint-open" text="設定（O）" />
         </ui:VisualElement>
         <!-- 維護面板（AQ-115）：水質狀態、耗材與維護動作。內容由 MaintenanceUI 填入。 -->
@@ -93,6 +94,16 @@
             <ui:Label text="音量" class="maint-section" />
             <ui:VisualElement name="settings-audio" class="settings-audio" />
             <ui:Label text="主機發熱或耗電時，降低畫質或把幀率上限設為 30。" class="shop-message maint-message settings-hint" />
+        </ui:VisualElement>
+        <!-- 生物圖鑑（AQ-136）：內容由 EncyclopediaUI 填入；與商店同一個位置，兩者不同時開啟。 -->
+        <ui:VisualElement name="ency-panel" class="shop-panel">
+            <ui:VisualElement class="shop-header">
+                <ui:Label text="生物圖鑑" class="shop-title" />
+                <ui:Label name="ency-progress" class="shop-panel-money" text="" />
+                <ui:Button name="ency-close" class="shop-close" text="關閉（N）" />
+            </ui:VisualElement>
+            <ui:VisualElement name="ency-tabs" class="shop-tabs" />
+            <ui:ScrollView name="ency-list" class="shop-list" />
         </ui:VisualElement>
         <ui:VisualElement name="shop-panel" class="shop-panel">
             <ui:VisualElement class="shop-header">

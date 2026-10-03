@@ -254,7 +254,7 @@ namespace Aquarium.Shop
             var position = RuntimePanelUtils.ScreenToPanel(root.panel, new Vector2(screenPosition.x, Screen.height - screenPosition.y));
             var picked = root.panel.Pick(position);
             for (var e = picked; e != null; e = e.parent)
-                if (e.name == "shop-hud" || e.name == "shop-panel" || e.name == "maint-panel" || e.name == "settings-panel" || e.name == "comm-panel" || e.name == "fish-card" || e.name == "album-panel" || e.name == "album-preview") return true;
+                if (e.name == "shop-hud" || e.name == "shop-panel" || e.name == "maint-panel" || e.name == "settings-panel" || e.name == "comm-panel" || e.name == "fish-card" || e.name == "album-panel" || e.name == "album-preview" || e.name == "ency-panel") return true;
             return false;
         }
 

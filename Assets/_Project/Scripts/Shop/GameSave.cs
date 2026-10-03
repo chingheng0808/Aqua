@@ -18,7 +18,7 @@ namespace Aquarium.Shop
         /// 5：相簿索引與攝影挑戰（AQ-130）。
         /// 舊版存檔照常載入：委託與挑戰從頭開始，沒有 ID 的魚補發 ID，水草視為成株。
         /// </summary>
-        public const int CurrentVersion = 5;
+        public const int CurrentVersion = 6;
 
         public int version = CurrentVersion;
         public string savedAt;
@@ -38,6 +38,8 @@ namespace Aquarium.Shop
         /// <summary>相簿索引與已完成的攝影挑戰（AQ-130）；舊存檔沒有這些欄位時為空。</summary>
         public List<PhotoEntry> photos = new List<PhotoEntry>();
         public List<string> photoChallenges = new List<string>();
+        /// <summary>圖鑑的發現與統計（版本 6，AQ-136）；舊存檔為空，依缸中內容重新發現。</summary>
+        public List<Encyclopedia.EntryState> encyclopedia = new List<Encyclopedia.EntryState>();
 
         [Serializable]
         public struct InventoryEntry
@@ -93,6 +95,7 @@ namespace Aquarium.Shop
         [SerializeField] private CommissionBoard commissions;
         [Tooltip("相簿（AQ-130）；留空時不存相簿")]
         [SerializeField] private PhotoAlbum album;
+        [SerializeField] private Encyclopedia encyclopedia;
         [SerializeField] private string slot = DefaultSlot;
         [Tooltip("最後一次變動後等待多久才寫入（秒），合併連續操作")]
         [Min(0f)] [SerializeField] private float saveDelay = 1f;
@@ -127,6 +130,9 @@ namespace Aquarium.Shop
         /// <summary>相簿（AQ-130）一起存讀。</summary>
         public void SetAlbum(PhotoAlbum photoAlbum) => album = photoAlbum;
 
+        /// <summary>圖鑑（AQ-136）一起存讀。</summary>
+        public void SetEncyclopedia(Encyclopedia book) => encyclopedia = book;
+
         private void OnEnable()
         {
             // 停止 Play（Editor）或結束遊戲時先存檔：此時場景還完整；到 OnDisable 時其他物件可能已經拆掉。
@@ -140,6 +146,7 @@ namespace Aquarium.Shop
             if (quality != null) quality.ActionApplied += OnAction;
             if (commissions != null) commissions.Changed += OnCommissions;
             if (album != null) album.Changed += OnCommissions;
+            if (encyclopedia != null) encyclopedia.Unlocked += OnCommissions;
             FishAgent.NicknameChanged += OnNickname;
             subscribed = true;
         }
@@ -155,6 +162,7 @@ namespace Aquarium.Shop
                 if (quality != null) quality.ActionApplied -= OnAction;
                 if (commissions != null) commissions.Changed -= OnCommissions;
                 if (album != null) album.Changed -= OnCommissions;
+                if (encyclopedia != null) encyclopedia.Unlocked -= OnCommissions;
                 FishAgent.NicknameChanged -= OnNickname;
             }
             subscribed = false;
@@ -259,6 +267,7 @@ namespace Aquarium.Shop
             }
             if (commissions != null) data.commissions = commissions.Capture();
             if (album != null) album.Capture(data.photos, data.photoChallenges);
+            if (encyclopedia != null) data.encyclopedia = encyclopedia.Capture();
             if (quality != null)
             {
                 data.water = quality.State;
@@ -358,6 +367,7 @@ namespace Aquarium.Shop
             }
             if (commissions != null) commissions.Restore(data.commissions);
             if (album != null) album.Restore(data.photos, data.photoChallenges);
+            if (encyclopedia != null) encyclopedia.Restore(data.encyclopedia);
             return skipped;
         }
 
