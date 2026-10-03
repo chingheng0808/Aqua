@@ -45,7 +45,8 @@ namespace Aquarium.Fish
             // 先推進速度節奏再 steer：steering 的探測距離依賴本幀速度，
             // 順序反過來會讓魚晚一幀才開始轉彎。
             var state = MotorStates[index];
-            FishMotion.TickSpeed(ref state, motorParams, nav.StartleLevel, DeltaTime);
+            // 追飼料時（AQ-121）以進食的興奮程度提高游速；只用在速度節奏，不影響群游緊密度與轉向。
+            FishMotion.TickSpeed(ref state, motorParams, math.max(nav.StartleLevel, nav.FeedLevel), DeltaTime);
             MotorStates[index] = state;
 
             Positions[index] = position;

@@ -280,6 +280,14 @@ namespace Aquarium.Fish
         public int ClingCount;
         public int BreatheCount;
 
+        // 進食（AQ-121）
+        /// <summary>正在追飼料時的興奮程度（0 = 沒有在進食），gather 以受驚的速度加成套在游速上。</summary>
+        public float FeedLevel;
+        /// <summary>飽足度：每吃一片 +1，隨時間消化；達到上限就不再追飼料。</summary>
+        public float Satiety;
+        /// <summary>吃掉的飼料片數，驗證用。</summary>
+        public int FeedCount;
+
         public static FishNavState Create(int seed)
         {
             return new FishNavState
@@ -419,7 +427,7 @@ namespace Aquarium.Fish
             in FishWaterVolume water,
             float deltaTime, NativeArray<FishObstacleData> obstacles, int obstacleCount,
             bool useGrid, in FishNeighborGrid grid, NativeArray<int> cellStart, NativeArray<int> cellFish,
-            in PlantCoverSampler cover = default)
+            in PlantCoverSampler cover, in FishFoodSampler food, NativeArray<int> eaten)
         {
             var p = parameters[i];
             var position = positions[i];
@@ -465,10 +473,12 @@ namespace Aquarium.Fish
             if (p.BottomBehavior)
                 UpdateBottomBehavior(ref nav, p, position, forward, water, flatMinY, min, max, cover, deltaTime,
                     ref behaviorLimit, ref behaviorOverride, ref behaviorDirection);
+            // 進食（AQ-121）：附近有飼料時目標改為最近的一片；吃到就記下槽位，主執行緒移除。
+            var feeding = Feed(i, ref nav, p, position, water, min, max, food, eaten, deltaTime);
             var anchored = p.BottomBehavior && nav.Behavior != FishBehavior.Glide;
 
             var reach = math.max(p.ArrivalDistance, math.min(speed * 0.5f, math.length(extents) * 0.25f));
-            if (!anchored && (math.lengthsq(nav.Target - position) < reach * reach ||
+            if (!anchored && !feeding && (math.lengthsq(nav.Target - position) < reach * reach ||
                 nav.TargetAge >= p.TargetLifetime ||
                 !TargetInside(water, flatMinY, min, max, nav.Target, p)))
             {
@@ -488,7 +498,8 @@ namespace Aquarium.Fish
             // 個體巡游。緊密成群時大幅讓位給鄰居 —— 真實的魚在群裡是跟著同伴走，
             // 不是各自奔向自己的目標點；權重不歸零，否則整群會失去漫遊的動力。
             // 0.7 時 tightness 0.9 仍保留 0.37，各自的目標點會把群體拉散。
-            var wanderWeight = 1f - 0.85f * p.SchoolingTightness;
+            // 追飼料時目標優先，群游只在旁邊影響。
+            var wanderWeight = feeding ? FeedTargetWeight : 1f - 0.85f * p.SchoolingTightness;
             var direction = math.normalizesafe(nav.Target - position) * wanderWeight;
             var noiseTime = nav.Elapsed * p.NoiseFrequency;
             direction += new float3(
@@ -507,7 +518,8 @@ namespace Aquarium.Fish
 
             if (nav.StartleLevel > 0f)
                 direction += FleeAlongWalls(nav.FleeDirection, position, min, max, p, nav.NoiseSeed) * (nav.StartleLevel * 3f);
-            direction += DepthPull(p, position, bandLow, bandHigh);
+            // 飼料常在偏好泳層外（水面、底砂），追飼料時不拉回泳層。
+            if (!feeding) direction += DepthPull(p, position, bandLow, bandHigh);
             // 貼底滑行（AQ-98）：往該處最低位置拉，底層的閃避力與航向噪音不會讓魚浮在底砂上方一兩公分。
             // 以依姿態計算的下緣（postureMin，與限速相同）為準：坡地上 min.y 可能低於它，魚會被一直往下拉、
             // 頭略朝下貼在限速的邊界上，速度上限變成零而停住。
@@ -609,6 +621,65 @@ namespace Aquarium.Fish
             navStates[i] = nav;
             desiredForwards[i] = math.normalizesafe(direction);
             speedLimits[i] = speedLimit;
+        }
+
+        // ------------------------------------------------------------------
+        // 進食（AQ-121）
+
+        /// <summary>追飼料時目標方向的權重（一般漫遊是 1 − 0.85 × 緊密度）。</summary>
+        private const float FeedTargetWeight = 1.4f;
+        /// <summary>中上層的魚只追離底砂至少這麼高的飼料：沉到底的留給底棲魚。</summary>
+        private const float MidwaterFoodHeight = 0.06f;
+        /// <summary>底棲魚只吃離底砂這個高度以內的飼料。</summary>
+        private const float BottomFoodHeight = 0.04f;
+
+        /// <summary>
+        /// 找最近、可吃的飼料片並把目標設在那裡（夾進可活動範圍）；到達就吃掉。回傳這一步是否在追飼料。
+        /// 受驚、吃飽、底棲魚在翻土以外的行為中（吸附缸壁的留白較小，中途改游會被夾回）時不追。
+        /// </summary>
+        private static bool Feed(int i, ref FishNavState nav, in FishSteeringParams p, float3 position,
+            in FishWaterVolume water, float3 min, float3 max, in FishFoodSampler food, NativeArray<int> eaten, float deltaTime)
+        {
+            if (eaten.IsCreated) eaten[i] = -1;
+            nav.Satiety = math.max(0f, nav.Satiety - food.DigestRate * deltaTime);
+            var wasFeeding = nav.FeedLevel > 0f;
+            nav.FeedLevel = 0f;
+            // 還能再吃下一整片才追：吃完一片後飽足度立刻開始消化，用「小於上限」會馬上又去追下一片。
+            var eligible = food.Valid && nav.StartleLevel < 0.3f && nav.Satiety + 1f <= food.Capacity + 1e-3f &&
+                           (!p.BottomBehavior || nav.Behavior == FishBehavior.Glide || nav.Behavior == FishBehavior.Forage);
+            var best = -1;
+            var bestAim = float3.zero;
+            var bestDistance = food.DetectRadius * food.DetectRadius;
+            for (var f = 0; eligible && f < food.Count; f++)
+            {
+                var point = food.Points[f].xyz;
+                var aboveFloor = point.y - water.FloorAt(point, 0f);
+                if (p.BottomBehavior ? aboveFloor > BottomFoodHeight : aboveFloor < MidwaterFoodHeight) continue;
+                var aim = math.clamp(point, min, max);
+                var distance = math.lengthsq(aim - position);
+                if (distance >= bestDistance) continue;
+                bestDistance = distance;
+                best = f;
+                bestAim = aim;
+            }
+            if (best < 0)
+            {
+                // 吃完或飼料不見了：馬上重選一般的目標點，不要繼續往最後一片飼料的位置游。
+                if (wasFeeding) nav.TargetAge = p.TargetLifetime;
+                return false;
+            }
+            // 翻土中看到飼料就改為滑行過去（翻土與滑行的留白相同，不會被夾回）。
+            if (p.BottomBehavior && nav.Behavior == FishBehavior.Forage) StartGlide(ref nav, p);
+            nav.Target = bestAim;
+            nav.TargetAge = 0f;
+            nav.FeedLevel = food.Excitement;
+            if (math.sqrt(bestDistance) <= p.PitchReach + food.EatDistance)
+            {
+                if (eaten.IsCreated) eaten[i] = food.Slots[best];
+                nav.Satiety += 1f;
+                nav.FeedCount++;
+            }
+            return true;
         }
 
         // ------------------------------------------------------------------

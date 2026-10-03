@@ -1,11 +1,14 @@
+using Aquarium.Tank;
+using Unity.Collections;
+using Unity.Mathematics;
 using UnityEngine;
 
 namespace Aquarium.Water
 {
     /// <summary>
-    /// 餵食的飼料（AQ-115）：薄片撒在水面，先漂浮並隨水面輕微漂移，之後吸飽水慢慢往下沉、淡出。
+    /// 餵食的飼料（AQ-115）：薄片撒在水面，先漂浮並隨水面輕微漂移，之後吸飽水慢慢往下沉。
+    /// 沉到底砂上停留一段時間後淡出（AQ-121），讓鼠魚有東西可以在底砂上吃；魚吃掉的薄片立即消失。
     /// 與懸浮微粒共用 <see cref="WaterParticleBatch"/> 與材質；固定容量的環狀緩衝區，撒飼料不配置記憶體。
-    /// 魚的進食行為另開 issue，這裡只有畫面。
     /// </summary>
     [RequireComponent(typeof(MeshFilter), typeof(MeshRenderer))]
     public sealed class FoodFlakes : MonoBehaviour
@@ -19,8 +22,14 @@ namespace Aquarium.Water
         [SerializeField] private Vector2 floatTime = new Vector2(3f, 7f);
         [Tooltip("下沉速度（公尺／秒）")]
         [Min(0f)] [SerializeField] private float sinkSpeed = 0.012f;
-        [Tooltip("開始下沉後多久淡出（秒）")]
-        [Min(0.1f)] [SerializeField] private float fadeTime = 6f;
+        [Tooltip("沉到底砂後停留多久才開始淡出（秒）")]
+        [Min(0f)] [SerializeField] private float restTime = 20f;
+        [Tooltip("淡出所需的時間（秒）")]
+        [Min(0.1f)] [SerializeField] private float fadeTime = 4f;
+        [Tooltip("沒有碰到底砂時，撒下後最多多久開始淡出（秒）")]
+        [Min(1f)] [SerializeField] private float maxLifetime = 70f;
+        [Tooltip("底砂高度場；留空時以水體底部為底")]
+        [SerializeField] private SubstrateHeightfield substrate;
         [SerializeField] private Color tint = new Color(0.62f, 0.38f, 0.18f);
         [Range(0f, 1f)] [SerializeField] private float opacity = 0.95f;
 
@@ -31,8 +40,13 @@ namespace Aquarium.Water
         [System.NonSerialized] private float[] floats;
         [System.NonSerialized] private float[] diameters;
         [System.NonSerialized] private bool[] alive;
+        /// <summary>沉到底砂時的年齡；還沒沉底為負值。</summary>
+        [System.NonSerialized] private float[] restedAt;
         private int next;
         private int emitted;
+        private int eaten;
+        private bool hasWaterOverride;
+        private Bounds waterOverride;
         private uint random = 0x2545F491u;
         private WaterParticleBatch batch;
 
@@ -41,6 +55,12 @@ namespace Aquarium.Water
 
         /// <summary>累計撒下的薄片數，驗證用。</summary>
         public int EmittedCount => emitted;
+
+        /// <summary>累計被魚吃掉的薄片數（AQ-121）。</summary>
+        public int EatenCount => eaten;
+
+        /// <summary>容量（同時存在的薄片上限），魚群據此配置飼料位置的緩衝區。</summary>
+        public int Capacity => positions != null ? positions.Length : Mathf.Clamp(capacity, 16, 256);
 
         /// <summary>目前還看得見的薄片數，驗證用。</summary>
         public int AliveCount
@@ -54,7 +74,56 @@ namespace Aquarium.Water
             }
         }
 
-        public void Configure(Material particleMaterial) => material = particleMaterial;
+        public void Configure(Material particleMaterial, SubstrateHeightfield heightfield = null)
+        {
+            material = particleMaterial;
+            substrate = heightfield;
+        }
+
+        /// <summary>指定水體範圍（驗證用；場景中以 <see cref="WaterBody"/> 為準）。</summary>
+        internal void UseWater(Bounds bounds)
+        {
+            waterOverride = bounds;
+            hasWaterOverride = true;
+        }
+
+        private bool TryGetWater(out Bounds bounds)
+        {
+            if (hasWaterOverride)
+            {
+                bounds = waterOverride;
+                return true;
+            }
+            return WaterBody.TryGetActive(out bounds);
+        }
+
+        /// <summary>
+        /// 把還看得見的薄片寫進魚群的緩衝區（AQ-121）：xyz 為位置，w 為狀態（0 漂浮、1 下沉、2 沉在底砂上）；
+        /// slots 為薄片的槽位，吃掉時交回 <see cref="Consume"/>。回傳寫入的數量。主執行緒呼叫，不配置記憶體。
+        /// </summary>
+        public int CopyFood(NativeArray<float4> points, NativeArray<int> slots)
+        {
+            if (positions == null) return 0;
+            var n = 0;
+            for (var i = 0; i < positions.Length && n < points.Length && n < slots.Length; i++)
+            {
+                if (!alive[i]) continue;
+                var state = restedAt[i] >= 0f ? 2f : ages[i] > floats[i] ? 1f : 0f;
+                points[n] = new float4(positions[i], state);
+                slots[n] = i;
+                n++;
+            }
+            return n;
+        }
+
+        /// <summary>魚吃掉一片飼料：立即消失。同一片在同一幀被兩條魚吃到時只算一次。</summary>
+        public bool Consume(int slot)
+        {
+            if (alive == null || slot < 0 || slot >= alive.Length || !alive[slot]) return false;
+            alive[slot] = false;
+            eaten++;
+            return true;
+        }
 
         private void OnEnable()
         {
@@ -73,6 +142,7 @@ namespace Aquarium.Water
         private void Initialize()
         {
             if (material == null || (positions != null && positions.Length > 0)) return;
+            if (substrate == null && Application.isPlaying) substrate = FindAnyObjectByType<SubstrateHeightfield>();
             var count = Mathf.Clamp(capacity, 16, 256);
             positions = new Vector3[count];
             drift = new Vector3[count];
@@ -80,6 +150,7 @@ namespace Aquarium.Water
             floats = new float[count];
             diameters = new float[count];
             alive = new bool[count];
+            restedAt = new float[count];
             batch = new WaterParticleBatch(gameObject, count, material);
         }
 
@@ -88,7 +159,7 @@ namespace Aquarium.Water
         {
             if (positions == null) Initialize();
             if (positions == null) return;
-            var surface = WaterBody.TryGetActive(out var water) ? water.max.y - 0.002f : center.y;
+            var surface = TryGetWater(out var water) ? water.max.y - 0.002f : center.y;
             for (var n = 0; n < count; n++)
             {
                 var i = next;
@@ -101,8 +172,16 @@ namespace Aquarium.Water
                 floats[i] = Mathf.Lerp(floatTime.x, Mathf.Max(floatTime.x, floatTime.y), Next());
                 diameters[i] = Mathf.Lerp(diameterRange.x, Mathf.Max(diameterRange.x, diameterRange.y), Next());
                 alive[i] = true;
+                restedAt[i] = -1f;
                 emitted++;
             }
+        }
+
+        private float FloorAt(Vector3 position, bool hasBounds, Bounds water)
+        {
+            var floor = hasBounds ? water.min.y : float.NegativeInfinity;
+            if (substrate != null) floor = Mathf.Max(floor, substrate.SampleSurfaceY(position));
+            return floor;
         }
 
         private float Next()
@@ -121,7 +200,7 @@ namespace Aquarium.Water
             if (batch == null) Initialize();
             if (batch == null) return;
             var bounds = new Bounds(transform.position, Vector3.zero);
-            var hasBounds = WaterBody.TryGetActive(out var water);
+            var hasBounds = TryGetWater(out var water);
             batch.Begin();
             for (var i = 0; i < positions.Length; i++)
             {
@@ -131,11 +210,21 @@ namespace Aquarium.Water
                     continue;
                 }
                 ages[i] += dt;
-                var sinking = Mathf.Max(0f, ages[i] - floats[i]);
-                positions[i] += drift[i] * dt;
-                if (sinking > 0f) positions[i].y -= sinkSpeed * dt;
-                if (hasBounds) positions[i] = Vector3.Max(water.min, Vector3.Min(water.max, positions[i]));
-                var alpha = opacity * (1f - Mathf.Clamp01(sinking / fadeTime));
+                if (restedAt[i] < 0f)
+                {
+                    positions[i] += drift[i] * dt;
+                    if (ages[i] > floats[i]) positions[i].y -= sinkSpeed * dt;
+                    if (hasBounds) positions[i] = Vector3.Max(water.min, Vector3.Min(water.max, positions[i]));
+                    // 沉到底砂（坡地以高度場為準）就停在表面上，之後只等淡出。
+                    var floor = FloorAt(positions[i], hasBounds, water) + diameters[i] * 0.3f;
+                    if (positions[i].y <= floor && (hasBounds || substrate != null))
+                    {
+                        positions[i].y = floor;
+                        restedAt[i] = ages[i];
+                    }
+                }
+                var fadeStart = restedAt[i] >= 0f ? Mathf.Min(restedAt[i] + restTime, maxLifetime) : maxLifetime;
+                var alpha = opacity * (1f - Mathf.Clamp01((ages[i] - fadeStart) / fadeTime));
                 if (alpha <= 0f) alive[i] = false;
                 bounds.Encapsulate(positions[i]);
                 batch.Set(i, positions[i], diameters[i], new Color(tint.r, tint.g, tint.b, alpha));

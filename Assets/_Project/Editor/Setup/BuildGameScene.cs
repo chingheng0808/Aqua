@@ -106,8 +106,11 @@ namespace Aquarium.Editor.Setup
             flakesObject.transform.SetParent(root.transform, false);
             flakesObject.SetActive(false);
             var flakes = flakesObject.AddComponent<Aquarium.Water.FoodFlakes>();
-            flakes.Configure(AssetDatabase.LoadAssetAtPath<Material>("Assets/_Project/Art/Materials/Atmosphere_Particles.mat"));
+            flakes.Configure(AssetDatabase.LoadAssetAtPath<Material>("Assets/_Project/Art/Materials/Atmosphere_Particles.mat"),
+                Object.FindAnyObjectByType<Aquarium.Tank.SubstrateHeightfield>());
             flakesObject.SetActive(true);
+            // 進食（AQ-121）：魚群讀這份飼料，追到就吃掉。
+            if (school != null) school.Food = flakes;
             var maintenance = root.AddComponent<MaintenanceActions>();
             maintenance.Configure(game, waterQuality, flakes);
             shop.AddComponent<MaintenanceUI>().Configure(game, maintenance,

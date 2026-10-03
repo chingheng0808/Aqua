@@ -159,6 +159,21 @@ namespace Aquarium.Fish
         [Tooltip("完全在茂密水草中時，速度上限是爆發速度的幾倍")]
         [Range(0.1f, 1f)] [SerializeField] private float plantSpeedFactor = 0.45f;
 
+        [Header("進食（AQ-121）")]
+        [Tooltip("飼料；未指定時魚不進食（不自動搜尋，驗證用的暫時魚群才不會受場景的飼料影響）")]
+        [SerializeField] private Water.FoodFlakes food;
+        [Tooltip("察覺飼料的距離（公尺）")]
+        [Min(0f)] [SerializeField] private float feedDetectRadius = 0.45f;
+        [Tooltip("魚中心離飼料小於「頭尾力臂 + 這個距離」就算吃到（公尺）")]
+        [Min(0.001f)] [SerializeField] private float feedEatDistance = 0.012f;
+        [Tooltip("追飼料時的興奮程度，以受驚的速度加成套在游速上（0.3 以上會變成強制衝刺）")]
+        [Range(0f, 0.29f)] [SerializeField] private float feedExcitement = 0.25f;
+        [Tooltip("每條魚一餐最多吃幾片；吃飽後要消化一段時間才會再追飼料。一份飼料約 20 片，示範缸 19 條魚：" +
+                 "一片時中上層的魚吃不完，剩下的沉到底砂給鼠魚")]
+        [Min(1f)] [SerializeField] private float feedCapacity = 1f;
+        [Tooltip("消化一片飼料所需的秒數")]
+        [Min(1f)] [SerializeField] private float digestSeconds = 120f;
+
         [Header("效能")]
         [Tooltip("魚數達 FishNeighborGrid.MinFishCount 條以上時以空間網格查詢鄰居（AQ-24），以下走全配對（較快）。關閉則一律全配對，只用於對照驗證與效能比較")]
         [SerializeField] private bool useSpatialGrid = true;
@@ -192,6 +207,14 @@ namespace Aquarium.Fish
         [System.NonSerialized] private int bakedNavigationVersion;
         [System.NonSerialized] private float maxNeighborRadius;
         [System.NonSerialized] private float lastDeltaTime;
+        /// <summary>每條魚這一步吃到的飼料槽位（AQ-121），沒吃到為 −1。</summary>
+        [System.NonSerialized] private NativeArray<int> eaten;
+        /// <summary>從 FoodFlakes 複製來的飼料位置與槽位，steer Job 只讀這份。</summary>
+        [System.NonSerialized] private NativeArray<Unity.Mathematics.float4> foodPoints;
+        [System.NonSerialized] private NativeArray<int> foodSlots;
+        /// <summary>這一步的 steer 有讀飼料，Job 完成後要處理吃掉的飼料。</summary>
+        [System.NonSerialized] private bool feedingScheduled;
+        private const int FoodCapacity = 256;
         /// <summary>登記後還沒放進夾制範圍的魚（AQ-120）。</summary>
         private readonly List<FishAgent> unsettled = new List<FishAgent>();
 
@@ -646,8 +669,23 @@ namespace Aquarium.Fish
                         CellFish = cellFish,
                     }.Schedule(handle);
                 }
+                // 進食（AQ-121）：飼料位置複製到自己的緩衝區，Job 執行期間 FoodFlakes 照常更新也不衝突。
+                var foodCount = food != null && food.isActiveAndEnabled ? food.CopyFood(foodPoints, foodSlots) : 0;
+                feedingScheduled = true;
                 handle = new FishSteerJob
                 {
+                    Food = new FishFoodSampler
+                    {
+                        Points = foodPoints,
+                        Slots = foodSlots,
+                        Count = foodCount,
+                        DetectRadius = feedDetectRadius,
+                        EatDistance = feedEatDistance,
+                        Excitement = feedExcitement,
+                        Capacity = feedCapacity,
+                        DigestRate = 1f / digestSeconds,
+                    },
+                    Eaten = eaten,
                     Count = count,
                     DeltaTime = deltaTime,
                     Water = water,
@@ -715,6 +753,12 @@ namespace Aquarium.Fish
             pending = false;
             LastSteerMilliseconds += ElapsedMilliseconds(waitStart);
 
+            // 吃掉的飼料（AQ-121）：同一片被兩條魚同時吃到時，Consume 只算第一次。
+            if (feedingScheduled && food != null)
+                for (var i = 0; i < count; i++)
+                    if (eaten[i] >= 0) food.Consume(eaten[i]);
+            feedingScheduled = false;
+
             // MaterialPropertyBlock 只能在主執行緒設定，這是 scatter 唯一留在主執行緒的部分。
             for (var i = 0; i < count; i++)
             {
@@ -743,6 +787,28 @@ namespace Aquarium.Fish
         }
 
         /// <summary>第 index 條魚的底棲行為（AQ-98）：目前狀態與翻土、吸附缸壁、上浮換氣的累計次數。驗證用。</summary>
+        /// <summary>飼料（AQ-121）；null = 不進食。</summary>
+        public Water.FoodFlakes Food
+        {
+            get => food;
+            set => food = value;
+        }
+
+        /// <summary>進食狀態（AQ-121）：吃掉的片數、這一步是否在追飼料、飽足度。</summary>
+        public bool TryGetFeedInfo(int index, out int feedCount, out bool feeding, out float satiety)
+        {
+            CompletePending();
+            feedCount = 0;
+            feeding = false;
+            satiety = 0f;
+            if (!BuffersValid() || index < 0 || index >= count) return false;
+            var nav = navStates[index];
+            feedCount = nav.FeedCount;
+            feeding = nav.FeedLevel > 0f;
+            satiety = nav.Satiety;
+            return true;
+        }
+
         public bool TryGetBehaviorInfo(int index, out int behavior, out int phase, out int forageCount, out int clingCount, out int breatheCount)
         {
             CompletePending();
@@ -909,6 +975,7 @@ namespace Aquarium.Fish
                    startles.IsCreated &&
                    neighborIndices.IsCreated && neighborIndices.Length == capacity * FishSteering.NeighborStride &&
                    cellFish.IsCreated && cellStart.IsCreated && obstacleData.IsCreated &&
+                   eaten.IsCreated && eaten.Length == capacity && foodPoints.IsCreated && foodSlots.IsCreated &&
                    speciesCatalog != null && speciesCount <= speciesCatalog.Length &&
                    obstacles != null && obstacleCount <= obstacles.Length;
         }
@@ -950,6 +1017,9 @@ namespace Aquarium.Fish
             Dispose(ref cellStart);
             Dispose(ref cellFish);
             Dispose(ref obstacleData);
+            Dispose(ref eaten);
+            Dispose(ref foodPoints);
+            Dispose(ref foodSlots);
             capacity = 0;
             count = 0;
             TrackAllocation(this, false);
@@ -992,6 +1062,9 @@ namespace Aquarium.Fish
             Resize(ref cellFish, newCapacity, 0);
             if (!cellStart.IsCreated) Resize(ref cellStart, 1, 0);
             if (!obstacleData.IsCreated) Resize(ref obstacleData, 8, 0);
+            Resize(ref eaten, newCapacity, 0);
+            if (!foodPoints.IsCreated) Resize(ref foodPoints, FoodCapacity, 0);
+            if (!foodSlots.IsCreated) Resize(ref foodSlots, FoodCapacity, 0);
             if (speciesCatalog == null || speciesCatalog.Length == 0) speciesCatalog = new FishProfile[8];
             capacity = newCapacity;
             TrackAllocation(this, true);

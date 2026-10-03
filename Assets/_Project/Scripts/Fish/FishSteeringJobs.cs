@@ -58,12 +58,16 @@ namespace Aquarium.Fish
         [NativeDisableParallelForRestriction] public NativeArray<float> NeighborSqrDistances;
         /// <summary>每條魚的健康（AQ-113），0～1。</summary>
         [ReadOnly] public NativeArray<float> Vitality;
+        /// <summary>飼料片（AQ-121）。</summary>
+        public FishFoodSampler Food;
+        /// <summary>每條魚這一步吃到的飼料槽位，沒吃到為 −1。</summary>
+        public NativeArray<int> Eaten;
 
         public void Execute(int index)
         {
             FishSteering.SteerOne(index, Count, Positions, Forwards, Speeds, Parameters, NavStates,
                 DesiredForwards, SpeedLimits, NeighborCounts, NeighborIndices, NeighborSqrDistances,
-                Water, DeltaTime, Obstacles, ObstacleCount, UseGrid, Grid, CellStart, CellFish, Cover);
+                Water, DeltaTime, Obstacles, ObstacleCount, UseGrid, Grid, CellStart, CellFish, Cover, Food, Eaten);
             SpeedLimits[index] = math.min(SpeedLimits[index], FishSteering.VitalitySpeedLimit(Parameters[index].BurstSpeed, Vitality[index]));
         }
     }

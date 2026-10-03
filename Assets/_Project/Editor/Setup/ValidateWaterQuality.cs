@@ -339,7 +339,8 @@ namespace Aquarium.Editor.Setup
             maintenance.Use(food);
             Require(quality.State.hoursSinceFed == 0f && game.Inventory.Count(food.Id) == 1, "餵食應扣一次並重設飢餓時間");
             Require(flakes.EmittedCount > 0 && flakes.AliveCount == flakes.EmittedCount, "餵食時水面應撒下飼料");
-            for (var i = 0; i < 20 * 30; i++) flakes.Step(1f / 30f);
+            // 沒有水體與底砂時沉不到底，最長 70 秒後開始淡出（AQ-121：沉到底砂的飼料留給鼠魚吃）。
+            for (var i = 0; i < 80 * 30; i++) flakes.Step(1f / 30f);
             Require(flakes.AliveCount == 0, $"飼料沉下後應淡出（剩 {flakes.AliveCount} 片）");
             var changed = maintenance.ChangeWater();
             Require(quality.State.turbidity < dirty.turbidity, "換水按鈕沒有作用：" + changed);
@@ -349,7 +350,7 @@ namespace Aquarium.Editor.Setup
             var flakesMesh = flakesObject.GetComponent<MeshFilter>().sharedMesh;
             if (flakesMesh != null) Object.DestroyImmediate(flakesMesh);
             return $"動作：換水 30% 依比例下降且玻璃不變、除藻劑藻類 {dirty.algae:F2} → {afterFirst:F2}、活性碳兩天內單寧 {before:F2} → {carbonTannin:F2}（沒放 {without.tannin:F2}）、刷玻璃歸零、餵食重設飢餓；" +
-                   $"耗材用一次扣一次、用完無效；飼料撒下 {flakes.EmittedCount} 片、20 秒後全部淡出";
+                   $"耗材用一次扣一次、用完無效；飼料撒下 {flakes.EmittedCount} 片、80 秒內全部淡出";
         }
 
         private static void Require(bool condition, string message)
