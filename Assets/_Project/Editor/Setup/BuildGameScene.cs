@@ -152,6 +152,11 @@ namespace Aquarium.Editor.Setup
                     AssetDatabase.LoadAssetAtPath<InputActionAsset>(BuildAquascapeAssets.InputActionsPath));
             }
 
+            // 攝影模式（AQ-132）：K 進入，暫停時間、隱藏 UI，調整視角、景深、曝光、時刻後拍照到 persistentDataPath/Photos。
+            root.AddComponent<Aquarium.Viewing.PhotoMode>().Configure(
+                Object.FindAnyObjectByType<Aquarium.Viewing.AquariumCameraRig>(), dayCycle,
+                AssetDatabase.LoadAssetAtPath<InputActionAsset>(BuildAquascapeAssets.InputActionsPath), document.panelSettings);
+
             // 委託（AQ-128）：依評分、缸中數量與維護動作追蹤進度，完成後在左側面板領取獎勵。
             if (AssetDatabase.LoadAssetAtPath<CommissionCatalog>(BuildCommissions.CatalogPath) == null) BuildCommissions.Run();
             var board = root.AddComponent<CommissionBoard>();

@@ -132,6 +132,15 @@
                     "initialStateCheck": false
                 },
                 {
+                    "name": "TogglePhoto",
+                    "type": "Button",
+                    "id": "37e65f6c-c561-50f9-bd9c-50336dc3a9ea",
+                    "expectedControlType": "Button",
+                    "processors": "",
+                    "interactions": "",
+                    "initialStateCheck": false
+                },
+                {
                     "name": "ToggleCommissions",
                     "type": "Button",
                     "id": "3e1b13b3-d03f-5197-93ae-87c00b1ce3ef",
@@ -324,6 +333,17 @@
                     "processors": "",
                     "groups": "",
                     "action": "ToggleCommissions",
+                    "isComposite": false,
+                    "isPartOfComposite": false
+                },
+                {
+                    "name": "",
+                    "id": "b876857e-24a0-5ff1-a8bf-1d98452ee7f0",
+                    "path": "<Keyboard>/k",
+                    "interactions": "",
+                    "processors": "",
+                    "groups": "",
+                    "action": "TogglePhoto",
                     "isComposite": false,
                     "isPartOfComposite": false
                 }
@@ -779,6 +799,65 @@
                     "processors": "",
                     "groups": "",
                     "action": "ToggleAquascape",
+                    "isComposite": false,
+                    "isPartOfComposite": false
+                }
+            ]
+        },
+        {
+            "name": "Photo",
+            "id": "3f551671-5cf7-589d-a6cb-ca9a1839cc8d",
+            "actions": [
+                {
+                    "name": "Exit",
+                    "type": "Button",
+                    "id": "3f71e2a0-8c3b-5de0-a3a3-6ea412c6d728",
+                    "expectedControlType": "Button",
+                    "processors": "",
+                    "interactions": "",
+                    "initialStateCheck": false
+                },
+                {
+                    "name": "Capture",
+                    "type": "Button",
+                    "id": "ddea886c-0da1-5929-a95e-a28772984ad7",
+                    "expectedControlType": "Button",
+                    "processors": "",
+                    "interactions": "",
+                    "initialStateCheck": false
+                }
+            ],
+            "bindings": [
+                {
+                    "name": "",
+                    "id": "c1891674-79cf-512d-9026-c55ae9b70b5b",
+                    "path": "<Keyboard>/k",
+                    "interactions": "",
+                    "processors": "",
+                    "groups": "",
+                    "action": "Exit",
+                    "isComposite": false,
+                    "isPartOfComposite": false
+                },
+                {
+                    "name": "",
+                    "id": "89d9b741-7699-5c72-89f1-c79e064bec62",
+                    "path": "<Keyboard>/escape",
+                    "interactions": "",
+                    "processors": "",
+                    "groups": "",
+                    "action": "Exit",
+                    "isComposite": false,
+                    "isPartOfComposite": false
+                },
+                {
+                    "name": "",
+                    "id": "74361c28-0b1e-5db3-9990-dc949fc75179",
+                    "path": "<Keyboard>/space",
+                    "interactions": "",
+                    "processors": "",
+                    "groups": "",
+                    "action": "Capture",
                     "isComposite": false,
                     "isPartOfComposite": false
                 }
