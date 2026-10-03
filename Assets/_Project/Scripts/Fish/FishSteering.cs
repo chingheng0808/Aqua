@@ -344,17 +344,20 @@ namespace Aquarium.Fish
         }
 
         /// <summary>
-        /// 硬性夾制用的底砂世界高度：只看魚中心與沿前向 ± reach 的頭、尾三點，也就是魚體實際壓到的底砂。
-        /// 比 <see cref="FloorAt"/> 寬鬆，steering 的留白足以吸收轉身與離散步長的誤差。
+        /// 硬性夾制用的底砂世界高度：魚中心不低於這個高度（再加半身高），魚體的中心、頭、尾三點就都不穿進各自底下的底砂。
+        /// 頭尾沿前向相距 ± reach，並依俯仰上下位移 ± reach × forward.y：抬頭爬坡時頭在高處但也抬高了，
+        /// 不會像「三點最高的底砂 + 最大下沉」那樣把魚整條抬起（AQ-120）。比 <see cref="FloorAt"/> 寬鬆，
+        /// steering 的留白足以吸收轉身與離散步長的誤差。
         /// </summary>
         public float BodyFloorAt(float3 position, float3 forward, float reach)
         {
             if (!Floor.Valid) return Bottom;
             var xz = position.xz;
             var along = forward.xz * reach;
+            var rise = forward.y * reach;
             var h = Floor.SampleHeight(xz);
-            h = math.max(h, Floor.SampleHeight(xz + along));
-            h = math.max(h, Floor.SampleHeight(xz - along));
+            h = math.max(h, Floor.SampleHeight(xz + along) - rise);
+            h = math.max(h, Floor.SampleHeight(xz - along) + rise);
             return math.max(Bottom, h);
         }
 

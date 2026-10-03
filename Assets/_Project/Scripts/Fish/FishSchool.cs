@@ -192,6 +192,8 @@ namespace Aquarium.Fish
         [System.NonSerialized] private int bakedNavigationVersion;
         [System.NonSerialized] private float maxNeighborRadius;
         [System.NonSerialized] private float lastDeltaTime;
+        /// <summary>登記後還沒放進夾制範圍的魚（AQ-120）。</summary>
+        private readonly List<FishAgent> unsettled = new List<FishAgent>();
 
         // 與上面的陣列同順序；Unregister 的「以最後一個槽位填補」正好對應 RemoveAtSwapBack。
         [System.NonSerialized] private TransformAccessArray transformAccess;
@@ -391,7 +393,33 @@ namespace Aquarium.Fish
             count++;
             agent.Index = index;
             RefreshMaxNeighborRadius();
+            unsettled.Add(agent);
             return index;
+        }
+
+        /// <summary>
+        /// 新登記的魚（讀檔、購買、場景初始）在第一次模擬前放進硬性夾制的範圍（AQ-120）：
+        /// 俯仰收回一般上限、位置依留白與底砂移進範圍內。這是擺放，不是導航失誤，不計入 <see cref="HardClampCount"/>。
+        /// 例如存檔時正吸附缸壁的鼠魚（抬頭 60°、貼著玻璃），讀檔後行為從滑行開始，用一般留白一定會被夾回。
+        /// </summary>
+        private void SettleRegistered(in FishWaterVolume water)
+        {
+            foreach (var agent in unsettled)
+            {
+                if (agent == null || agent.Index < 0 || agent.Index >= count || agents[agent.Index] != agent) continue;
+                var index = agent.Index;
+                var steering = baseParameters[index];
+                var fishTransform = transforms[index];
+                quaternion rotation = fishTransform.rotation;
+                var tangent = steering.MaxPitchTangent;
+                FishMotion.ClampPitch(ref rotation, tangent / math.sqrt(1f + tangent * tangent));
+                var position = FishMotionJob.ClampInside(water, steering, fishTransform.position, FishMotion.Forward(rotation));
+                fishTransform.SetPositionAndRotation(position, rotation);
+                positions[index] = position;
+                forwards[index] = FishMotion.Forward(rotation);
+                desiredForwards[index] = forwards[index];
+            }
+            unsettled.Clear();
         }
 
         /// <summary>註銷一條魚，並以最後一個槽位填補空缺。</summary>
@@ -567,6 +595,15 @@ namespace Aquarium.Fish
 
             var steerStart = System.Diagnostics.Stopwatch.GetTimestamp();
 
+            // 沒有水域資訊時不做 steering，讓魚沿現有航向自由游，與 AQ-16 的約定一致。
+            var hasSteering = swimBounds != null;
+            // 坡地底砂（AQ-54）：高度場的取樣器交給 steer 與 motion Job，完成前不重建高度。
+            var floor = hasSteering && substrate != null ? substrate.CreateSampler() : default;
+            if (!floor.Valid) floor = new HeightfieldSampler { Heights = floorPlaceholder };
+            var water = hasSteering ? new FishWaterVolume(swimBounds.WorldBounds, floor) : new FishWaterVolume(default, floor);
+            if (hasSteering) SettleRegistered(water);
+            else unsettled.Clear();
+
             // ① gather：唯讀 Transform，推進受驚與速度節奏，套上當幀的受驚調變。
             var handle = new FishGatherJob
             {
@@ -584,12 +621,6 @@ namespace Aquarium.Fish
             }.ScheduleReadOnly(transformAccess, 16);
             simulationTime += deltaTime;
 
-            // 沒有水域資訊時不做 steering，讓魚沿現有航向自由游，與 AQ-16 的約定一致。
-            var hasSteering = swimBounds != null;
-            // 坡地底砂（AQ-54）：高度場的取樣器交給 steer 與 motion Job，完成前不重建高度。
-            var floor = hasSteering && substrate != null ? substrate.CreateSampler() : default;
-            if (!floor.Valid) floor = new HeightfieldSampler { Heights = floorPlaceholder };
-            var water = hasSteering ? new FishWaterVolume(swimBounds.WorldBounds, floor) : new FishWaterVolume(default, floor);
             // 水草覆蓋格（AQ-74）：茂密水草是軟障礙物。
             var plantField = hasSteering && plantAvoidWeight > 0f ? plants : null;
             var cover = plantField != null ? plantField.CreateCoverSampler() : default;

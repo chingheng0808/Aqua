@@ -57,7 +57,10 @@ namespace Aquarium.Editor.Setup
                 ValidateBottomBehavior(30, 300f, false);
                 ValidateBottomBehavior(60, 120f, false);
                 ValidateBottomBehavior(60, 180f, true);
+                ValidateLowFrameRateTank(10, 300f);
+                ValidateLowFrameRateTank(30, 120f);
                 Debug.Log("[AQ-98] 鼠魚底棲行為驗證通過：5 條鼠魚 30 fps 5 分鐘與 60 fps 2 分鐘，以及缸的左三分之一種滿紅蝴蝶時 60 fps 3 分鐘；底層時間 ≥ 70%，有翻土與吸附缸壁事件，翻土點不在水草冠層底下，魚體不穿出水體與玻璃，零硬夾回。");
+                Debug.Log("[AQ-120] 低幀率完整魚缸驗證通過：坡地底砂、鼠魚底棲行為與燈科魚群，10 fps 5 分鐘與 30 fps 2 分鐘零硬夾回，魚體不穿進底砂、不伸出水面。");
                 Debug.Log("[AQ-99] 障礙物留白脫困驗證通過：鼠魚與燈科魚生在造景物留白內（含夾在造景物與前玻璃之間、兩邊留白重疊，以及 Showcase 石頭與沉木圍成的口袋），航向略朝向或正對障礙物，60／30 fps 都在時限內恢復游速並離開留白，零硬夾回。");
             }
             catch (Exception exception)
@@ -796,6 +799,116 @@ namespace Aquarium.Editor.Setup
                 if (temporarySchool != null) temporarySchool.ReleaseBuffers();
                 Object.DestroyImmediate(root);
                 if (profile != null) Object.DestroyImmediate(profile);
+            }
+        }
+
+        /// <summary>
+        /// 低幀率的完整魚缸（AQ-120）：坡地底砂上 6 條開啟底棲行為的鼠魚（翻土、吸附缸壁、上浮換氣）與 14 條燈科魚，
+        /// 以 Game 場景在 Editor 背景節流時的步長（10 fps）長時間模擬：零硬夾回、魚體不穿進底砂、不伸出水面。
+        /// 修正前鼠魚在坡上起伏處爬坡時，夾制用「三點最高的底砂 + 最大俯仰下沉」把魚持續往上推。
+        /// </summary>
+        private static void ValidateLowFrameRateTank(int fps, float seconds)
+        {
+            const int CoryCount = 6;
+            const int NeonCount = 14;
+            const int FishCount = CoryCount + NeonCount;
+            UnityEngine.Random.InitState(12000 + fps);
+            var root = new GameObject("__AQ120Validation") { hideFlags = HideFlags.HideAndDontSave };
+            var profiles = new FishProfile[2];
+            try
+            {
+                root.transform.position = new Vector3(0f, 0.7f, 0f);
+                var substrateObject = new GameObject("Substrate", typeof(MeshFilter), typeof(MeshRenderer))
+                    { hideFlags = HideFlags.HideAndDontSave };
+                substrateObject.transform.SetParent(root.transform, false);
+                substrateObject.transform.localPosition = new Vector3(0f, 0.008f, 0f);
+                var substrate = substrateObject.AddComponent<SubstrateHeightfield>();
+                substrate.Configure(new Vector2(0.884f, 0.434f));
+                var bounds = root.AddComponent<SwimBounds>();
+                bounds.Configure(new Vector3(0.9f, 0.45f, 0.45f), 0.008f, substrate.MinHeight, 0.03f);
+                var water = bounds.WorldBounds;
+
+                profiles[0] = Object.Instantiate(AssetDatabase.LoadAssetAtPath<FishProfile>("Assets/_Project/Data/FishProfile_Corydoras.asset"));
+                profiles[1] = Object.Instantiate(AssetDatabase.LoadAssetAtPath<FishProfile>("Assets/_Project/Data/FishProfile_NeonTetra.asset"));
+                Require(profiles[0] != null && profiles[1] != null && profiles[0].BottomBehavior, "請先執行 Build Fish Species");
+                var material = AssetDatabase.LoadAssetAtPath<Material>(SetupFishMotorTest.MaterialPath);
+                var school = root.AddComponent<FishSchool>();
+                school.Configure(bounds, substrate);
+                var motors = new FishMotor[FishCount];
+                for (var i = 0; i < FishCount; i++)
+                {
+                    var cory = i < CoryCount;
+                    var fish = new GameObject((cory ? "Cory" : "Neon") + i);
+                    fish.transform.SetParent(root.transform);
+                    var column = cory ? i : i - CoryCount;
+                    var spread = cory ? CoryCount : NeonCount;
+                    fish.transform.position = water.center + new Vector3((column - (spread - 1) * 0.5f) * (cory ? 0.1f : 0.04f),
+                        cory ? 0f : 0.08f, (column % 3 - 1) * 0.08f);
+                    fish.transform.rotation = Quaternion.Euler(0f, 25f + i * 67f, 0f);
+                    fish.AddComponent<MeshRenderer>().sharedMaterial = material;
+                    motors[i] = fish.AddComponent<FishMotor>();
+                    Set(motors[i], "profile", profiles[cory ? 0 : 1]);
+                    Set(motors[i], "currentResponse", 0f);
+                    var agent = fish.AddComponent<FishAgent>();
+                    agent.Configure(school, 12011 + i * 89);
+                    typeof(FishMotor).GetMethod("Awake", Flags).Invoke(motors[i], null);
+                    Require(school.Register(agent) == i, "註冊槽位與預期不符");
+                }
+
+                var step = typeof(FishSchool).GetMethod("Simulate", Flags);
+                var args = new object[] { 1f / fps };
+                var deepest = float.PositiveInfinity;
+                for (var frame = 0; frame < seconds * fps; frame++)
+                {
+                    var before = new Vector3[FishCount];
+                    var beforeForward = new Vector3[FishCount];
+                    for (var i = 0; i < FishCount; i++)
+                    {
+                        before[i] = motors[i].transform.position;
+                        beforeForward[i] = motors[i].transform.forward;
+                    }
+                    step.Invoke(school, args);
+                    if (school.HardClampCount != 0)
+                    {
+                        var detail = "";
+                        for (var i = 0; i < FishCount; i++)
+                        {
+                            var f = motors[i].transform;
+                            school.TryGetBehaviorInfo(i, out var b, out var ph, out _, out _, out _);
+                            detail += $"\n  {f.name}：行為 {b}／{ph}、{before[i]:F4} → {f.position:F4}、前向 {beforeForward[i]:F3} → {f.forward:F3}、速度 {motors[i].Speed * 100f:F2} cm/s";
+                        }
+                        Require(false, $"{fps} fps 第 {frame} 幀觸發硬夾回{detail}");
+                    }
+                    for (var i = 0; i < FishCount; i++)
+                    {
+                        var fish = motors[i].transform;
+                        var profile = profiles[i < CoryCount ? 0 : 1];
+                        var gap = BodyGapAboveSubstrate(substrate, profile, fish);
+                        deepest = Mathf.Min(deepest, gap);
+                        Require(gap >= -0.0005f, $"{fish.name} 魚體穿進坡地底砂 {-gap * 1000f:F2} mm");
+                        var reach = BodyHalfHeight(profile) + PitchReach(profile) * Mathf.Abs(fish.forward.y);
+                        Require(fish.position.y + reach <= water.max.y + 1e-5f, $"{fish.name} 魚體伸出水面");
+                    }
+                }
+                int forage = 0, cling = 0, breathe = 0;
+                for (var i = 0; i < CoryCount; i++)
+                {
+                    school.TryGetBehaviorInfo(i, out _, out _, out var f, out var c, out var b);
+                    forage += f;
+                    cling += c;
+                    breathe += b;
+                }
+                Debug.Log($"[AQ-120] 低幀率完整魚缸 {fps} fps／{seconds:F0} 秒：鼠魚 {CoryCount}、燈科魚 {NeonCount}；翻土 {forage}、吸附缸壁 {cling}、換氣 {breathe} 次；" +
+                          $"魚體下緣離底砂最低 {deepest * 1000f:F2} mm；夾回 {school.HardClampCount}");
+                Require(forage >= CoryCount && cling >= 1, $"底棲行為沒有發生（翻土 {forage}、吸附 {cling}）");
+            }
+            finally
+            {
+                var temporarySchool = root.GetComponent<FishSchool>();
+                if (temporarySchool != null) temporarySchool.ReleaseBuffers();
+                Object.DestroyImmediate(root);
+                foreach (var profile in profiles)
+                    if (profile != null) Object.DestroyImmediate(profile);
             }
         }
 

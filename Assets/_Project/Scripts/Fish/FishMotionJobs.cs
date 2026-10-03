@@ -107,34 +107,37 @@ namespace Aquarium.Fish
             var nav = NavStates[index];
             quaternion rotation = transform.rotation;
 
-            var desired = HasSteering ? DesiredForwards[index] : FishMotion.Forward(rotation);
+            var previousForward = FishMotion.Forward(rotation);
+            var desired = HasSteering ? DesiredForwards[index] : previousForward;
             FishMotion.TickHeading(ref state, ref rotation, desired, motorParams, nav.StartleLevel, DeltaTime);
             if (HasSteering) state.Speed = math.min(state.Speed, SpeedLimits[index]);
-            var position = (float3)transform.position + FishMotion.Forward(rotation) * (state.Speed * DeltaTime);
+            var step = state.Speed * DeltaTime;
+            var position = (float3)transform.position + FishMotion.Forward(rotation) * step;
             FishMotion.TickPhase(ref state, motorParams, DeltaTime);
 
             var clamped = 0;
             if (HasSteering)
             {
                 var steering = Parameters[index];
-                var extents = Water.InsetExtents(steering.Clearance);
-                var limited = math.clamp(position, Water.Center - extents, Water.Center + extents);
-                if (Water.HasFloor)
-                {
-                    // 坡地（AQ-54）：保險只保證魚體不穿進底砂 —— 半身高加上目前俯仰的頭尾下沉。
-                    // 比 steering 的留白寬，魚沿上坡游時 steering 的些微延遲不會觸發硬夾回。
-                    var heading = FishMotion.Forward(rotation);
-                    var floor = Water.BodyFloorAt(limited, heading, steering.PitchReach);
-                    var bodyReach = steering.BodyHalfHeight + steering.PitchReach * math.abs(heading.y);
-                    limited.y = math.max(limited.y, math.min(floor + bodyReach, Water.Center.y + extents.y));
-                }
-                if (math.lengthsq(limited - position) > 1e-12f)
+                var heading = FishMotion.Forward(rotation);
+                var limited = ClampInside(Water, steering, position, heading);
+                var correction = limited - position;
+                if (math.lengthsq(correction) > 1e-12f)
                 {
                     position = limited;
-                    clamped = 1;
-                    // 外部移動或改變邊界後重新選點，平常不依賴這個保險轉向。
-                    nav.TargetAge = steering.TargetLifetime;
-                    NavStates[index] = nav;
+                    // 底砂接觸（AQ-120）：貼底的魚在起伏的底砂上前進或轉身時，身體被底砂往上托，這是沿著底砂滑動，
+                    // 不是導航失誤 —— 只要抬升不超過魚體本步實際移動的距離（前進距離加上頭尾掃過的弧長），
+                    // 就照樣修正位置但不計入硬夾回。缸壁、水面與超過這個距離的抬升仍算硬夾回。
+                    var turn = math.acos(math.clamp(math.dot(previousForward, heading), -1f, 1f));
+                    var contact = step + steering.PitchReach * turn;
+                    var floorContact = math.lengthsq(correction.xz) <= 1e-12f && correction.y > 0f && correction.y <= contact + 1e-5f;
+                    if (!floorContact)
+                    {
+                        clamped = 1;
+                        // 外部移動或改變邊界後重新選點，平常不依賴這個保險轉向。
+                        nav.TargetAge = steering.TargetLifetime;
+                        NavStates[index] = nav;
+                    }
                 }
                 // 姿態的保險：steering 已依離底距離限制俯仰並提早減速，這裡只修正離散步長的些微超出。
                 // 放平身體而不是把魚往上推，所以不算硬夾回。
@@ -144,6 +147,26 @@ namespace Aquarium.Fish
             transform.SetPositionAndRotation(position, rotation);
             MotorStates[index] = state;
             Clamped[index] = clamped;
+        }
+
+        /// <summary>
+        /// 硬性夾制的範圍：缸壁與水面依留白內縮；坡地（AQ-54）只保證魚體不穿進底砂 —— 中心、頭、尾三點各自的下緣
+        /// （該點高度減半身高，頭尾依俯仰上下位移）不低於各自底下的底砂。比 steering 的留白寬，
+        /// 魚沿上坡游時 steering 的些微延遲不會觸發硬夾回。
+        /// 先前把三點中最高的底砂配上最大的頭尾下沉（AQ-120 前），在陡的起伏上會把貼底爬坡的鼠魚整條抬離底砂約 1 cm 並持續夾回；
+        /// 逐點計算與驗證的「魚體下緣」定義一致，也一定不比先前嚴。
+        /// 新登記的魚也以此放進範圍內（<see cref="FishSchool"/>，AQ-120），兩邊規則一致。
+        /// </summary>
+        internal static float3 ClampInside(in FishWaterVolume water, in FishSteeringParams steering, float3 position, float3 heading)
+        {
+            var extents = water.InsetExtents(steering.Clearance);
+            var limited = math.clamp(position, water.Center - extents, water.Center + extents);
+            if (water.HasFloor)
+            {
+                var floor = water.BodyFloorAt(limited, heading, steering.PitchReach) + steering.BodyHalfHeight;
+                limited.y = math.max(limited.y, math.min(floor, water.Center.y + extents.y));
+            }
+            return limited;
         }
     }
 
