@@ -13,9 +13,14 @@ namespace Aquarium.Editor.Setup
     /// 造景滿載效能量測（AQ-73）：Play 中執行，先把場景補到階段 5 的滿載配置
     /// （4 顆石頭、2 根沉木、300 株有莖草、100 株苦草、3,000 叢草皮、100 條魚；只改執行期，不動場景檔與存檔），
     /// 暖機 120 幀後分兩段量測：
-    /// 1. 不限幀率 600 幀：看餘裕（平均幀間隔）。這段在 60 Hz 螢幕上會出現剛好 16.7／33 ms 的幀，
-    ///    是幀率高於螢幕更新率時等待可用畫面緩衝造成的，不代表掉幀。
-    /// 2. 鎖 60 fps 600 幀（玩家實際的設定）：超過 20 ms 的幀才算掉幀，驗收以這段為準。
+    /// 1. 不限幀率 600 幀：看餘裕。驗收以這段幀間隔的 p95 為準（AQ-105）：p95 ≤ 16.7 ms 即有 60 fps 的餘裕。
+    ///    不受限幀器影響；在 60 Hz 螢幕上偶爾會出現剛好 16.7／33 ms 的等待畫面緩衝，只影響 p99 與最差值，不代表掉幀。
+    ///    （FrameTiming 的主執行緒時間扣掉等待 Present、或 PlayerLoop marker 在 Editor 中都混著等待，不能當工作時間。）
+    /// 2. 鎖 60 fps 600 幀（Application.targetFrameRate，Editor 的軟體限幀器）：超過 20 ms 的幀計為掉幀，只做參考 ——
+    ///    限幀器會和螢幕刷新互相干擾，同樣的負載連量三次可以從 1 跳到 67（AQ-105），不能拿來判斷效能回退。
+    /// 超過 1 秒的異常長幀（多半是 Editor 暫停、失焦或編譯）不列入統計，輸出中標出並提示重量。
+    /// 連續滿載量測會讓主機升溫降頻（AQ-105 連量三次 p95 8.4 → 14.6 → 27.6 ms），輸出比較同一段前後半的 p50 提示；
+    /// 判斷效能回退時請冷機後量一次，與冷機時的基準比較，不要連續重跑。
     ///
     /// 輸出：兩段的幀間隔（平均／p95／最差、掉幀數）、FrameTimingManager 的 CPU 主執行緒／Render 執行緒／GPU 時間、
     /// 各系統 marker（FishSchool、水草提交、流場烘焙與上傳）的主執行緒時間，以及水草與魚群自己的 GC 配置和 Editor 全幀 GC。
@@ -29,6 +34,10 @@ namespace Aquarium.Editor.Setup
         private const int WarmupFrames = 120, MeasureFrames = 600, LockedWarmupFrames = 60, LockedFrameRate = 60;
         /// <summary>鎖 60 fps 時，幀間隔超過這個值（一次以上的螢幕更新）才算掉幀。</summary>
         private const float DroppedFrameMs = 20f;
+        /// <summary>60 fps 的幀預算。</summary>
+        private const float BudgetMs = 1000f / 60f;
+        /// <summary>超過這個值的幀視為 Editor 暫停或失焦，不列入統計（AQ-105）。</summary>
+        private const float StallMs = 1000f;
         private const string Tag = "[AQ-73]";
 
         private static readonly string[] Markers =
@@ -48,12 +57,15 @@ namespace Aquarium.Editor.Setup
         private static int gpuSamples;
         private static readonly List<float> intervals = new List<float>();
         private static readonly List<float> lockedIntervals = new List<float>();
+        private static int stalls;
         private static bool locked;
         private static long ownGc, globalGc;
         public static bool Running { get; private set; }
         public static string LastReport { get; private set; }
-        /// <summary>最近一次量測中鎖 60 fps 時的掉幀數。</summary>
+        /// <summary>最近一次量測中鎖 60 fps 時的掉幀數（參考，受 Editor 限幀器抖動影響）。</summary>
         public static int LastDroppedFrames { get; private set; }
+        /// <summary>最近一次量測中不限幀率段幀間隔的 p95（ms），驗收指標。</summary>
+        public static float LastLoadP95 { get; private set; }
 
         static ProfileAquascape()
         {
@@ -84,6 +96,7 @@ namespace Aquarium.Editor.Setup
             ownGc = globalGc = 0;
             intervals.Clear();
             lockedIntervals.Clear();
+            stalls = 0;
             locked = false;
             frames = -WarmupFrames;
             lastFrame = -1;
@@ -165,9 +178,17 @@ namespace Aquarium.Editor.Setup
             lastFrame = Time.frameCount;
             FrameTimingManager.CaptureFrameTimings();
             if (frames++ < 0) return;
+            var interval = Time.unscaledDeltaTime * 1000f;
+            // Editor 暫停、失焦或編譯造成的長幀不列入統計，這一幀也不算數。
+            if (interval > StallMs)
+            {
+                stalls++;
+                frames--;
+                return;
+            }
             if (locked)
             {
-                lockedIntervals.Add(Time.unscaledDeltaTime * 1000f);
+                lockedIntervals.Add(interval);
                 if (lockedIntervals.Count < MeasureFrames) return;
                 Report();
                 Stop();
@@ -178,7 +199,7 @@ namespace Aquarium.Editor.Setup
             mainTotal += mainRecorder.LastValue * 1e-6;
             globalGc += gcRecorder.LastValue;
             ownGc += school.LastUpdateAllocatedBytes + plants.LastFrameAllocatedBytes;
-            intervals.Add(Time.unscaledDeltaTime * 1000f);
+            intervals.Add(interval);
             if (FrameTimingManager.GetLatestTimings(1, timings) > 0)
             {
                 cpuMainTotal += timings[0].cpuMainThreadFrameTime;
@@ -203,19 +224,43 @@ namespace Aquarium.Editor.Setup
             return $"平均 {sum / sorted.Count:F2} ms（{1000.0 / (sum / sorted.Count):F0} fps）、p95 {p95:F2} ms、最差 {sorted[sorted.Count - 1]:F2} ms";
         }
 
+        private static float Percentile(List<float> sorted, float fraction) =>
+            sorted.Count == 0 ? 0f : sorted[Mathf.Min(sorted.Count - 1, (int)(sorted.Count * fraction))];
+
         private static void Report()
         {
             var n = (double)intervals.Count;
             var free = Summary(intervals, 16.7f, out var freeOver);
             var capped = Summary(lockedIntervals, DroppedFrameMs, out var dropped);
             LastDroppedFrames = dropped;
+            var sortedLoad = new List<float>(intervals);
+            sortedLoad.Sort();
+            LastLoadP95 = Percentile(sortedLoad, 0.95f);
+            var verdict = LastLoadP95 <= BudgetMs ? "在 60 fps 預算內，通過" : "超過 60 fps 預算，未通過";
+            var loadLine = $"驗收（不限幀率幀間隔）：p50 {Percentile(sortedLoad, 0.5f):F2}、p95 {LastLoadP95:F2}、p99 {Percentile(sortedLoad, 0.99f):F2} ms；p95 {verdict}";
+            // 升溫降頻（AQ-105）：連續滿載時 M3 會降頻，同一段量測的後半明顯變慢；macOS 不提供降頻狀態，以前後半比較提示。
+            var half = intervals.Count / 2;
+            var firstHalf = intervals.GetRange(0, half);
+            var secondHalf = intervals.GetRange(half, intervals.Count - half);
+            firstHalf.Sort();
+            secondHalf.Sort();
+            var early = Percentile(firstHalf, 0.5f);
+            var late = Percentile(secondHalf, 0.5f);
+            var drift = early > 0f ? late / early - 1f : 0f;
+            loadLine += $"\n前後半 p50 {early:F2} → {late:F2} ms（{drift:+0%;-0%;0%}）" +
+                        (drift > 0.15f ? "：量測中明顯變慢，多半是主機升溫降頻，請冷機後重量，並與冷機時的基準比較" : "：穩定");
+            var stallLine = stalls > 0
+                ? $"\n⚠ 排除 {stalls} 個超過 {StallMs / 1000f:F0} 秒的異常長幀（Editor 暫停、失焦或編譯），建議讓 Editor 保持前景後重量"
+                : string.Empty;
             var markers = "";
             for (var i = 0; i < Markers.Length; i++)
                 markers += $"{Markers[i].Replace("Aquarium.", "")} {(markerRecorders[i].Valid ? (markerTotals[i] / n).ToString("F3") : "無效")} ms、";
             LastReport =
                 $"{SystemInfo.processorType}／{SystemInfo.graphicsDeviceName}；{Screen.width}×{Screen.height}；水草 {plants.Count} 株（{plants.LastSubmittedBatches} 批）、魚 {school.Count} 條、造景物 {HardscapeObject.Active.Count} 件；各 {MeasureFrames} 幀（系統時間與 GC 取不限幀率段）\n" +
-                $"不限幀率：{free}、≥ 16.7 ms 的幀 {freeOver}（多為等待畫面緩衝，非掉幀）\n" +
-                $"鎖 60 fps（驗收）：{capped}、掉幀（> {DroppedFrameMs:F0} ms）{dropped}／{lockedIntervals.Count}\n" +
+                $"{loadLine}\n" +
+                $"渲染負載（不限幀率的幀間隔）：{free}、≥ 16.7 ms 的幀 {freeOver}（多為等待畫面緩衝，非掉幀）\n" +
+                $"限幀器抖動（鎖 60 fps，參考）：{capped}、掉幀（> {DroppedFrameMs:F0} ms）{dropped}／{lockedIntervals.Count}；" +
+                $"Editor 的軟體限幀器會和螢幕刷新互相干擾，連量之間差異很大，不用來判斷效能回退{stallLine}\n" +
                 $"FrameTiming：CPU 主執行緒 {cpuMainTotal / n:F2} ms、Render 執行緒 {cpuRenderTotal / n:F2} ms、GPU {(gpuSamples > 0 ? (gpuTotal / gpuSamples).ToString("F2") + " ms" : "無資料")}（Editor 中的 GPU 值不可靠，以幀間隔為準）；Main Thread marker {mainTotal / n:F2} ms\n" +
                 $"系統主執行緒（每幀平均）：{markers.TrimEnd('、')}\n" +
                 $"GC：FishSchool＋PlantField {ownGc} B（{ownGc / n:F1} B/幀）；Editor 全幀 {globalGc / n:F1} B/幀";

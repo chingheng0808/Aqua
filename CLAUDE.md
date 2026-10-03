@@ -59,7 +59,7 @@
 
 量測工具（結果隨機器與負載而異）
 - `Aquarium/Validation/Profile Fish Flock (Play Mode)` — Play 中執行，Editor 須在前景；暖機 120 幀後量測 600 幀的 FishSchool 主執行緒時間、Job 等待與 GC，結果輸出到 Console
-- `Aquarium/Validation/Profile Aquascape (Play Mode)` — 在 AquariumAquascape 的 Play 中執行：先把執行期場景補到階段 5 滿載配置（300 有莖草、100 苦草、3,000 草皮、100 魚，不存檔），暫時不限幀率，暖機 120 幀後量測 600 幀的幀間隔、各系統主執行緒時間與 GC；須關閉 Frame Debugger 視窗
+- `Aquarium/Validation/Profile Aquascape (Play Mode)` — 在 AquariumAquascape 的 Play 中執行：先把執行期場景補到階段 5 滿載配置（300 有莖草、100 苦草、3,000 草皮、100 魚，不存檔），暫時不限幀率，暖機 120 幀後量測 600 幀的幀間隔、各系統主執行緒時間與 GC；驗收看不限幀率幀間隔的 p95（≤ 16.7 ms），鎖 60 fps 的掉幀只做參考（Editor 限幀器抖動大）；超過 1 秒的長幀排除並提示，前後半 p50 上升超過 15% 提示升溫降頻。判斷回退時冷機後量一次，不要連續重跑；須關閉 Frame Debugger 視窗
 
 ## 已知技術細節
 以下為實作時踩過的坑，對照 Unity 6000.6.3f1 / URP 17.6.0 驗證；升版後請重新確認
