@@ -27,8 +27,13 @@ namespace Aquarium.Editor.Setup
                 material = new Material(Shader.Find("Aquarium/Fish Swim"));
                 AssetDatabase.CreateAsset(material, SetupFishMotorTest.MaterialPath);
             }
-            material.enableInstancing = true;
-            EditorUtility.SetDirty(material);
+            // 只在真的改到時才標記：無條件 SetDirty 會讓 SaveAssets 把 shader 的所有預設屬性寫進檔案，
+            // 每次 Build 場景都產生 git diff（AQ-125）。
+            if (!material.enableInstancing)
+            {
+                material.enableInstancing = true;
+                EditorUtility.SetDirty(material);
+            }
 
             var group = new GameObject("Fish");
             var school = group.AddComponent<FishSchool>();
