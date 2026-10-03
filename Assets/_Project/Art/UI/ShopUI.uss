@@ -436,3 +436,32 @@
     flex-grow: 1;
     margin-right: 6px;
 }
+
+/* 命名（AQ-126） */
+.fish-card-species {
+    margin-top: -6px;
+    margin-bottom: 6px;
+    font-size: 12px;
+    color: rgb(150, 190, 180);
+}
+
+.fish-card-rename {
+    flex-direction: row;
+    align-items: center;
+    margin-bottom: 6px;
+}
+
+.fish-card-name {
+    flex-grow: 1;
+    margin-left: 0;
+    font-size: 13px;
+}
+
+.fish-card-name > .unity-text-field__input,
+.fish-card-name .unity-base-text-field__input {
+    background-color: rgba(255, 255, 255, 0.08);
+    border-color: rgba(255, 255, 255, 0.25);
+    color: rgb(235, 240, 238);
+    -unity-text-align: middle-left;
+    padding-left: 6px;
+}

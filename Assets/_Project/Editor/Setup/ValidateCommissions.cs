@@ -139,7 +139,7 @@ namespace Aquarium.Editor.Setup
                 // 5. 存檔讀回：已領的不能再領，完成未領的可以領一次。
                 var json = JsonUtility.ToJson(save.Capture());
                 var data = JsonUtility.FromJson<GameSaveData>(json);
-                Require(data.version == 2 && data.commissions.Count == 5, "存檔應為版本 2 並包含 5 個委託");
+                Require(data.version == GameSaveData.CurrentVersion && data.commissions.Count == 5, "存檔應為目前版本並包含 5 個委託");
                 board.Restore(null);
                 Require(!board.StateOf(water).claimed, "清除後的委託應從頭開始");
                 board.Restore(data.commissions);
@@ -150,13 +150,13 @@ namespace Aquarium.Editor.Setup
                 Require(game.Wallet.Money == expected, $"讀檔後的金額不一致（{game.Wallet.Money}，預期 {expected}）");
 
                 // 6. 舊版存檔（版本 1、沒有委託欄位）：照常載入，委託從頭開始。
-                var legacy = JsonUtility.FromJson<GameSaveData>(json.Replace("\"commissions\"", "\"unusedCommissions\"").Replace("\"version\":2", "\"version\":1"));
+                var legacy = JsonUtility.FromJson<GameSaveData>(json.Replace("\"commissions\"", "\"unusedCommissions\"").Replace($"\"version\":{GameSaveData.CurrentVersion}", "\"version\":1"));
                 Require(legacy != null && legacy.version == 1 && legacy.commissions.Count == 0, "舊版存檔應讀成空的委託清單");
                 board.Restore(legacy.commissions);
                 Require(!board.StateOf(water).completed && !board.StateOf(water).claimed, "舊版存檔的委託應從頭開始");
 
                 Debug.Log($"[AQ-128] 委託驗證通過：換水、維持水質 24 小時（中斷後重新計時）、魚群 3 條、水草 5 株各自完成並提示；期限 6 小時的委託逾期；" +
-                          $"獎勵只能領一次，金額 1000 → {game.Wallet.Money}（含買魚 {3 * neon.Price}）；存檔版本 2 讀回後已領不能再領、完成未領可領一次；舊版存檔委託從頭開始");
+                          $"獎勵只能領一次，金額 1000 → {game.Wallet.Money}（含買魚 {3 * neon.Price}）；存檔讀回後已領不能再領、完成未領可領一次；舊版存檔委託從頭開始");
             }
             catch (Exception exception)
             {

@@ -13,8 +13,11 @@ namespace Aquarium.Shop
     [Serializable]
     public sealed class GameSaveData
     {
-        /// <summary>2：加入委託進度（AQ-128）。版本 1 的存檔照常載入，委託從頭開始。</summary>
-        public const int CurrentVersion = 2;
+        /// <summary>
+        /// 2：加入委託進度（AQ-128）。3：魚的個體 ID、暱稱與入缸時間（AQ-126）。
+        /// 舊版存檔照常載入：委託從頭開始，沒有 ID 的魚補發 ID。
+        /// </summary>
+        public const int CurrentVersion = 3;
 
         public int version = CurrentVersion;
         public string savedAt;
@@ -51,6 +54,12 @@ namespace Aquarium.Shop
             public float health;
             /// <summary>健康持續低於死亡門檻的遊戲小時數（AQ-122）；舊存檔沒有這個欄位時為 0。</summary>
             public float lowHours;
+            /// <summary>個體 ID（AQ-126）；舊存檔為空字串，讀檔時補發。</summary>
+            public string individualId;
+            public string nickname;
+            /// <summary>入缸時的累計遊戲小時（AQ-127）；hasEnteredAt 為 false 代表開缸時就在（JSON 不能寫 NaN）。</summary>
+            public bool hasEnteredAt;
+            public double enteredAtHours;
         }
     }
 
@@ -121,6 +130,7 @@ namespace Aquarium.Shop
             if (history != null) history.Applied += OnHistory;
             if (quality != null) quality.ActionApplied += OnAction;
             if (commissions != null) commissions.Changed += OnCommissions;
+            FishAgent.NicknameChanged += OnNickname;
             subscribed = true;
         }
 
@@ -134,6 +144,7 @@ namespace Aquarium.Shop
                 if (history != null) history.Applied -= OnHistory;
                 if (quality != null) quality.ActionApplied -= OnAction;
                 if (commissions != null) commissions.Changed -= OnCommissions;
+                FishAgent.NicknameChanged -= OnNickname;
             }
             subscribed = false;
             Application.quitting -= OnQuitting;
@@ -170,6 +181,7 @@ namespace Aquarium.Shop
         private void OnHistory(string description) => MarkDirty();
         private void OnAction(string action) => MarkDirty();
         private void OnCommissions() => MarkDirty();
+        private void OnNickname(FishAgent fish) => MarkDirty();
 
         private void MarkDirty()
         {
@@ -226,6 +238,10 @@ namespace Aquarium.Shop
                             seed = agent.Seed,
                             health = fish.TryGetComponent<FishHealth>(out var health) ? health.Value : 1f,
                             lowHours = health != null ? health.LowHours : 0f,
+                            individualId = agent.EnsureId(),
+                            nickname = agent.Nickname,
+                            hasEnteredAt = !double.IsNaN(agent.EnteredAtHours),
+                            enteredAtHours = double.IsNaN(agent.EnteredAtHours) ? 0.0 : agent.EnteredAtHours,
                         });
                     }
                 data.deaths.AddRange(game.Deaths);
@@ -289,6 +305,10 @@ namespace Aquarium.Shop
                     var health = agent.GetComponent<FishHealth>() ?? agent.gameObject.AddComponent<FishHealth>();
                     health.Value = entry.health;
                     health.LowHours = entry.lowHours;
+                    agent.IndividualId = entry.individualId ?? string.Empty;
+                    agent.EnsureId();
+                    agent.SetNickname(entry.nickname);
+                    agent.EnteredAtHours = entry.hasEnteredAt ? entry.enteredAtHours : double.NaN;
                 }
             }
 

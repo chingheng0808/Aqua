@@ -65,6 +65,7 @@ namespace Aquarium.Editor.Setup
             quality.transform.SetParent(root.transform, false);
             var dayCycle = Object.FindAnyObjectByType<Aquarium.Lighting.AquariumDayCycle>();
             var waterQuality = quality.AddComponent<Aquarium.Simulation.WaterQuality>();
+            game.SetQuality(waterQuality);
             waterQuality.Configure(SaveWaterQualityProfile(), dayCycle,
                 AssetDatabase.LoadAssetAtPath<Aquarium.Lighting.DayCycleProfile>(BuildShowcaseScene.DayCyclePath),
                 school, Object.FindAnyObjectByType<Aquarium.Plants.PlantField>(), operations != null ? operations.HardscapeRoot : null);
@@ -139,7 +140,8 @@ namespace Aquarium.Editor.Setup
                 selection.Configure(school);
                 shop.AddComponent<FishInfoUI>().Configure(selection, game,
                     Object.FindAnyObjectByType<Aquarium.Viewing.AquariumCameraRig>(),
-                    Object.FindAnyObjectByType<Aquarium.Viewing.FishShotController>(), document);
+                    Object.FindAnyObjectByType<Aquarium.Viewing.FishShotController>(), document,
+                    AssetDatabase.LoadAssetAtPath<InputActionAsset>(BuildAquascapeAssets.InputActionsPath));
             }
 
             // 委託（AQ-128）：依評分、缸中數量與維護動作追蹤進度，完成後在左側面板領取獎勵。

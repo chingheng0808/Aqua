@@ -41,6 +41,12 @@
                 <ui:Label name="fish-card-title" class="shop-title" text="" />
                 <ui:Button name="fish-card-close" class="shop-close" text="關閉" />
             </ui:VisualElement>
+            <ui:Label name="fish-card-species" class="fish-card-species" text="" />
+            <!-- 命名（AQ-126）：輸入時暫停所有快捷鍵。 -->
+            <ui:VisualElement class="fish-card-rename">
+                <ui:TextField name="fish-card-name" class="fish-card-name" max-length="12" />
+                <ui:Button name="fish-card-save" class="shop-buy" text="命名" />
+            </ui:VisualElement>
             <ui:Label name="fish-card-info" class="fish-card-info" text="" />
             <ui:VisualElement class="fish-card-actions">
                 <ui:Button name="fish-card-follow" class="shop-buy fish-card-button" text="跟拍" />

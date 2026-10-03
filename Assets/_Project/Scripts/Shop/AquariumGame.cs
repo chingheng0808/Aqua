@@ -17,6 +17,8 @@ namespace Aquarium.Shop
         [SerializeField] private EconomySettings economy;
         [Tooltip("購買活體時放魚入缸（AQ-118）；留空則只記庫存")]
         [SerializeField] private FishSpawner spawner;
+        [Tooltip("遊戲時間來源（入缸時間，AQ-127）；留空時使用場景中啟用的 WaterQuality")]
+        [SerializeField] private Simulation.WaterQuality quality;
 
         /// <summary>場景中啟用的遊戲狀態；沒有時為 null（例如驗收場景）。</summary>
         public static AquariumGame Current { get; private set; }
@@ -45,6 +47,9 @@ namespace Aquarium.Shop
             public string species;
             /// <summary>死亡時的累計遊戲小時。</summary>
             public double hours;
+            /// <summary>個體 ID 與暱稱（AQ-126）；舊存檔為空字串。</summary>
+            public string individualId;
+            public string nickname;
         }
 
         private readonly List<DeathRecord> deaths = new List<DeathRecord>();
@@ -81,6 +86,9 @@ namespace Aquarium.Shop
             subscribed = false;
         }
 
+        /// <summary>遊戲時間來源（入缸時間）。</summary>
+        public void SetQuality(Simulation.WaterQuality waterQuality) => quality = waterQuality;
+
         /// <summary>顯示提示（AQ-122）。</summary>
         public void Notify(string message) => Notice?.Invoke(message);
 
@@ -100,12 +108,17 @@ namespace Aquarium.Shop
                     if (candidate != null && candidate.Category == ProductCategory.Livestock && candidate.Fish == corpse.Profile)
                         product = candidate;
             SyncLivestock();
+            var agent = corpse.GetComponent<FishAgent>();
+            var nickname = agent != null ? agent.Nickname : string.Empty;
             deaths.Add(new DeathRecord
             {
                 species = product != null ? product.Id : corpse.Profile != null ? corpse.Profile.name : string.Empty,
                 hours = corpse.DiedAtHours,
+                individualId = agent != null ? agent.EnsureId() : string.Empty,
+                nickname = nickname,
             });
-            var name = product != null ? product.DisplayName : "一條魚";
+            var species = product != null ? product.DisplayName : "魚";
+            var name = string.IsNullOrEmpty(nickname) ? $"一條{species}" : $"「{nickname}」（{species}）";
             Notify($"{name}死了：健康長期過低。請換水、餵食並檢查過濾器");
         }
 
@@ -151,8 +164,13 @@ namespace Aquarium.Shop
                 {
                     var agent = spawner.Release(product.Fish);
                     if (agent == null) Inventory.TryRemove(product.Id, 1);
-                    // 入缸時間（AQ-127），個體資訊卡顯示。
-                    else if (Simulation.WaterQuality.Active != null) agent.EnteredAtHours = Simulation.WaterQuality.Active.ElapsedHours;
+                    else
+                    {
+                        // 個體 ID（AQ-126）與入缸時間（AQ-127）。
+                        agent.EnsureId();
+                        var clock = quality != null ? quality : Simulation.WaterQuality.Active;
+                        if (clock != null) agent.EnteredAtHours = clock.ElapsedHours;
+                    }
                 }
             }
             Purchased?.Invoke(result);

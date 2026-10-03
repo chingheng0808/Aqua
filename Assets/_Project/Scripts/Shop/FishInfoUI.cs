@@ -1,7 +1,9 @@
+using System.Collections.Generic;
 using Aquarium.Fish;
 using Aquarium.Simulation;
 using Aquarium.Viewing;
 using UnityEngine;
+using UnityEngine.InputSystem;
 using UnityEngine.UIElements;
 
 namespace Aquarium.Shop
@@ -20,10 +22,15 @@ namespace Aquarium.Shop
         [SerializeField] private AquariumCameraRig cameraRig;
         [SerializeField] private FishShotController shots;
         [SerializeField] private UIDocument document;
+        [Tooltip("輸入暱稱時暫停這份 Input Actions 的所有快捷鍵（AQ-126）")]
+        [SerializeField] private InputActionAsset inputActions;
 
         private VisualElement card;
         private Label title;
+        private Label species;
         private Label info;
+        private TextField nameField;
+        private readonly List<InputActionMap> pausedMaps = new List<InputActionMap>();
         private float nextRefresh;
 
         public string Title => title != null ? title.text : string.Empty;
@@ -31,8 +38,9 @@ namespace Aquarium.Shop
         public bool IsOpen { get; private set; }
 
         public void Configure(FishSelection fishSelection, AquariumGame aquariumGame, AquariumCameraRig rig, FishShotController shotController,
-            UIDocument uiDocument)
+            UIDocument uiDocument, InputActionAsset input = null)
         {
+            inputActions = input;
             selection = fishSelection;
             game = aquariumGame;
             cameraRig = rig;
@@ -50,6 +58,7 @@ namespace Aquarium.Shop
         private void OnDisable()
         {
             if (selection != null) selection.Changed -= OnSelectionChanged;
+            ResumeShortcuts();
         }
 
         private void BuildUI()
@@ -59,6 +68,16 @@ namespace Aquarium.Shop
             card = root.Q<VisualElement>("fish-card");
             title = root.Q<Label>("fish-card-title");
             info = root.Q<Label>("fish-card-info");
+            species = root.Q<Label>("fish-card-species");
+            nameField = root.Q<TextField>("fish-card-name");
+            if (nameField != null)
+            {
+                nameField.maxLength = FishAgent.MaxNicknameLength;
+                nameField.RegisterCallback<FocusInEvent>(_ => PauseShortcuts());
+                nameField.RegisterCallback<FocusOutEvent>(_ => ResumeShortcuts());
+                nameField.RegisterCallback<KeyDownEvent>(OnNameKey, TrickleDown.TrickleDown);
+            }
+            Bind(root.Q<Button>("fish-card-save"), RenameFromButton);
             Bind(root.Q<Button>("fish-card-close"), CloseFromButton);
             Bind(root.Q<Button>("fish-card-follow"), FollowFromButton);
             Bind(root.Q<Button>("fish-card-next"), NextFromButton);
@@ -72,6 +91,45 @@ namespace Aquarium.Shop
         }
 
         private void CloseFromButton() => selection?.Clear();
+        private void RenameFromButton() => Rename(nameField != null ? nameField.value : string.Empty);
+
+        private void OnNameKey(KeyDownEvent e)
+        {
+            if (e.keyCode != KeyCode.Return && e.keyCode != KeyCode.KeypadEnter) return;
+            RenameFromButton();
+            nameField?.Blur();
+        }
+
+        /// <summary>
+        /// 輸入暱稱時暫停所有啟用中的 action map，B、M、J、Tab 等快捷鍵才不會在打字時觸發；離開輸入框後恢復。
+        /// </summary>
+        private void PauseShortcuts()
+        {
+            if (inputActions == null || pausedMaps.Count > 0) return;
+            foreach (var map in inputActions.actionMaps)
+                if (map.enabled)
+                {
+                    pausedMaps.Add(map);
+                    map.Disable();
+                }
+        }
+
+        private void ResumeShortcuts()
+        {
+            foreach (var map in pausedMaps) map.Enable();
+            pausedMaps.Clear();
+        }
+
+        /// <summary>為選取的魚命名（按鈕、Enter 與驗證共用），回傳實際的暱稱；空白則取消命名。</summary>
+        public string Rename(string value)
+        {
+            var fish = selection != null ? selection.Selected : null;
+            if (fish == null) return string.Empty;
+            fish.EnsureId();
+            var result = fish.SetNickname(value);
+            Refresh();
+            return result;
+        }
         private void FollowFromButton() => Follow();
         private void NextFromButton() => Next();
 
@@ -112,7 +170,11 @@ namespace Aquarium.Shop
         {
             var fish = selection != null ? selection.Selected : null;
             if (fish == null || title == null || info == null) return;
-            title.text = SpeciesName(fish.Profile);
+            var speciesName = SpeciesName(fish.Profile);
+            // 標題是暱稱（沒有命名時是物種）；物種與個體 ID 在下一行。
+            title.text = string.IsNullOrEmpty(fish.Nickname) ? speciesName : fish.Nickname;
+            if (species != null) species.text = $"{speciesName}｜個體 {fish.EnsureId()}";
+            if (nameField != null && nameField.focusController?.focusedElement != nameField) nameField.SetValueWithoutNotify(fish.Nickname);
             info.text = Describe(fish, selection.School, WaterQuality.Active);
         }
 
