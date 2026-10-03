@@ -7,7 +7,8 @@ using UnityEngine.UIElements;
 namespace Aquarium.Settings
 {
     /// <summary>
-    /// 設定面板（AQ-123）：與商店 UI 共用同一份 UIDocument 與樣式，選擇畫質等級與幀率上限，顯示目前 FPS。
+    /// 設定面板（AQ-123）：與商店 UI 共用同一份 UIDocument 與樣式，選擇畫質等級與幀率上限，顯示目前 FPS；
+    /// 以及主音量、環境、設備、介面的音量與靜音（AQ-135）。
     /// O 鍵（Viewing map 的 ToggleSettings）或右上角按鈕開關；與維護面板在同一個位置，開啟其中一個時關閉另一個。
     /// </summary>
     [DisallowMultipleComponent]
@@ -20,6 +21,7 @@ namespace Aquarium.Settings
         [SerializeField] private MaintenanceUI maintenance;
         [SerializeField] private InputActionAsset inputActions;
         [SerializeField] private UIDocument document;
+        [SerializeField] private PlayerAudioSettings audioSettings;
 
         private readonly List<Button> qualityButtons = new List<Button>();
         private readonly List<Button> frameRateButtons = new List<Button>();
@@ -30,8 +32,10 @@ namespace Aquarium.Settings
 
         public bool IsOpen { get; private set; }
 
-        public void Configure(PlayerGraphicsSettings graphics, MaintenanceUI maintenanceUI, InputActionAsset input, UIDocument uiDocument)
+        public void Configure(PlayerGraphicsSettings graphics, MaintenanceUI maintenanceUI, InputActionAsset input, UIDocument uiDocument,
+            PlayerAudioSettings audio = null)
         {
+            audioSettings = audio;
             settings = graphics;
             maintenance = maintenanceUI;
             inputActions = input;
@@ -124,7 +128,35 @@ namespace Aquarium.Settings
                     frameRateButtons.Add(AddOption(frameRate, value > 0 ? $"{value} fps" : "無限制", () => settings?.SetFrameRate(value)));
                 }
             }
+            BuildAudioUI(root);
             Refresh();
+        }
+
+        /// <summary>音量（AQ-135）：四組音量滑桿（數值顯示在標籤上）與靜音。</summary>
+        private void BuildAudioUI(VisualElement root)
+        {
+            var container = root.Q<VisualElement>("settings-audio");
+            if (container == null) return;
+            container.Clear();
+            if (audioSettings == null) return;
+            for (var i = 0; i < PlayerAudioSettings.ChannelNames.Length; i++)
+            {
+                var channel = (AudioChannel)i;
+                var name = PlayerAudioSettings.ChannelNames[i];
+                var slider = new Slider(0f, 1f) { value = audioSettings.Volume(channel) };
+                slider.AddToClassList("settings-volume");
+                slider.label = $"{name} {slider.value * 100f:F0}%";
+                slider.RegisterValueChangedCallback(evt =>
+                {
+                    slider.label = $"{name} {evt.newValue * 100f:F0}%";
+                    audioSettings.SetVolume(channel, evt.newValue);
+                });
+                container.Add(slider);
+            }
+            var mute = new Toggle("靜音") { value = audioSettings.Muted };
+            mute.AddToClassList("settings-volume");
+            mute.RegisterValueChangedCallback(evt => audioSettings.SetMuted(evt.newValue));
+            container.Add(mute);
         }
 
         private static Button AddOption(VisualElement parent, string text, System.Action onClick)

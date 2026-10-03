@@ -101,7 +101,8 @@ namespace Aquarium.Editor.Setup
                 if (source.Kind == Aquarium.Water.WaterFlowSourceKind.FilterOutlet) filterOutlet = source;
                 else airStone = source;
             }
-            root.AddComponent<EquipmentController>().Configure(game, waterQuality, dayCycle, filterOutlet, airStone);
+            var equipment = root.AddComponent<EquipmentController>();
+            equipment.Configure(game, waterQuality, dayCycle, filterOutlet, airStone);
 
             // 商店 UI：與造景 UI 共用 PanelSettings（同一個面板），排序在上面。
             var shop = new GameObject("ShopUI");
@@ -138,8 +139,21 @@ namespace Aquarium.Editor.Setup
             graphicsObject.transform.SetParent(root.transform, false);
             var graphics = graphicsObject.AddComponent<Aquarium.Settings.PlayerGraphicsSettings>();
             graphics.Configure(lamps.ToArray(), shafts != null ? shafts.gameObject : null);
+            // 聲景與音量（AQ-135）：設備聲跟著已安裝的設備淡入淡出，維護與按鈕有音效；音量設定存在 PlayerPrefs。
+            var audioProfile = AssetDatabase.LoadAssetAtPath<Aquarium.Audio.AquariumAudioProfile>(BuildAudio.ProfilePath);
+            if (audioProfile == null)
+            {
+                BuildAudio.Run();
+                audioProfile = AssetDatabase.LoadAssetAtPath<Aquarium.Audio.AquariumAudioProfile>(BuildAudio.ProfilePath);
+            }
+            var audioSettings = graphicsObject.AddComponent<Aquarium.Settings.PlayerAudioSettings>();
+            audioSettings.Configure(audioProfile.mixer);
+            var soundscape = new GameObject("Soundscape");
+            soundscape.transform.SetParent(root.transform, false);
+            soundscape.AddComponent<Aquarium.Audio.AquariumSoundscape>().Configure(audioProfile, equipment, waterQuality,
+                filterOutlet != null ? filterOutlet.transform : null, airStone != null ? airStone.transform : null, document);
             shop.AddComponent<Aquarium.Settings.GraphicsSettingsUI>().Configure(graphics, shop.GetComponent<MaintenanceUI>(),
-                AssetDatabase.LoadAssetAtPath<InputActionAsset>(BuildAquascapeAssets.InputActionsPath), document);
+                AssetDatabase.LoadAssetAtPath<InputActionAsset>(BuildAquascapeAssets.InputActionsPath), document, audioSettings);
 
             // 魚隻選取與個體資訊卡（AQ-127）：點魚選取（不敲玻璃），資訊卡可跟拍與切換同種魚。
             if (school != null)

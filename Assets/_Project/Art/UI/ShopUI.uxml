@@ -90,6 +90,8 @@
             <ui:Label text="幀率上限" class="maint-section" />
             <ui:VisualElement name="settings-framerate" class="shop-tabs settings-options" />
             <ui:Label name="settings-fps" class="settings-fps" text="" />
+            <ui:Label text="音量" class="maint-section" />
+            <ui:VisualElement name="settings-audio" class="settings-audio" />
             <ui:Label text="主機發熱或耗電時，降低畫質或把幀率上限設為 30。" class="shop-message maint-message settings-hint" />
         </ui:VisualElement>
         <ui:VisualElement name="shop-panel" class="shop-panel">

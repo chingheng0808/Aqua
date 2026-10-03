@@ -528,3 +528,14 @@
     white-space: normal;
     color: rgb(240, 170, 110);
 }
+
+/* 音量（AQ-135） */
+.settings-volume {
+    margin: 2px 0;
+}
+
+.settings-volume > .unity-label {
+    min-width: 110px;
+    font-size: 12px;
+    color: rgb(210, 220, 215);
+}
