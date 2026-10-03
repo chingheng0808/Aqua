@@ -279,12 +279,21 @@ namespace Aquarium.Lighting
             clockDocument = go.AddComponent<UIDocument>();
             clockDocument.panelSettings = panelSettings;
             clockDocument.sortingOrder = 10;
+            // 放在造景狀態列（aq-status：bottom 16、約 28 px 高、橫跨整個寬度）上方，避免兩行文字重疊（AQ-119）；
+            // 底色與狀態列相同，亮的缸底前面也看得清楚。
             clock = new Label();
+            clock.pickingMode = PickingMode.Ignore;
             clock.style.position = Position.Absolute;
             clock.style.left = 16;
-            clock.style.bottom = 12;
-            clock.style.fontSize = 15;
-            clock.style.color = new Color(1f, 1f, 1f, 0.75f);
+            clock.style.bottom = 52;
+            clock.style.paddingLeft = clock.style.paddingRight = 10;
+            clock.style.paddingTop = clock.style.paddingBottom = 4;
+            clock.style.fontSize = 14;
+            clock.style.color = new Color(1f, 1f, 1f, 0.85f);
+            clock.style.backgroundColor = new Color(20f / 255f, 30f / 255f, 32f / 255f, 0.72f);
+            clock.style.borderTopLeftRadius = clock.style.borderTopRightRadius =
+                clock.style.borderBottomLeftRadius = clock.style.borderBottomRightRadius = 6;
+            clockDocument.rootVisualElement.pickingMode = PickingMode.Ignore;
             clockDocument.rootVisualElement.Add(clock);
         }
 
