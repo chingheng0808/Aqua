@@ -303,3 +303,34 @@
 .shop-toast.shop-visible {
     display: flex;
 }
+
+/* 水族箱評分（AQ-129） */
+.maint-rating-header {
+    flex-direction: row;
+    align-items: flex-end;
+    justify-content: space-between;
+}
+
+.maint-rating-total {
+    font-size: 18px;
+    -unity-font-style: bold;
+    color: rgb(240, 222, 160);
+}
+
+.maint-rating-reason {
+    margin-left: 72px;
+    margin-bottom: 4px;
+    font-size: 11px;
+    white-space: normal;
+    color: rgb(150, 190, 180);
+}
+
+/* 維護面板固定在畫面右側上下之間，內容過長時捲動（AQ-129）；設定面板維持依內容高度。 */
+#maint-panel {
+    bottom: 16px;
+}
+
+.maint-scroll {
+    flex-grow: 1;
+    flex-shrink: 1;
+}

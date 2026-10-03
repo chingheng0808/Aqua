@@ -16,6 +16,14 @@
                 <ui:Label text="維護" class="shop-title" />
                 <ui:Button name="maint-close" class="shop-close" text="關閉（M）" />
             </ui:VisualElement>
+            <!-- 內容超過畫面高度時捲動（AQ-129 加入評分後面板變高）。 -->
+            <ui:ScrollView name="maint-scroll" class="maint-scroll">
+            <!-- 水族箱評分（AQ-129）：總分與各分項的分數、原因，由 MaintenanceUI 填入。 -->
+            <ui:VisualElement class="maint-rating-header">
+                <ui:Label text="評分" class="maint-section" />
+                <ui:Label name="maint-rating-total" class="maint-rating-total" text="" />
+            </ui:VisualElement>
+            <ui:VisualElement name="maint-rating" />
             <ui:Label text="水質" class="maint-section" />
             <ui:VisualElement name="maint-status" class="maint-status" />
             <ui:Label text="耗材" class="maint-section" />
@@ -24,6 +32,7 @@
             <ui:Button name="maint-water" class="shop-buy maint-action" text="換水" />
             <ui:Button name="maint-glass" class="shop-buy maint-action" text="刷玻璃" />
             <ui:Label name="maint-message" class="shop-message maint-message" text="" />
+            </ui:ScrollView>
         </ui:VisualElement>
         <!-- 畫質與幀率設定（AQ-123）：選項由 GraphicsSettingsUI 填入。 -->
         <ui:VisualElement name="settings-panel" class="maint-panel">

@@ -26,12 +26,15 @@ namespace Aquarium.Shop
         private Label message;
         private Button waterButton;
         private Row turbidity, algae, tannin, glass, health, fed;
+        private Row ratingHealth, ratingWater, ratingStocking, ratingPlants, ratingLayout;
+        private Label ratingTotal;
         private float nextRefresh;
 
         private sealed class Row
         {
             public VisualElement Fill;
             public Label Value;
+            public Label Reason;
         }
 
         public bool IsOpen { get; private set; }
@@ -123,6 +126,18 @@ namespace Aquarium.Shop
                 glassButton.clicked += ScrubFromButton;
             }
 
+            ratingTotal = root.Q<Label>("maint-rating-total");
+            var rating = root.Q<VisualElement>("maint-rating");
+            if (rating != null)
+            {
+                rating.Clear();
+                ratingHealth = AddRow(rating, "魚的健康", true);
+                ratingWater = AddRow(rating, "水質", true);
+                ratingStocking = AddRow(rating, "飼養數量", true);
+                ratingPlants = AddRow(rating, "水草", true);
+                ratingLayout = AddRow(rating, "造景", true);
+            }
+
             var status = root.Q<VisualElement>("maint-status");
             if (status != null)
             {
@@ -159,7 +174,7 @@ namespace Aquarium.Shop
         private void ChangeWaterFromButton() => ChangeWater();
         private void ScrubFromButton() => ScrubGlass();
 
-        private static Row AddRow(VisualElement parent, string label)
+        private static Row AddRow(VisualElement parent, string label, bool withReason = false)
         {
             var row = new VisualElement();
             row.AddToClassList("maint-row");
@@ -176,7 +191,14 @@ namespace Aquarium.Shop
             row.Add(bar);
             row.Add(value);
             parent.Add(row);
-            return new Row { Fill = fill, Value = value };
+            Label reason = null;
+            if (withReason)
+            {
+                reason = new Label();
+                reason.AddToClassList("maint-rating-reason");
+                parent.Add(reason);
+            }
+            return new Row { Fill = fill, Value = value, Reason = reason };
         }
 
         private void OnInventoryChanged(string id, int count) => RefreshConsumables();
@@ -184,6 +206,7 @@ namespace Aquarium.Shop
         private void Refresh()
         {
             RefreshConsumables();
+            RefreshRating();
             var quality = actions != null ? actions.Quality : null;
             if (quality == null) return;
             var s = quality.State;
@@ -207,6 +230,35 @@ namespace Aquarium.Shop
                 button.text = $"{UseVerb(product.Consumable)}（剩 {count} 次）";
                 button.SetEnabled(count > 0);
             }
+        }
+
+        /// <summary>評分（AQ-129）：總分與各分項；沒有評分元件時顯示「—」。</summary>
+        private void RefreshRating()
+        {
+            var monitor = AquariumRatingMonitor.Active;
+            if (monitor == null || !monitor.HasResult)
+            {
+                if (monitor != null) monitor.Refresh();
+                if (monitor == null || !monitor.HasResult)
+                {
+                    if (ratingTotal != null) ratingTotal.text = "—";
+                    return;
+                }
+            }
+            var r = monitor.Current;
+            if (ratingTotal != null) ratingTotal.text = $"{r.Total:F0} 分";
+            SetRating(ratingHealth, r.Health);
+            SetRating(ratingWater, r.Water);
+            SetRating(ratingStocking, r.Stocking);
+            SetRating(ratingPlants, r.Plants);
+            SetRating(ratingLayout, r.Layout);
+        }
+
+        private static void SetRating(Row row, in RatingCategory category)
+        {
+            if (row == null) return;
+            SetRow(row, category.Score / 100f, category.Counted ? $"{category.Score:F0}" : "—", category.Counted && category.Score < 60f);
+            if (row.Reason != null) row.Reason.text = category.Reason;
         }
 
         private static string UseVerb(ConsumableKind kind) => kind switch

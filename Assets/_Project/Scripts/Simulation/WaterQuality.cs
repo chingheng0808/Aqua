@@ -274,6 +274,49 @@ namespace Aquarium.Simulation
             return inputs;
         }
 
+        /// <summary>
+        /// 評分的輸入（AQ-129）：魚的健康、目前水質、負載、水草覆蓋與種類、造景物件與材質。只讀取，不改變狀態。
+        /// </summary>
+        public AquariumRatingInputs GatherRatingInputs()
+        {
+            var inputs = profile != null ? GatherInputs() : default;
+            var rating = new AquariumRatingInputs
+            {
+                Water = state,
+                FishLoad = inputs.FishLoad,
+                PlantCover = inputs.PlantCover,
+                AverageHealth = 1f,
+                MinimumHealth = 1f,
+            };
+            if (school != null)
+            {
+                var sum = 0f;
+                for (var i = 0; i < school.Count; i++)
+                {
+                    var t = school.FishAt(i);
+                    if (t == null) continue;
+                    var value = t.TryGetComponent<FishHealth>(out var health) ? health.Value : 1f;
+                    sum += value;
+                    rating.MinimumHealth = Mathf.Min(rating.MinimumHealth, value);
+                    rating.FishCount++;
+                }
+                if (rating.FishCount > 0) rating.AverageHealth = sum / rating.FishCount;
+            }
+            if (plants != null)
+                for (var i = 0; i < plants.Species.Count; i++)
+                    if (plants.CountOf(i) > 0) rating.PlantSpecies++;
+            bool rock = false, wood = false;
+            foreach (var item in HardscapeObject.Active)
+            {
+                if (item == null || item.Profile == null || (hardscapeRoot != null && !item.transform.IsChildOf(hardscapeRoot))) continue;
+                rating.HardscapeCount++;
+                if (item.Profile.Kind == HardscapeKind.Wood) wood = true;
+                else rock = true;
+            }
+            rating.HardscapeKinds = (rock ? 1 : 0) + (wood ? 1 : 0);
+            return rating;
+        }
+
         /// <summary>缸中每條魚的健康元件；沒有的（例如 Build 場景時建立的示範魚）補上。</summary>
         private void CollectFish()
         {

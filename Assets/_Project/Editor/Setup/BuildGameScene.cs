@@ -17,6 +17,7 @@ namespace Aquarium.Editor.Setup
         internal const string ScenePath = "Assets/_Project/Scenes/AquariumGame.unity";
         internal const string VisualTreePath = BuildAquascapeAssets.UIFolder + "/ShopUI.uxml";
         internal const string WaterQualityProfilePath = "Assets/_Project/Data/Simulation/WaterQuality_Default.asset";
+        internal const string RatingProfilePath = "Assets/_Project/Data/Simulation/AquariumRating_Default.asset";
         private const string RootName = "Game";
         private const int FishCount = 14;
 
@@ -78,6 +79,8 @@ namespace Aquarium.Editor.Setup
                     cleanAbsorption = clean.absorption.value;
                     cleanDensity = clean.density.overrideState ? clean.density.value : 1f;
                 }
+            // 水族箱評分（AQ-129）：每秒依目前狀態重算，維護面板顯示。
+            quality.AddComponent<Aquarium.Simulation.AquariumRatingMonitor>().Configure(SaveRatingProfile(), waterQuality);
             quality.AddComponent<UnityEngine.Rendering.Volume>();
             quality.AddComponent<Aquarium.Simulation.WaterAppearance>().Configure(waterQuality, dayCycle,
                 Object.FindAnyObjectByType<Aquarium.Water.SuspendedParticles>(), cleanAbsorption, cleanDensity);
@@ -141,15 +144,23 @@ namespace Aquarium.Editor.Setup
         }
 
         /// <summary>水質參數（AQ-110）：每次重設成程式中的預設值，重跑結果一致；自己調的數值請另存資產。</summary>
-        internal static Aquarium.Simulation.WaterQualityProfile SaveWaterQualityProfile()
+        internal static Aquarium.Simulation.WaterQualityProfile SaveWaterQualityProfile() =>
+            SaveDefaults<Aquarium.Simulation.WaterQualityProfile>(WaterQualityProfilePath);
+
+        /// <summary>評分參數（AQ-129）：每次重設成程式中的預設值；自己調的數值請另存資產。</summary>
+        internal static Aquarium.Simulation.AquariumRatingProfile SaveRatingProfile() =>
+            SaveDefaults<Aquarium.Simulation.AquariumRatingProfile>(RatingProfilePath);
+
+        /// <summary>建立或覆寫參數資產為程式中的預設值，保留 GUID；重跑結果一致。</summary>
+        private static T SaveDefaults<T>(string path) where T : ScriptableObject
         {
-            System.IO.Directory.CreateDirectory(System.IO.Path.GetDirectoryName(WaterQualityProfilePath));
-            var profile = AssetDatabase.LoadAssetAtPath<Aquarium.Simulation.WaterQualityProfile>(WaterQualityProfilePath);
-            var defaults = ScriptableObject.CreateInstance<Aquarium.Simulation.WaterQualityProfile>();
+            System.IO.Directory.CreateDirectory(System.IO.Path.GetDirectoryName(path));
+            var profile = AssetDatabase.LoadAssetAtPath<T>(path);
+            var defaults = ScriptableObject.CreateInstance<T>();
             if (profile == null)
             {
                 AssetDatabase.Refresh();
-                AssetDatabase.CreateAsset(defaults, WaterQualityProfilePath);
+                AssetDatabase.CreateAsset(defaults, path);
                 return defaults;
             }
             var name = profile.name;
