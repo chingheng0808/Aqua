@@ -47,9 +47,11 @@ Material:
     m_Floats:
     - _AOStrength: 1
     - _Amplitude: 0.006
+    - _FinRootZ: -100
     - _FishMaskMode: 0
     - _GlossStrength: 1
     - _HeadZ: 0.03
+    - _Health: 1
     - _Metallic: 0.1
     - _NormalScale: 1
     - _Phase: 0
@@ -65,9 +67,21 @@ Material:
     - _EyePosition: {r: 0.88, g: 0.35, b: 0, a: 0}
     - _FinParams: {r: 0.55, g: 1.2, b: 0, a: 0}
     - _FinTransmission: {r: 1, g: 0.85, b: 0.7, a: 1}
+    - _Individual: {r: 0, g: 1, b: 1, a: 0}
+    - _Individual2: {r: 1, g: 0, b: 1, a: 0}
     - _IridescenceBand: {r: 0.15, g: 0.25, b: 0.9, a: 0.2}
     - _IridescenceParams: {r: 0, g: 250, b: 400, a: 0}
     - _IrisColor: {r: 0.75, g: 0.78, b: 0.8, a: 1}
+    - _PatternBand0: {r: 0, g: 0.5, b: 1, a: 0}
+    - _PatternBand1: {r: 0, g: 0.5, b: 1, a: 0}
+    - _PatternBand2: {r: 0, g: 0.5, b: 1, a: 0}
+    - _PatternColor0: {r: 0, g: 0, b: 0, a: 0}
+    - _PatternColor1: {r: 0, g: 0, b: 0, a: 0}
+    - _PatternColor2: {r: 0, g: 0, b: 0, a: 0}
+    - _PatternSoftness: {r: 0.2, g: 0.2, b: 0.2, a: 0}
     - _ScaleParams: {r: 0.03, g: 0, b: 0, a: 0}
+    - _SpotColor: {r: 0, g: 0, b: 0, a: 0}
+    - _SpotParams: {r: 0.08, g: 0.5, b: 0.3, a: 0}
+    - _SpotRegion: {r: 0, g: 1.5, b: 0.9, a: 0.1}
   m_BuildTextureStacks: []
   m_AllowLocking: 1
