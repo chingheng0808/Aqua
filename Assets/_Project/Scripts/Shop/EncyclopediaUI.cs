@@ -158,7 +158,7 @@ namespace Aquarium.Shop
 
             var info = new VisualElement();
             info.AddToClassList("shop-info");
-            var name = new Label(discovered ? product.DisplayName : "？？？");
+            var name = new Label(discovered ? Encyclopedia.EntryName(product) : "？？？");
             name.AddToClassList("shop-name");
             info.Add(name);
             var description = new Label(discovered ? product.Description : UnlockHint(product));

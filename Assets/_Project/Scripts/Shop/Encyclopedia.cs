@@ -102,6 +102,13 @@ namespace Aquarium.Shop
                 if (product != null && IsEntry(product)) entries.Add(product);
         }
 
+        /// <summary>圖鑑上的名稱：魚與水草用物種名（商品名可能帶數量，例如「紅蝴蝶（10 叢）」），設備用商品名。</summary>
+        public static string EntryName(ProductDefinition product)
+        {
+            if (product.Plant != null && !string.IsNullOrEmpty(product.Plant.DisplayName)) return product.Plant.DisplayName;
+            return product.DisplayName;
+        }
+
         public static bool IsEntry(ProductDefinition product) =>
             (product.Category == ProductCategory.Livestock && product.Fish != null) ||
             (product.Category == ProductCategory.Plant && product.Plant != null) ||
@@ -194,7 +201,7 @@ namespace Aquarium.Shop
                     var wasStudied = state.keptHours >= StudyHours;
                     state.keptHours += elapsed;
                     if (!wasStudied && state.keptHours >= StudyHours && product.Category != ProductCategory.Equipment && state.photos == 0 && !silent)
-                        game?.Notify($"圖鑑：{product.DisplayName} 的詳細資料已解鎖");
+                        game?.Notify($"圖鑑：{EntryName(product)} 的詳細資料已解鎖");
                     changed = true;
                 }
             }
@@ -207,7 +214,7 @@ namespace Aquarium.Shop
         {
             state.discovered = true;
             state.discoveredAtHours = now;
-            if (!silent) game?.Notify($"圖鑑：發現新項目「{product.DisplayName}」");
+            if (!silent) game?.Notify($"圖鑑：發現新項目「{EntryName(product)}」");
         }
 
         private void OnPhoto(PhotoEntry photo)
