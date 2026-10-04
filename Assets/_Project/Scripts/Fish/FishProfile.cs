@@ -183,6 +183,16 @@ namespace Aquarium.Fish
         [Tooltip("吸附缸壁時頭朝上的俯仰角（度），腹部貼著玻璃")]
         [Range(30f, 75f)] [SerializeField] private float clingPitch = 60f;
 
+        [Header("游泳風格（AQ-149）")]
+        [Tooltip("身體的半高（體長倍數，含背鰭與臀鰭的主要輪廓）；導航上下的留白依此計算。0 = 沿用導航的預設值（細長魚約 0.32）。神仙魚這類高身的魚約 0.6～0.7")]
+        [Min(0f)] [SerializeField] private float bodyHalfHeight;
+        [Tooltip("魚中心到頭或尾鰭末端的距離（體長倍數）；水平留白與俯仰時頭尾的上下位移依此計算。0 = 沿用預設 0.9")]
+        [Min(0f)] [SerializeField] private float tailReach;
+        [Tooltip("最大俯仰角（度）；0 = 沿用導航的預設值。高身的魚保持水平，例如神仙魚 10°")]
+        [Range(0f, 60f)] [SerializeField] private float maxPitch;
+        [Tooltip("從頭部算起不參與擺動的比例（0～0.9）：細長魚 0 讓整條身體波動；圓盤形的魚身體幾乎不彎，只有尾柄與尾鰭擺動")]
+        [Range(0f, 0.9f)] [SerializeField] private float rigidFront;
+
         [Header("個體差異（AQ-146，常態分布）")]
         [Tooltip("同一物種每條魚的差異：每個特徵依標準差抽常態分布，由魚的種子決定（同一條魚每次都一樣）。" +
                  "預設沒有差異（測試用的 Profile 行為不變），物種的數值由 Build Fish Species 設定")]
@@ -264,6 +274,18 @@ namespace Aquarium.Fish
         public float LoadFactor => Mathf.Max(0.1f, loadFactor);
         public FishTemperament Temperament => temperament;
         public FishVariation Variation => variation;
+
+        /// <summary>身體半高（體長倍數，AQ-149）；沒有設定時用導航的預設值。</summary>
+        public float BodyHalfHeightBodyLengths(float navigationDefault) => bodyHalfHeight > 0f ? bodyHalfHeight : navigationDefault;
+
+        /// <summary>魚中心到頭或尾鰭末端的距離（體長倍數，AQ-149）；沒有設定時為 0.9。</summary>
+        public float TailReachBodyLengths => tailReach > 0f ? tailReach : FishSteeringParams.TailReachBodyLengths;
+
+        /// <summary>最大俯仰角（度，AQ-149）：物種設定與導航設定取較小者。</summary>
+        public float MaxPitchDegrees(float navigationDefault) => maxPitch > 0f ? Mathf.Min(maxPitch, navigationDefault) : navigationDefault;
+
+        /// <summary>從頭部算起不參與擺動的比例（AQ-149）。</summary>
+        public float RigidFront => Mathf.Clamp(rigidFront, 0f, 0.9f);
         public Vector2 GlideSeconds => OrderedRange(glideSeconds, 0.5f);
         public float GlideSpeedFactor => Mathf.Clamp(glideSpeedFactor, 0.1f, 1f);
         public float ForageChance => Mathf.Clamp01(forageChance);

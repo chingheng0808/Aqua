@@ -27,6 +27,7 @@ namespace Aquarium.Fish
         private static readonly int IndividualId = Shader.PropertyToID("_Individual");
         private static readonly int Individual2Id = Shader.PropertyToID("_Individual2");
         private static readonly int FinRootZId = Shader.PropertyToID("_FinRootZ");
+        private static readonly int RigidFrontId = Shader.PropertyToID("_RigidFront");
         // 每個網格的身體後端（尾鰭開始的 z）只算一次（AQ-146）。
         private static readonly System.Collections.Generic.Dictionary<Mesh, float> finRootCache = new System.Collections.Generic.Dictionary<Mesh, float>();
 
@@ -238,6 +239,8 @@ namespace Aquarium.Fish
             block.SetVector(IndividualId, values.ShaderColor);
             block.SetVector(Individual2Id, values.ShaderShape);
             block.SetFloat(FinRootZId, FinRootZ(mesh));
+            // 游泳風格（AQ-149）：前段不擺動的比例。
+            block.SetFloat(RigidFrontId, profile != null ? profile.RigidFront : 0f);
         }
 
         /// <summary>重新寫入個體差異（換種子或物種之後呼叫）。</summary>

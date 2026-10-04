@@ -114,19 +114,24 @@ namespace Aquarium.Fish
         {
             var bodyLength = profile.BodyLength * sizeScale;
             BodyLength = bodyLength;
+            // 游泳風格（AQ-149）：高身的魚有自己的半高、頭尾距離與俯仰上限。
+            var tailReach = profile.TailReachBodyLengths;
+            var maxPitch = profile.MaxPitchDegrees(settings.MaxPitch);
+            var boundaryPitch = Mathf.Min(settings.BoundaryPitch, maxPitch);
             // 預留半身加尾鰭及 shader 的最大側向位移，避免只有魚中心留在缸內。
             // shader 在擺動之後才乘上體長倍率，所以擺幅與 C 形彎曲也跟著體長縮放。
+            // 最小留白（體長倍數）原本以細長魚的頭尾距離 0.9 為準；頭尾距離較短的物種（AQ-149）依比例縮小，預設 0.9 時不變。
             baseClearanceRadius = Mathf.Max(
-                settings.ClearanceBodyLengths * bodyLength,
-                bodyLength * TailReachBodyLengths + (profile.WaveAmplitude + profile.MaxTurnBend) * sizeScale) * scale;
+                settings.ClearanceBodyLengths * bodyLength * (tailReach / TailReachBodyLengths),
+                bodyLength * tailReach + (profile.WaveAmplitude + profile.MaxTurnBend) * sizeScale) * scale;
             ClearanceRadius = baseClearanceRadius;
             // 上下方向不能沿用 ClearanceRadius：擺尾與 C 形彎曲都是側向位移，
             // 魚身水平時只需要半個身高，頭尾只有在俯仰時才會上下伸出去。
             // 以體長當留白，底棲魚的中心會浮在底砂上將近一個體長（AQ-50）。
-            BodyHalfHeight = Mathf.Max(0f, settings.BodyHalfHeightBodyLengths) * bodyLength * scale;
-            PitchReach = bodyLength * TailReachBodyLengths * scale;
+            BodyHalfHeight = Mathf.Max(0f, profile.BodyHalfHeightBodyLengths(settings.BodyHalfHeightBodyLengths)) * bodyLength * scale;
+            PitchReach = bodyLength * tailReach * scale;
             VerticalClearance = BodyHalfHeight +
-                PitchReach * Mathf.Sin(Mathf.Clamp(settings.BoundaryPitch, 0f, 60f) * Mathf.Deg2Rad);
+                PitchReach * Mathf.Sin(Mathf.Clamp(boundaryPitch, 0f, 60f) * Mathf.Deg2Rad);
             baseBurstSpeed = profile.BurstSpeed * sizeScale * speedScale;
             fleeSpeedMultiplier = profile.FleeSpeedMultiplier;
             BurstAcceleration = profile.BurstAcceleration * sizeScale * speedScale;
@@ -138,7 +143,7 @@ namespace Aquarium.Fish
             AvoidanceDistance = Mathf.Max(0.001f, settings.AvoidanceBodyLengths * bodyLength);
             VerticalAvoidanceDistance = Mathf.Max(0.001f, settings.VerticalAvoidanceBodyLengths * bodyLength);
             AvoidanceWeight = Mathf.Max(1f, settings.AvoidanceWeight);
-            baseMaxPitchTangent = Mathf.Tan(Mathf.Clamp(settings.MaxPitch, 0f, 60f) * Mathf.Deg2Rad);
+            baseMaxPitchTangent = Mathf.Tan(Mathf.Clamp(maxPitch, 0f, 60f) * Mathf.Deg2Rad);
             MaxPitchTangent = baseMaxPitchTangent;
             HeadingNoise = Mathf.Max(0f, settings.HeadingNoise);
             NoiseFrequency = Mathf.Max(0f, settings.NoiseFrequency);

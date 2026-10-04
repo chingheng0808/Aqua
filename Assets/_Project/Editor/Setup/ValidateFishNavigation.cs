@@ -943,11 +943,12 @@ namespace Aquarium.Editor.Setup
         {
             var bodyLength = profile.BodyLength * size;
             var radius = Mathf.Max(
-                FishNavigationSettings.Default.ClearanceBodyLengths * bodyLength,
-                bodyLength * 0.9f + (profile.WaveAmplitude + profile.MaxTurnBend) * size);
-            // 上下方向只留半身高加邊界俯仰角的頭尾位移（AQ-50）。
+                FishNavigationSettings.Default.ClearanceBodyLengths * bodyLength * (profile.TailReachBodyLengths / 0.9f),
+                bodyLength * profile.TailReachBodyLengths + (profile.WaveAmplitude + profile.MaxTurnBend) * size);
+            // 上下方向只留半身高加邊界俯仰角的頭尾位移（AQ-50）；物種有較小的俯仰上限時取較小者（AQ-149）。
+            var boundaryPitch = Mathf.Min(FishNavigationSettings.Default.BoundaryPitch, profile.MaxPitchDegrees(FishNavigationSettings.Default.MaxPitch));
             var vertical = BodyHalfHeight(profile, size) +
-                PitchReach(profile, size) * Mathf.Sin(FishNavigationSettings.Default.BoundaryPitch * Mathf.Deg2Rad);
+                PitchReach(profile, size) * Mathf.Sin(boundaryPitch * Mathf.Deg2Rad);
             // 容差 0.01 mm：steering 的留白會乘上 lossyScale，而 lossyScale 由旋轉矩陣反算，
             // 依朝向在 0.99999994～1.0000007 之間浮動。硬夾回剛好落在角落時，
             // 兩邊只差最後一個位元就會被判定出界，曾讓驗證隨軌跡偶發失敗。
@@ -957,10 +958,11 @@ namespace Aquarium.Editor.Setup
             return inset;
         }
 
+        // 物種的半高與頭尾距離（AQ-149 游泳風格）；沒有設定時與導航預設相同。
         private static float BodyHalfHeight(FishProfile profile, float size = 1f) =>
-            FishNavigationSettings.Default.BodyHalfHeightBodyLengths * profile.BodyLength * size;
+            profile.BodyHalfHeightBodyLengths(FishNavigationSettings.Default.BodyHalfHeightBodyLengths) * profile.BodyLength * size;
 
-        private static float PitchReach(FishProfile profile, float size = 1f) => 0.9f * profile.BodyLength * size;
+        private static float PitchReach(FishProfile profile, float size = 1f) => profile.TailReachBodyLengths * profile.BodyLength * size;
 
         /// <summary>這條魚的體長倍率（AQ-146 個體差異）；沒有 FishMotor 時為 1。</summary>
         private static float SizeOf(Transform fish) =>

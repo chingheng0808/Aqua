@@ -189,16 +189,16 @@ namespace Aquarium.Editor.Setup
             var gap = float.PositiveInfinity;
             foreach (var along in new[] { 0f, 1f, -1f })
             {
-                var point = fish.position + fish.forward * (0.9f * length * along);
-                gap = Mathf.Min(gap, point.y - FishNavigationSettings.Default.BodyHalfHeightBodyLengths * length - substrate.SampleSurfaceY(point));
+                var point = fish.position + fish.forward * (profile.TailReachBodyLengths * length * along);
+                gap = Mathf.Min(gap, point.y - profile.BodyHalfHeightBodyLengths(FishNavigationSettings.Default.BodyHalfHeightBodyLengths) * length - substrate.SampleSurfaceY(point));
             }
             return gap;
         }
 
         private static float BodyHalfHeight(FishProfile profile) =>
-            FishNavigationSettings.Default.BodyHalfHeightBodyLengths * profile.BodyLength;
+            profile.BodyHalfHeightBodyLengths(FishNavigationSettings.Default.BodyHalfHeightBodyLengths) * profile.BodyLength;
 
-        private static float PitchReach(FishProfile profile) => 0.9f * profile.BodyLength;
+        private static float PitchReach(FishProfile profile) => profile.TailReachBodyLengths * profile.BodyLength;
 
         private static void Set(object target, string name, object value) => target.GetType().GetField(name, Flags).SetValue(target, value);
 

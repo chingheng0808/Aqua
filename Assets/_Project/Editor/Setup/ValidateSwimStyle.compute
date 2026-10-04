@@ -1,0 +1,41 @@
+// Validate Swim Style 用（AQ-149）：在 GPU 上執行 FishDeform.hlsl 的 FishLateralOffset，與原本（沒有剛性前段）的公式比對。
+#pragma kernel LateralParity
+
+#include "../../Shaders/FishDeform.hlsl"
+
+struct LateralSample
+{
+    float t;
+    float phase;
+    float amplitude;
+    float waveLength;
+    float turnBend;
+    float tailStart;
+    float rigidFront;
+};
+
+StructuredBuffer<LateralSample> _Samples;
+// 每個樣本一筆：(新公式 rigidFront = 0, 原本的公式, 新公式指定 rigidFront, 0)
+RWStructuredBuffer<float4> _Result;
+uint _Count;
+
+// 原本（AQ-149 之前）的公式，用來確認 rigidFront = 0 時完全相同。
+float LegacyLateralOffset(float t, float phase, float amplitude, float waveLength, float turnBend, float tailStart)
+{
+    float e = saturate(t / max(tailStart, 1e-4));
+    e = e * e;
+    float wave = sin(t * TWO_PI / max(waveLength, 1e-4) - phase);
+    return amplitude * e * wave + turnBend * t * t;
+}
+
+[numthreads(64, 1, 1)]
+void LateralParity(uint3 id : SV_DispatchThreadID)
+{
+    if (id.x >= _Count) return;
+    LateralSample s = _Samples[id.x];
+    _Result[id.x] = float4(
+        FishLateralOffset(s.t, s.phase, s.amplitude, s.waveLength, s.turnBend, s.tailStart, 0.0),
+        LegacyLateralOffset(s.t, s.phase, s.amplitude, s.waveLength, s.turnBend, s.tailStart),
+        FishLateralOffset(s.t, s.phase, s.amplitude, s.waveLength, s.turnBend, s.tailStart, s.rigidFront),
+        0.0);
+}

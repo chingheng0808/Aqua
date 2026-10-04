@@ -15,19 +15,21 @@
 /// </summary>
 float FishLateralOffset(
     float t, float phase, float amplitude,
-    float waveLength, float turnBend, float tailStart)
+    float waveLength, float turnBend, float tailStart, float rigidFront)
 {
     // 振幅包絡：頭部幾乎不動，往尾部以平方遞增，到 tailStart 之後維持定值。
     //
     // 尾鰭沿長軸只有少數幾個頂點，包絡若在該區間仍在變化，
     // 尾鰭會被拉扯變形而不是整片自然擺動 —— 所以這裡刻意讓它飽和。
-    float e = saturate(t / max(tailStart, 1e-4));
+    // 游泳風格（AQ-149）：rigidFront 之前的前段完全不擺動（圓盤形的魚只有尾柄與尾鰭擺動）；0 時與原本相同。
+    float e = saturate((t - rigidFront) / max(tailStart - rigidFront, 1e-4));
     e = e * e;
 
     float wave = sin(t * TWO_PI / max(waveLength, 1e-4) - phase);
 
-    // 轉彎時整條身體彎成 C 形，以頭部為支點
-    return amplitude * e * wave + turnBend * t * t;
+    // 轉彎時整條身體彎成 C 形，以頭部（或剛性前段的末端）為支點
+    float bend = saturate((t - rigidFront) / max(1.0 - rigidFront, 1e-4));
+    return amplitude * e * wave + turnBend * bend * bend;
 }
 
 /// <summary>
@@ -39,7 +41,7 @@ float FishLateralOffset(
 void ApplyFishDeform(
     inout float3 positionOS, inout float3 normalOS, inout float4 tangentOS,
     float phase, float amplitude, float turnBend,
-    float waveLength, float headZ, float tailZ, float tailStart)
+    float waveLength, float headZ, float tailZ, float tailStart, float rigidFront)
 {
     float span = max(headZ - tailZ, 1e-5);
 
@@ -49,8 +51,8 @@ void ApplyFishDeform(
     float stepZ = span * 0.02;
     float tNext = saturate((headZ - (positionOS.z + stepZ)) / span);
 
-    float offset = FishLateralOffset(t, phase, amplitude, waveLength, turnBend, tailStart);
-    float offsetNext = FishLateralOffset(tNext, phase, amplitude, waveLength, turnBend, tailStart);
+    float offset = FishLateralOffset(t, phase, amplitude, waveLength, turnBend, tailStart, rigidFront);
+    float offsetNext = FishLateralOffset(tNext, phase, amplitude, waveLength, turnBend, tailStart, rigidFront);
 
     positionOS.x += offset;
 

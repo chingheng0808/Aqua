@@ -65,6 +65,7 @@ Shader "Aquarium/Fish Swim"
         _Individual("Individual Color (色相弧度, 飽和度倍率, 明度倍率, 花紋位移；由 FishMotor 寫入)", Vector) = (0, 1, 1, 0)
         _Individual2("Individual Shape (花紋寬度倍率, 魚鰭延伸, 體長倍率, 斑點種子偏移)", Vector) = (1, 0, 1, 0)
         _FinRootZ("Fin Root Z (身體後端；之後的尾鰭沿長軸延伸，由 FishMotor 依網格設定)", Float) = -100
+        _RigidFront("Rigid Front (從頭部算起不擺動的比例，AQ-149 由 FishMotor 依物種寫入)", Range(0, 0.9)) = 0
     }
 
     SubShader
@@ -116,6 +117,7 @@ Shader "Aquarium/Fish Swim"
             float4 _Individual;
             float4 _Individual2;
             float _FinRootZ;
+            float _RigidFront;
         CBUFFER_END
 
         TEXTURE2D(_BaseMap);
@@ -148,7 +150,7 @@ Shader "Aquarium/Fish Swim"
                 UNITY_ACCESS_INSTANCED_PROP(PerInstance, _Phase),
                 UNITY_ACCESS_INSTANCED_PROP(PerInstance, _Amplitude),
                 UNITY_ACCESS_INSTANCED_PROP(PerInstance, _TurnBend),
-                _WaveLength, _HeadZ, _TailZ, _TailStart);
+                _WaveLength, _HeadZ, _TailZ, _TailStart, _RigidFront);
             ApplyFishCurrentPose(positionOS, normalOS, tangentOS,
                 UNITY_ACCESS_INSTANCED_PROP(PerInstance, _CurrentPose).xy);
             positionOS *= _Individual2.z;
