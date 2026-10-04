@@ -14,10 +14,10 @@ namespace Aquarium.Editor.Setup
     /// </summary>
     public static class BuildFishSpecies
     {
-        private const string DataFolder = "Assets/_Project/Data";
+        internal const string DataFolder = "Assets/_Project/Data";
 
         /// <summary>一個物種的作者值。未列出的欄位沿用 FishProfile 的預設值。</summary>
-        private sealed class Species
+        internal sealed class Species
         {
             public string FileName;
             public string Summary;
@@ -66,10 +66,17 @@ namespace Aquarium.Editor.Setup
             public FishZone Zone = FishZone.Middle;
             public float MinTankLiters = 20f;
             public FishTemperament Temperament = FishTemperament.Peaceful;
+            // 商品（AQ-137，Build Shop Catalog 讀這裡）：id 是存檔的對應鍵，發布後不要改。
+            public string ProductFile;
+            public string ProductId;
+            public string ProductName;
+            public string ProductDescription;
+            public int Price;
+            public int MaxOwned;
         }
 
         /// <summary>一個物種的外觀作者值（寫進 FishAppearance）。</summary>
-        private sealed class Look
+        internal sealed class Look
         {
             public Color Tint;
             public float Smoothness, Metallic;
@@ -92,13 +99,15 @@ namespace Aquarium.Editor.Setup
         }
 
         // 速度以體長／秒思考：巡航約 1 BL/s、衝刺約 3 BL/s，小型魚轉向較靈活。
-        private static readonly Species[] Catalog =
+        internal static readonly Species[] Catalog =
         {
             new Species
             {
                 FileName = "FishProfile_NeonTetra",
                 Summary = "燈科魚：緊密群游、泳層中段",
                 MinGroupSize = 8, Zone = FishZone.Middle, MinTankLiters = 40f, Temperament = FishTemperament.Peaceful | FishTemperament.Shy,
+                ProductFile = "Product_NeonTetra", ProductId = "fish.neon_tetra", ProductName = "燈科魚", Price = 60, MaxOwned = 40,
+                ProductDescription = "藍色螢光帶與紅色後半身的小型群游魚，喜歡成群在中層游動。",
                 // 專屬的程序化網格（AQ-96）：Generate Fish Mesh 產生的 Fish_NeonTetra，細長、全長 3.5 cm，有脂鰭與臀鰭。
                 Model = "NeonTetra",
                 BodyLength = 0.035f, StrideLength = 0.65f,
@@ -138,6 +147,8 @@ namespace Aquarium.Editor.Setup
                 FileName = "FishProfile_Guppy",
                 Summary = "孔雀魚：鬆散、泳層偏上",
                 MinGroupSize = 3, Zone = FishZone.Top, MinTankLiters = 30f, Temperament = FishTemperament.Peaceful | FishTemperament.LongFinned,
+                ProductFile = "Product_Guppy", ProductId = "fish.guppy", ProductName = "孔雀魚", Price = 80, MaxOwned = 20,
+                ProductDescription = "尾鰭寬大、色彩鮮豔，活潑好動，多在上層游動。",
                 BodyLength = 0.05f, StrideLength = 0.7f,
                 MinSpeed = 0.02f, CruiseSpeed = 0.05f, BurstSpeed = 0.16f, BurstAcceleration = 0.6f,
                 BurstDuration = 0.35f, BurstIntervalMin = 0.8f, BurstIntervalMax = 2.5f, DragCoefficient = 1.2f,
@@ -163,6 +174,8 @@ namespace Aquarium.Editor.Setup
                 FileName = "FishProfile_Corydoras",
                 Summary = "鼠魚：底棲、幾乎不成群，貼底滑行、翻土、吸附缸壁",
                 MinGroupSize = 5, Zone = FishZone.Bottom, MinTankLiters = 60f, Temperament = FishTemperament.Peaceful,
+                ProductFile = "Product_Corydoras", ProductId = "fish.corydoras", ProductName = "青銅鼠魚", Price = 120, MaxOwned = 12,
+                ProductDescription = "底棲魚，貼著底砂覓食翻土，偶爾吸附在玻璃上或衝到水面換氣。",
                 Model = "Corydoras",
                 BottomBehavior = true,
                 BodyLength = 0.06f, StrideLength = 0.55f,

@@ -21,7 +21,6 @@ namespace Aquarium.Editor.Setup
         internal const string EconomyPath = DataFolder + "/EconomySettings.asset";
         /// <summary>起始金錢（AQ-107）：夠買一個過濾器、燈具、幾件造景與一小群魚；平衡在 AQ-117 調整。</summary>
         private const int StartingMoney = 5000;
-        private const string FishFolder = "Assets/_Project/Data";
 
         /// <summary>一個示範商品的作者值。只填分類用得到的欄位。</summary>
         private sealed class Spec
@@ -51,54 +50,9 @@ namespace Aquarium.Editor.Setup
         }
 
         // 價格以「元」計；平衡在階段 8 驗收（AQ-117）再調整。
-        private static readonly Spec[] Specs =
+        /// <summary>設備、造景材料與耗材。活體與水草的商品由 Build Fish Species／Build Plant Species 的規格表產生（AQ-137）。</summary>
+        private static readonly Spec[] OtherSpecs =
         {
-            // 活體：一次一條。
-            new Spec
-            {
-                File = "Product_NeonTetra", Id = "fish.neon_tetra", Name = "燈科魚", Category = ProductCategory.Livestock,
-                Description = "藍色螢光帶與紅色後半身的小型群游魚，喜歡成群在中層游動。",
-                Price = 60, MaxOwned = 40, FishPath = FishFolder + "/FishProfile_NeonTetra.asset",
-            },
-            new Spec
-            {
-                File = "Product_Guppy", Id = "fish.guppy", Name = "孔雀魚", Category = ProductCategory.Livestock,
-                Description = "尾鰭寬大、色彩鮮豔，活潑好動，多在上層游動。",
-                Price = 80, MaxOwned = 20, FishPath = FishFolder + "/FishProfile_Guppy.asset",
-            },
-            new Spec
-            {
-                File = "Product_Corydoras", Id = "fish.corydoras", Name = "青銅鼠魚", Category = ProductCategory.Livestock,
-                Description = "底棲魚，貼著底砂覓食翻土，偶爾吸附在玻璃上或衝到水面換氣。",
-                Price = 120, MaxOwned = 12, FishPath = FishFolder + "/FishProfile_Corydoras.asset",
-            },
-
-            // 水草：一份可種多叢。
-            new Spec
-            {
-                File = "Product_Rotala", Id = "plant.rotala", Name = "紅蝴蝶（10 叢）", Category = ProductCategory.Plant,
-                Description = "中景的有莖草，葉片帶紅，成排種植時層次豐富。",
-                Price = 150, Quantity = 10, MaxOwned = 400, PlantPath = BuildPlantSpecies.RotalaPath,
-            },
-            new Spec
-            {
-                File = "Product_Vallisneria", Id = "plant.vallisneria", Name = "苦草（5 叢）", Category = ProductCategory.Plant,
-                Description = "後景的帶狀長葉，隨水流大幅飄動。",
-                Price = 120, Quantity = 5, MaxOwned = 150, PlantPath = BuildPlantSpecies.VallisneriaPath,
-            },
-            new Spec
-            {
-                File = "Product_Eleocharis", Id = "plant.eleocharis", Name = "牛毛氈（30 叢）", Category = ProductCategory.Plant,
-                Description = "前景草皮，細密的針狀葉鋪滿底砂。",
-                Price = 180, Quantity = 30, MaxOwned = 3000, PlantPath = BuildPlantSpecies.EleocharisPath,
-            },
-            new Spec
-            {
-                File = "Product_JavaMoss", Id = "plant.java_moss", Name = "莫絲（10 團）", Category = ProductCategory.Plant,
-                Description = "附生水草，只能種在沉木與石頭表面。",
-                Price = 100, Quantity = 10, MaxOwned = 300, PlantPath = BuildPlantSpecies.JavaMossPath,
-            },
-
             // 設備：同種只安裝一個。
             new Spec
             {
@@ -167,6 +121,30 @@ namespace Aquarium.Editor.Setup
             },
         };
 
+        /// <summary>所有商品規格：活體（魚的規格表）、水草（水草的規格表）、其他，依此順序排列。</summary>
+        private static List<Spec> Specs
+        {
+            get
+            {
+                var specs = new List<Spec>();
+                foreach (var fish in BuildFishSpecies.Catalog)
+                    specs.Add(new Spec
+                    {
+                        File = fish.ProductFile, Id = fish.ProductId, Name = fish.ProductName, Description = fish.ProductDescription,
+                        Category = ProductCategory.Livestock, Price = fish.Price, MaxOwned = fish.MaxOwned,
+                        FishPath = $"{BuildFishSpecies.DataFolder}/{fish.FileName}.asset",
+                    });
+                foreach (var plant in BuildPlantSpecies.Catalog)
+                    specs.Add(new Spec
+                    {
+                        File = plant.ProductFile, Id = plant.ProductId, Name = plant.ProductName, Description = plant.ProductDescription,
+                        Category = ProductCategory.Plant, Price = plant.Price, Quantity = plant.Quantity, MaxOwned = plant.MaxOwned, PlantPath = plant.Path,
+                    });
+                specs.AddRange(OtherSpecs);
+                return specs;
+            }
+        }
+
         [MenuItem("Aquarium/Setup/Build Shop Catalog")]
         public static void Run()
         {
@@ -228,7 +206,12 @@ namespace Aquarium.Editor.Setup
                     break;
                 }
             }
-            if (AssetDatabase.LoadAssetAtPath<PlantProfile>(BuildPlantSpecies.JavaMossPath) == null) BuildPlantSpecies.Run();
+            foreach (var spec in Specs)
+                if (spec.PlantPath != null && AssetDatabase.LoadAssetAtPath<PlantProfile>(spec.PlantPath) == null)
+                {
+                    BuildPlantSpecies.Run();
+                    break;
+                }
             if (AssetDatabase.LoadAssetAtPath<HardscapeProfile>(BuildAquascapeAssets.WoodProfilePath(BuildAquascapeAssets.WoodCount - 1)) == null)
                 BuildAquascapeAssets.Run();
         }

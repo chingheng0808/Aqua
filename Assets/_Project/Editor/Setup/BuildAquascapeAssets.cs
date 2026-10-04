@@ -38,7 +38,12 @@ namespace Aquarium.Editor.Setup
             Directory.CreateDirectory(MeshFolder);
             Directory.CreateDirectory(DataFolder);
             AssetDatabase.Refresh();
-            if (AssetDatabase.LoadAssetAtPath<PlantProfile>(BuildPlantSpecies.JavaMossPath) == null) BuildPlantSpecies.Run();
+            foreach (var path in BuildPlantSpecies.PalettePaths())
+                if (AssetDatabase.LoadAssetAtPath<PlantProfile>(path) == null)
+                {
+                    BuildPlantSpecies.Run();
+                    break;
+                }
 
             // 頂點色是符合實物的反照率；目前場景的燈光在沒有色調映射時偏亮（中灰就會過曝成白），
             // 先以材質底色壓暗，與底砂的亮度一致。階段 6 加入色調映射後再調回。
@@ -72,13 +77,8 @@ namespace Aquarium.Editor.Setup
             }
             var serialized = new SerializedObject(catalog);
             SetList(serialized.FindProperty("hardscape"), hardscape);
-            SetList(serialized.FindProperty("plants"), new List<Object>
-            {
-                AssetDatabase.LoadAssetAtPath<PlantProfile>(BuildPlantSpecies.EleocharisPath),
-                AssetDatabase.LoadAssetAtPath<PlantProfile>(BuildPlantSpecies.RotalaPath),
-                AssetDatabase.LoadAssetAtPath<PlantProfile>(BuildPlantSpecies.VallisneriaPath),
-                AssetDatabase.LoadAssetAtPath<PlantProfile>(BuildPlantSpecies.JavaMossPath),
-            });
+            // 調色盤的水草依 Build Plant Species 規格表的順序（AQ-137）。
+            SetList(serialized.FindProperty("plants"), BuildPlantSpecies.PalettePaths().ConvertAll(path => (Object)AssetDatabase.LoadAssetAtPath<PlantProfile>(path)));
             serialized.ApplyModifiedPropertiesWithoutUndo();
             EditorUtility.SetDirty(catalog);
             SavePanelSettings();

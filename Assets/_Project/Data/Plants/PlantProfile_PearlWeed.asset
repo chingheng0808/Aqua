@@ -1,0 +1,39 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: f5bcf13a8de7e47feb95b721e9beed34, type: 3}
+  m_Name: PlantProfile_PearlWeed
+  m_EditorClassIdentifier: Aquarium.Runtime::Aquarium.Plants.PlantProfile
+  displayName: "\u73CD\u73E0\u8349"
+  kind: 0
+  epiphyte: 0
+  variants:
+  - {fileID: 4300000, guid: 8e554ebf340404851ad9bd4a55d39dc5, type: 2}
+  - {fileID: 4300000, guid: 5cd514542d4864f9fa7cad8ff9ee10cf, type: 2}
+  - {fileID: 4300000, guid: dd8b014c7c7594d259f517cda5004a00, type: 2}
+  - {fileID: 4300000, guid: 5aaf534bbbcea441da6745304cf1c21a, type: 2}
+  material: {fileID: 2100000, guid: fd420c15338aa447fa3269046da375db, type: 2}
+  scaleRange: {x: 0.55, y: 0.75}
+  tintA: {r: 0.86, g: 1, b: 0.78, a: 1}
+  tintB: {r: 0.74, g: 0.92, b: 0.62, a: 1}
+  minSpacing: 0.013
+  stiffness: 0.45
+  maxBendDegrees: 30
+  flutter: 0.3
+  castShadows: 1
+  matureHeight: 0.09
+  growthHours: 96
+  lightRequirement: 0.7
+  nutrientRequirement: 0.04
+  trimmableBelow: 0.15
+  trimmedImmaturity: 0.5
+  propagation: 1
+  yieldPerTrim: 1

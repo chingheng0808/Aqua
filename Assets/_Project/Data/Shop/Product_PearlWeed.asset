@@ -1,0 +1,29 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 9fb1b9cd2b30747539aaa4fb4db796e4, type: 3}
+  m_Name: Product_PearlWeed
+  m_EditorClassIdentifier: Aquarium.Runtime::Aquarium.Shop.ProductDefinition
+  id: plant.pearl_weed
+  displayName: "\u73CD\u73E0\u8349\uFF0810 \u53E2\uFF09"
+  description: "\u8449\u7247\u7D30\u5C0F\u7684\u4EAE\u7DA0\u8272\u6709\u8396\u8349\uFF0C\u9577\u5F97\u5FEB\uFF0C\u9069\u5408\u4E2D\u524D\u666F\u7684\u904E\u6E21\u8207\u4FEE\u526A\u6210\u8349\u53E2\u3002"
+  icon: {fileID: 0}
+  category: 1
+  price: 130
+  quantityPerPurchase: 10
+  maxOwned: 400
+  fish: {fileID: 0}
+  plant: {fileID: 11400000, guid: 05a1ff2dd77f049ef9c93049247c3c42, type: 2}
+  hardscapeVariants: []
+  equipment: 0
+  equipmentTier: 1
+  consumable: 0
+  effectStrength: 0.5

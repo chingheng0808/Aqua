@@ -70,7 +70,14 @@ namespace Aquarium.Editor.Setup
                     else if (product.Category == ProductCategory.Plant) plantEntries++;
                     else equipmentEntries++;
                 }
-                Require(fishEntries == 3 && plantEntries == 4 && equipmentEntries > 0, $"圖鑑項目數量不正確（魚 {fishEntries}、水草 {plantEntries}、設備 {equipmentEntries}）");
+                int fishProducts = 0, plantProducts = 0;
+                foreach (var product in catalog.Products)
+                {
+                    if (product.Category == ProductCategory.Livestock) fishProducts++;
+                    else if (product.Category == ProductCategory.Plant) plantProducts++;
+                }
+                Require(fishEntries == fishProducts && plantEntries == plantProducts && fishEntries >= 3 && plantEntries >= 4 && equipmentEntries > 0,
+                    $"圖鑑項目數量不正確（魚 {fishEntries}、水草 {plantEntries}、設備 {equipmentEntries}）");
 
                 // 2. 新缸：全部未發現。
                 book.Refresh();
@@ -135,7 +142,7 @@ namespace Aquarium.Editor.Setup
                 Require(book.IsDiscovered(neon) && book.IsDiscovered(rotalaProduct) && book.IsDiscovered(filter) && !book.IsDiscovered(cory) && notices.Count == 0,
                     "舊版存檔應依缸中內容重新發現且不提示");
 
-                Debug.Log($"[AQ-136] 圖鑑驗證通過：項目由商店目錄產生（魚 3、水草 4、設備 {equipmentEntries}）；新缸全部未發現；買魚、種草、安裝設備各自解鎖並提示；" +
+                Debug.Log($"[AQ-136] 圖鑑驗證通過：項目由商店目錄產生（魚 {fishEntries}、水草 {plantEntries}、設備 {equipmentEntries}）；新缸全部未發現；買魚、種草、安裝設備各自解鎖並提示；" +
                           "飼養時數依遊戲時間累計，12 小時未解鎖、24 小時解鎖詳細資料（取自 FishProfile／PlantProfile）；拍到鼠魚即發現並記錄拍攝次數；" +
                           "存檔讀回狀態一致；舊版存檔依缸中內容重新發現且不提示");
             }
