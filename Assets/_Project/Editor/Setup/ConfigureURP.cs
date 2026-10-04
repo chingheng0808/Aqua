@@ -71,6 +71,17 @@ namespace Aquarium.Editor.Setup
                 }
             }
 
+            // 建置版的後製 shader（AQ-143）：景深由觀賞攝影機、ShowcaseGrading 與攝影模式在執行期加進 Volume，
+            // 場景中的 Volume Profile 不含景深，「剝除未使用的後製」會把景深 shader 從建置中移除，微距與攝影模式失去景深。
+            if (UnityEngine.Rendering.GraphicsSettings.TryGetRenderPipelineSettings<URPShaderStrippingSetting>(out var stripping) &&
+                stripping.stripUnusedPostProcessingVariants)
+            {
+                stripping.stripUnusedPostProcessingVariants = false;
+                var globalSettings = UnityEngine.Rendering.GraphicsSettings.GetSettingsForRenderPipeline<UniversalRenderPipeline>();
+                if (globalSettings != null) EditorUtility.SetDirty(globalSettings);
+                changes.Add("URP Global Settings：剝除未使用的後製 開啟 → 關閉（景深在執行期加入，建置時不能被剝除）");
+            }
+
             foreach (var rendererData in LoadProjectAssets<UniversalRendererData>())
             {
                 if (rendererData.renderingMode != RenderingMode.ForwardPlus)

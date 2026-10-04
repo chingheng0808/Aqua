@@ -30,7 +30,7 @@
 
 ## 現有選單工具（Aquarium/）
 以下皆可重複執行，重跑結果一致
-- `Aquarium/Setup/Configure URP` — 校正所有 RP Asset 的 Depth/Opaque Texture、HDR、HDR 調色（Color Grading Mode = High Dynamic Range、LUT 32），以及 Renderer 的 Forward+ 與 Renderer Feature（水中光學、半透明魚鰭）
+- `Aquarium/Setup/Configure URP` — 校正所有 RP Asset 的 Depth/Opaque Texture、HDR、HDR 調色（Color Grading Mode = High Dynamic Range、LUT 32），以及 Renderer 的 Forward+ 與 Renderer Feature（水中光學、半透明魚鰭），並關閉 URP Global Settings 的「剝除未使用的後製」（景深在執行期才加進 Volume，否則建置版沒有景深）
 - `Aquarium/Setup/Build Test Scene` — 重建 Assets/_Project/Scenes/AquariumTest.unity（90×45×45 公分魚缸與四角矽利康接縫、前低後高的高度場底砂與水草泥材質、缸架、房間、燈具、攝影機）；內容與既有檔案只差 fileID 時保留原檔，不產生 git diff
 - `Aquarium/Setup/Build Atmosphere Scene` — 以 Build Test Scene 的流程重建 Assets/_Project/Scenes/AquariumAtmosphere.unity，再加入階段 4 氛圍與光柱；同樣只差 fileID 時保留原檔
 - `Aquarium/Setup/Build Aquascape Scene` — 以 Build Atmosphere Scene 的流程重建 Assets/_Project/Scenes/AquariumAquascape.unity（14 條燈科魚），再以固定種子加入示範造景物與水草（後景苦草、中景紅蝴蝶、前景牛毛氈、沉木上的莫絲）、魚推開水草的擾動場，以及造景模式（Tab 切換、擺放工具、水草筆刷（Ctrl 擦除、Alt 修剪）、復原／重做、自動存讀檔）；階段 5 的驗收場景，同樣只差 fileID 時保留原檔
@@ -75,6 +75,7 @@
 - Editor 沒有焦點時 Play 模式不推進幀。透過 MCP 在 Play 中量測時可設 `Application.runInBackground = true`，但在 Editor 裡這會直接寫回 ProjectSettings.asset 的 `runInBackground`，量完要用 `PlayerSettings.runInBackground = false` 還原
 - 執行期切換 `BurstCompiler.Options.EnableBurstCompilation` 對已經排程過的 Job 無效（仍跑 Burst 版本），不能拿來做 Mono／Burst 的效能對照
 - Editor（Metal）中 FrameTimingManager 的 GPU 時間與 ProfilerRecorder 的 GPU recorder 都不可靠（常為 0 或大於幀間隔），以幀間隔判斷；開著 Frame Debugger 視窗會讓每幀多十幾毫秒。比較兩種設定時在同一次 Play 中每 60 幀交替切換量測，避免溫度與前後次差異
+- 建置版（AQ-143）：景深等後製若只在執行期加進 Volume，URP 的「剝除未使用的後製」會把 shader 從建置中移除，Player.log 出現「Shader 'Hidden/Universal Render Pipeline/GaussianDepthOfField' is not supported or has been stripped」；已由 Configure URP 關閉該剝除。建置時 URP 會改寫 Assets/SourceFiles/Settings 下的設定資產，Build macOS App 建置後自動還原。建置版的 Player.log 在 ~/Library/Logs/<公司>/<產品>/Player.log
 - 程序化焦散逐像素計算是 3 色 × 2 層 × 9 格 Voronoi，很貴；表面焦散改由 WaterGlobalsPass 每幀烘焙成可平鋪的 RG 貼圖（CausticsBake.shader），`AquaCausticsModulation` 只取樣貼圖。光柱與體積光仍直接呼叫 `AquaCausticsPattern`（參數不同）
 
 ## 專案管理（Linear）

@@ -106,6 +106,10 @@ namespace Aquarium.Editor.Build
                 }
             }
             if (features == 0) problems.Add("找不到水中光學 Renderer Feature，請執行 Aquarium/Setup/Configure URP");
+            // 景深在執行期才加進 Volume（AQ-143）：剝除未使用的後製會把景深 shader 移除。
+            if (UnityEngine.Rendering.GraphicsSettings.TryGetRenderPipelineSettings<URPShaderStrippingSetting>(out var stripping) &&
+                stripping.stripUnusedPostProcessingVariants)
+                problems.Add("URP 的「剝除未使用的後製」開著，建置版會失去景深，請執行 Aquarium/Setup/Configure URP");
             return problems;
         }
 
