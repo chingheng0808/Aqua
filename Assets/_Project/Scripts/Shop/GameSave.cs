@@ -15,10 +15,11 @@ namespace Aquarium.Shop
     {
         /// <summary>
         /// 2：加入委託進度（AQ-128）。3：魚的個體 ID、暱稱與入缸時間（AQ-126）。4：水草的生長進度（AQ-131，在造景資料中）。
-        /// 5：相簿索引與攝影挑戰（AQ-130）。
-        /// 舊版存檔照常載入：委託與挑戰從頭開始，沒有 ID 的魚補發 ID，水草視為成株。
+        /// 5：相簿索引與攝影挑戰（AQ-130）。6：圖鑑（AQ-136）。
+        /// 7：多魚缸（AQ-139）：上層欄位是目前使用的魚缸，其他魚缸的魚缸層資料在 tanks 中；金錢、委託、相簿、圖鑑屬於整個存檔。
+        /// 舊版存檔照常載入：委託與挑戰從頭開始，沒有 ID 的魚補發 ID，水草視為成株，只有一座「魚缸 1」。
         /// </summary>
-        public const int CurrentVersion = 6;
+        public const int CurrentVersion = 7;
 
         public int version = CurrentVersion;
         public string savedAt;
@@ -40,6 +41,67 @@ namespace Aquarium.Shop
         public List<string> photoChallenges = new List<string>();
         /// <summary>圖鑑的發現與統計（版本 6，AQ-136）；舊存檔為空，依缸中內容重新發現。</summary>
         public List<Encyclopedia.EntryState> encyclopedia = new List<Encyclopedia.EntryState>();
+        /// <summary>目前使用的魚缸（版本 7，AQ-139）；舊存檔為預設的「魚缸 1」。</summary>
+        public string tankId = DefaultTankId;
+        public string tankName = DefaultTankName;
+        /// <summary>這個存檔的所有魚缸（依建立順序）；目前使用的那一座 state 為 null（資料就是上層欄位）。</summary>
+        public List<TankRecord> tanks = new List<TankRecord>();
+
+        public const string DefaultTankId = "tank-1";
+        public const string DefaultTankName = "魚缸 1";
+
+        /// <summary>一座魚缸的魚缸層資料（AQ-139）：庫存（含已安裝的設備）、魚、水質、時間、造景與死亡紀錄。</summary>
+        [Serializable]
+        public sealed class TankState
+        {
+            public List<InventoryEntry> inventory = new List<InventoryEntry>();
+            public List<FishEntry> fish = new List<FishEntry>();
+            public WaterQualityState water;
+            public double elapsedHours;
+            public float hour = 10f;
+            public float timeScale = 60f;
+            public bool paused;
+            public AquascapeLayout layout;
+            public List<AquariumGame.DeathRecord> deaths = new List<AquariumGame.DeathRecord>();
+        }
+
+        [Serializable]
+        public sealed class TankRecord
+        {
+            public string id;
+            public string name;
+            /// <summary>魚缸層資料；目前使用的魚缸為 null。</summary>
+            public TankState state;
+            /// <summary>最後離開時的魚數與水草數（UI 摘要）。</summary>
+            public int fishCount;
+            public int plantCount;
+        }
+
+        /// <summary>取出魚缸層資料（深複製）。</summary>
+        public TankState ExtractTank()
+        {
+            var copy = JsonUtility.FromJson<GameSaveData>(JsonUtility.ToJson(this));
+            return new TankState
+            {
+                inventory = copy.inventory, fish = copy.fish, water = copy.water, elapsedHours = copy.elapsedHours,
+                hour = copy.hour, timeScale = copy.timeScale, paused = copy.paused, layout = copy.layout, deaths = copy.deaths,
+            };
+        }
+
+        /// <summary>以魚缸層資料取代上層的魚缸欄位（帳戶層欄位不變）。</summary>
+        public void InjectTank(TankState tank)
+        {
+            var copy = JsonUtility.FromJson<TankState>(JsonUtility.ToJson(tank));
+            inventory = copy.inventory ?? new List<InventoryEntry>();
+            fish = copy.fish ?? new List<FishEntry>();
+            water = copy.water;
+            elapsedHours = copy.elapsedHours;
+            hour = copy.hour;
+            timeScale = copy.timeScale;
+            paused = copy.paused;
+            layout = copy.layout ?? new AquascapeLayout();
+            deaths = copy.deaths ?? new List<AquariumGame.DeathRecord>();
+        }
 
         [Serializable]
         public struct InventoryEntry
@@ -127,6 +189,23 @@ namespace Aquarium.Shop
 
         /// <summary>載入任何存檔之前的場景狀態（起始狀態）；空的存檔槽以它開始（AQ-138）。</summary>
         private GameSaveData pristine;
+
+        // 多魚缸（AQ-139）：目前的魚缸與這個存檔的所有魚缸（目前的那一座 state 為 null）。
+        private string tankId = GameSaveData.DefaultTankId;
+        private List<GameSaveData.TankRecord> tanks = new List<GameSaveData.TankRecord>();
+
+        public string TankId => tankId;
+        public IReadOnlyList<GameSaveData.TankRecord> Tanks
+        {
+            get
+            {
+                EnsureCurrentTank();
+                return tanks;
+            }
+        }
+
+        /// <summary>切換、新增、改名或刪除魚缸後觸發。</summary>
+        public event Action TanksChanged;
 
         public void Configure(AquariumGame aquariumGame, WaterQuality waterQuality, AquariumDayCycle cycle,
             AquascapeMode aquascapeMode, AquascapeOperations aquascapeOperations, AquascapeHistory aquascapeHistory)
@@ -297,6 +376,87 @@ namespace Aquarium.Shop
             return true;
         }
 
+        private void EnsureCurrentTank()
+        {
+            if (tanks.Find(t => t.id == tankId) == null)
+                tanks.Insert(0, new GameSaveData.TankRecord { id = tankId, name = GameSaveData.DefaultTankName });
+        }
+
+        /// <summary>
+        /// 新魚缸（AQ-139）：沒有魚與造景、起始水質與時間，庫存只有新遊戲附贈的設備（起始狀態的庫存，載入前尚未計入示範內容）。
+        /// </summary>
+        private GameSaveData.TankState NewTankState()
+        {
+            var state = pristine != null ? pristine.ExtractTank() : new GameSaveData.TankState();
+            state.fish.Clear();
+            state.deaths.Clear();
+            state.layout = new AquascapeLayout();
+            return state;
+        }
+
+        /// <summary>
+        /// 切換魚缸（AQ-139）：把目前魚缸的魚缸層資料收進清單，再原地套用目標魚缸（帳戶層的金錢、委託、相簿、圖鑑不變），
+        /// 重新同步活體與造景庫存後立即存檔。拖曳或筆刷進行中不切換。
+        /// </summary>
+        public bool SwitchTank(string id)
+        {
+            EnsureCurrentTank();
+            var target = tanks.Find(t => t.id == id);
+            if (target == null || id == tankId) return false;
+            if (operations != null && (operations.InGesture || operations.InStroke)) return false;
+            var data = Capture();
+            var current = tanks.Find(t => t.id == tankId);
+            current.state = data.ExtractTank();
+            current.fishCount = data.fish.Count;
+            current.plantCount = data.layout?.plants.Count ?? 0;
+            data.InjectTank(target.state ?? NewTankState());
+            data.tankId = target.id;
+            data.tankName = target.name;
+            data.tanks = new List<GameSaveData.TankRecord>(tanks);
+            target.state = null;
+            Apply(data);
+            if (game != null) game.SyncLivestock();
+            if (operations != null && operations.Stock is AquascapeStock stock) stock.SyncPlaced();
+            if (Application.isPlaying || Index != null) SaveNow();
+            TanksChanged?.Invoke();
+            return true;
+        }
+
+        /// <summary>新增一座空魚缸並切換過去。</summary>
+        public GameSaveData.TankRecord CreateTank(string name = null)
+        {
+            EnsureCurrentTank();
+            string id;
+            do id = "tank-" + Guid.NewGuid().ToString("N").Substring(0, 8);
+            while (tanks.Exists(t => t.id == id));
+            var record = new GameSaveData.TankRecord { id = id, name = SaveSlots.SanitizeName(name, $"魚缸 {tanks.Count + 1}"), state = NewTankState() };
+            tanks.Add(record);
+            SwitchTank(id);
+            return record;
+        }
+
+        public bool RenameTank(string id, string name)
+        {
+            var record = Tanks is List<GameSaveData.TankRecord> list ? list.Find(t => t.id == id) : null;
+            if (record == null) return false;
+            record.name = SaveSlots.SanitizeName(name, record.name);
+            MarkDirty();
+            TanksChanged?.Invoke();
+            return true;
+        }
+
+        /// <summary>刪除魚缸（連同它的魚、造景與庫存）；目前使用的魚缸不能刪除。</summary>
+        public bool DeleteTank(string id)
+        {
+            EnsureCurrentTank();
+            if (id == tankId) return false;
+            var removed = tanks.RemoveAll(t => t.id == id) > 0;
+            if (!removed) return false;
+            MarkDirty();
+            TanksChanged?.Invoke();
+            return true;
+        }
+
         /// <summary>以指定的索引使用存檔槽（驗證用，不經過 Play 的 Start）。</summary>
         public void UseIndex(SaveSlotIndex index)
         {
@@ -399,6 +559,19 @@ namespace Aquarium.Shop
                 data.paused = dayCycle.Paused;
             }
             if (operations != null) data.layout = AquascapeLayout.Capture(operations.HardscapeRoot, operations.Plants);
+            // 多魚缸（AQ-139）。
+            EnsureCurrentTank();
+            data.tankId = tankId;
+            data.tankName = tanks.Find(t => t.id == tankId).name;
+            foreach (var tank in tanks)
+                data.tanks.Add(new GameSaveData.TankRecord
+                {
+                    id = tank.id,
+                    name = tank.name,
+                    state = tank.id == tankId ? null : JsonUtility.FromJson<GameSaveData.TankState>(JsonUtility.ToJson(tank.state)),
+                    fishCount = tank.id == tankId ? data.fish.Count : tank.fishCount,
+                    plantCount = tank.id == tankId ? data.layout?.plants.Count ?? 0 : tank.plantCount,
+                });
             return data;
         }
 
@@ -487,6 +660,13 @@ namespace Aquarium.Shop
             if (commissions != null) commissions.Restore(data.commissions);
             if (album != null) album.Restore(data.photos, data.photoChallenges);
             if (encyclopedia != null) encyclopedia.Restore(data.encyclopedia);
+            // 多魚缸（AQ-139）：舊存檔只有一座預設魚缸。
+            tankId = string.IsNullOrEmpty(data.tankId) ? GameSaveData.DefaultTankId : data.tankId;
+            tanks = data.tanks != null ? new List<GameSaveData.TankRecord>(data.tanks) : new List<GameSaveData.TankRecord>();
+            tanks.RemoveAll(t => t == null || string.IsNullOrEmpty(t.id) || (t.id != tankId && t.state == null));
+            var current = tanks.Find(t => t.id == tankId);
+            if (current == null) tanks.Insert(0, new GameSaveData.TankRecord { id = tankId, name = string.IsNullOrEmpty(data.tankName) ? GameSaveData.DefaultTankName : data.tankName });
+            else current.state = null;
             return skipped;
         }
 

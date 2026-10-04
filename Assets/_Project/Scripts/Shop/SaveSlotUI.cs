@@ -10,6 +10,7 @@ namespace Aquarium.Shop
     /// G 鍵（Viewing/ToggleSaves）或右上角按鈕開關。每個槽顯示名稱、最後存檔時間、金錢、魚數、水草數與遊戲天數，
     /// 可載入（切換）、重新命名、刪除（按兩次確認；使用中的槽不能刪除），以及新增空槽（從起始狀態開始）。
     /// 輸入名稱時暫停所有快捷鍵。
+    /// 上方是目前存檔的魚缸（AQ-139）：切換、新增（空魚缸）、重新命名、刪除（按兩次確認；使用中的魚缸不能刪除）。
     /// </summary>
     [DisallowMultipleComponent]
     [DefaultExecutionOrder(120)]
@@ -47,7 +48,11 @@ namespace Aquarium.Shop
                 toggleAction = inputActions.FindAction("Viewing/ToggleSaves");
                 if (toggleAction != null) toggleAction.performed += OnToggle;
             }
-            if (save != null) save.SlotsChanged += OnSlotsChanged;
+            if (save != null)
+            {
+                save.SlotsChanged += OnSlotsChanged;
+                save.TanksChanged += OnSlotsChanged;
+            }
             BuildUI();
             SetOpen(false);
         }
@@ -55,7 +60,11 @@ namespace Aquarium.Shop
         private void OnDisable()
         {
             if (toggleAction != null) toggleAction.performed -= OnToggle;
-            if (save != null) save.SlotsChanged -= OnSlotsChanged;
+            if (save != null)
+            {
+                save.SlotsChanged -= OnSlotsChanged;
+                save.TanksChanged -= OnSlotsChanged;
+            }
             ResumeShortcuts();
         }
 
@@ -125,92 +134,138 @@ namespace Aquarium.Shop
                 list.Add(new Label("存檔槽只在遊戲進行中（Play）可用"));
                 return;
             }
+            // 魚缸（AQ-139）。
+            var tankHeader = new VisualElement { style = { flexDirection = FlexDirection.Row, alignItems = Align.Center } };
+            var tankTitle = new Label("魚缸（這個存檔）");
+            tankTitle.AddToClassList("maint-section");
+            tankHeader.Add(tankTitle);
+            var newTank = new Button(CreateTank) { text = "新增魚缸" };
+            newTank.AddToClassList("shop-buy");
+            newTank.AddToClassList("save-new");
+            tankHeader.Add(newTank);
+            list.Add(tankHeader);
+            foreach (var tank in save.Tanks) list.Add(CreateTankRow(tank));
+            var slotTitle = new Label("存檔槽");
+            slotTitle.AddToClassList("maint-section");
+            list.Add(slotTitle);
             foreach (var info in save.Index.slots) list.Add(CreateRow(info));
+        }
+
+        private void CreateTank()
+        {
+            var record = save.CreateTank();
+            Say(record != null ? $"已新增並切換到「{record.name}」：空的魚缸，附贈標準水族燈" : "目前無法新增魚缸");
+            Rebuild();
+        }
+
+        private VisualElement CreateTankRow(GameSaveData.TankRecord tank)
+        {
+            var active = tank.id == save.TankId;
+            var key = "tank:" + tank.id;
+            var fish = active ? (Fish.FishSchool.Active != null ? Fish.FishSchool.Active.Count : tank.fishCount) : tank.fishCount;
+            return CreateCard(key, tank.name, active, active ? "目前的魚缸" : $"魚 {fish} 條｜水草 {tank.plantCount} 株",
+                active ? "使用中" : "切換", () =>
+                {
+                    Say(save.SwitchTank(tank.id) ? $"已切換到「{tank.name}」" : "現在無法切換（拖曳或筆刷進行中）");
+                    Rebuild();
+                },
+                name => save.RenameTank(tank.id, name),
+                () => save.DeleteTank(tank.id), $"「{tank.name}」與裡面的魚、造景、設備");
         }
 
         private VisualElement CreateRow(SaveSlotInfo info)
         {
             var active = info.id == save.Slot;
+            return CreateCard("slot:" + info.id, info.name, active, SaveSlots.Describe(info), active ? "使用中" : "載入", () =>
+                {
+                    Say(save.SwitchTo(info.id) ? $"已切換到「{info.name}」" : "現在無法切換（拖曳或筆刷進行中）");
+                    Rebuild();
+                },
+                name => save.RenameSlot(info.id, name),
+                () => save.DeleteSlot(info.id), $"「{info.name}」");
+        }
+
+        /// <summary>存檔槽與魚缸共用的列：名稱（可改名）、摘要、切換、重新命名、刪除（按兩次確認；使用中的不能刪）。</summary>
+        private VisualElement CreateCard(string key, string title, bool active, string summaryText, string loadText, System.Action load,
+            System.Func<string, bool> rename, System.Func<bool> delete, string deleteLabel)
+        {
             var card = new VisualElement();
             card.AddToClassList("shop-card");
             if (active) card.AddToClassList("save-active");
 
             var body = new VisualElement();
             body.AddToClassList("shop-info");
-            var title = new VisualElement { style = { flexDirection = FlexDirection.Row, alignItems = Align.Center } };
-            if (renaming == info.id)
+            var header = new VisualElement { style = { flexDirection = FlexDirection.Row, alignItems = Align.Center } };
+            if (renaming == key)
             {
-                var field = new TextField { value = info.name, maxLength = SaveSlots.MaxNameLength * 2 };
+                var field = new TextField { value = title, maxLength = SaveSlots.MaxNameLength * 2 };
                 field.AddToClassList("save-rename");
                 field.RegisterCallback<FocusInEvent>(_ => PauseShortcuts());
                 field.RegisterCallback<FocusOutEvent>(_ => ResumeShortcuts());
                 field.RegisterCallback<KeyDownEvent>(evt =>
                 {
-                    if (evt.keyCode == KeyCode.Return || evt.keyCode == KeyCode.KeypadEnter) CommitRename(info.id, field.value);
+                    if (evt.keyCode == KeyCode.Return || evt.keyCode == KeyCode.KeypadEnter) CommitRename(rename, field.value);
                     else if (evt.keyCode == KeyCode.Escape) CancelRename();
                 });
-                title.Add(field);
-                var ok = new Button(() => CommitRename(info.id, field.value)) { text = "確定" };
+                header.Add(field);
+                var ok = new Button(() => CommitRename(rename, field.value)) { text = "確定" };
                 ok.AddToClassList("shop-buy");
-                title.Add(ok);
+                header.Add(ok);
                 field.schedule.Execute(() => field.Focus());
             }
             else
             {
-                var name = new Label(info.name);
+                var name = new Label(title);
                 name.AddToClassList("shop-name");
-                title.Add(name);
+                header.Add(name);
                 if (active)
                 {
                     var tag = new Label("使用中");
                     tag.AddToClassList("save-tag");
-                    title.Add(tag);
+                    header.Add(tag);
                 }
             }
-            body.Add(title);
-            var summary = new Label(SaveSlots.Describe(info));
+            body.Add(header);
+            var summary = new Label(summaryText);
             summary.AddToClassList("shop-description");
             body.Add(summary);
             card.Add(body);
 
             var side = new VisualElement();
             side.AddToClassList("shop-side");
-            var load = new Button(() => Load(info)) { text = active ? "使用中" : "載入" };
-            load.AddToClassList("shop-buy");
-            load.SetEnabled(!active);
-            side.Add(load);
-            var rename = new Button(() => StartRename(info.id)) { text = "重新命名" };
-            rename.AddToClassList("shop-buy");
-            side.Add(rename);
-            var confirming = confirmDelete == info.id;
-            var delete = new Button(() => Delete(info)) { text = confirming ? "確定刪除？" : "刪除" };
-            delete.AddToClassList("shop-buy");
-            if (confirming) delete.AddToClassList("save-confirm");
-            delete.SetEnabled(!active);
-            side.Add(delete);
+            var loadButton = new Button(() =>
+            {
+                confirmDelete = null;
+                load();
+            }) { text = loadText };
+            loadButton.AddToClassList("shop-buy");
+            loadButton.SetEnabled(!active);
+            side.Add(loadButton);
+            var renameButton = new Button(() => StartRename(key)) { text = "重新命名" };
+            renameButton.AddToClassList("shop-buy");
+            side.Add(renameButton);
+            var confirming = confirmDelete == key;
+            var deleteButton = new Button(() => Delete(key, delete, deleteLabel)) { text = confirming ? "確定刪除？" : "刪除" };
+            deleteButton.AddToClassList("shop-buy");
+            if (confirming) deleteButton.AddToClassList("save-confirm");
+            deleteButton.SetEnabled(!active);
+            side.Add(deleteButton);
             card.Add(side);
             return card;
         }
 
-        private void Load(SaveSlotInfo info)
+        private void StartRename(string key)
         {
             confirmDelete = null;
-            Say(save.SwitchTo(info.id) ? $"已切換到「{info.name}」" : "現在無法切換（拖曳或筆刷進行中）");
+            renaming = key;
             Rebuild();
         }
 
-        private void StartRename(string id)
-        {
-            confirmDelete = null;
-            renaming = id;
-            Rebuild();
-        }
-
-        private void CommitRename(string id, string name)
+        private void CommitRename(System.Func<string, bool> rename, string name)
         {
             renaming = null;
             ResumeShortcuts();
-            save.RenameSlot(id, name);
+            rename(name);
             Rebuild();
         }
 
@@ -222,17 +277,17 @@ namespace Aquarium.Shop
         }
 
         /// <summary>刪除要按兩次：第一次按鈕變成「確定刪除？」，第二次才刪除。</summary>
-        private void Delete(SaveSlotInfo info)
+        private void Delete(string key, System.Func<bool> delete, string label)
         {
-            if (confirmDelete != info.id)
+            if (confirmDelete != key)
             {
-                confirmDelete = info.id;
-                Say($"再按一次「確定刪除？」刪除「{info.name}」，這個動作無法復原");
+                confirmDelete = key;
+                Say($"再按一次「確定刪除？」刪除{label}，這個動作無法復原");
                 Rebuild();
                 return;
             }
             confirmDelete = null;
-            Say(save.DeleteSlot(info.id) ? $"已刪除「{info.name}」" : "使用中的存檔不能刪除");
+            Say(delete() ? $"已刪除{label}" : "使用中的項目不能刪除");
             Rebuild();
         }
 
