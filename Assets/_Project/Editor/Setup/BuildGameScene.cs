@@ -202,6 +202,9 @@ namespace Aquarium.Editor.Setup
             gameSave.SetCommissions(board);
             gameSave.SetAlbum(album);
             gameSave.SetEncyclopedia(encyclopedia);
+            // 存檔槽（AQ-138）：G 開啟，載入、新增、重新命名、刪除。
+            shop.AddComponent<SaveSlotUI>().Configure(gameSave, shop.GetComponent<ShopUI>(), shop.GetComponent<EncyclopediaUI>(),
+                AssetDatabase.LoadAssetAtPath<InputActionAsset>(BuildAquascapeAssets.InputActionsPath), document);
 
             Debug.Log("[AQ-110] 水質模型已加入（" + WaterQualityProfilePath + "）。");
             Debug.Log("[AQ-108] Build Game Scene：遊戲狀態與商店 UI 已建立；Play 後按 B 開啟商店。");

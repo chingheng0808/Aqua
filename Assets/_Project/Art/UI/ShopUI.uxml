@@ -11,6 +11,7 @@
             <ui:Button name="comm-open" class="shop-open maint-open" text="委託（J）" />
             <ui:Button name="album-open" class="shop-open maint-open" text="相簿（L）" />
             <ui:Button name="ency-open" class="shop-open maint-open" text="圖鑑（N）" />
+            <ui:Button name="save-open" class="shop-open maint-open" text="存檔（G）" />
             <ui:Button name="settings-open" class="shop-open maint-open" text="設定（O）" />
         </ui:VisualElement>
         <!-- 維護面板（AQ-115）：水質狀態、耗材與維護動作。內容由 MaintenanceUI 填入。 -->
@@ -104,6 +105,16 @@
             </ui:VisualElement>
             <ui:VisualElement name="ency-tabs" class="shop-tabs" />
             <ui:ScrollView name="ency-list" class="shop-list" />
+        </ui:VisualElement>
+        <!-- 存檔槽（AQ-138）：內容由 SaveSlotUI 填入；與商店、圖鑑同一個位置，同時只開一個。 -->
+        <ui:VisualElement name="save-panel" class="shop-panel">
+            <ui:VisualElement class="shop-header">
+                <ui:Label text="存檔" class="shop-title" />
+                <ui:Button name="save-new" class="shop-buy save-new" text="新增存檔" />
+                <ui:Button name="save-close" class="shop-close" text="關閉（G）" />
+            </ui:VisualElement>
+            <ui:ScrollView name="save-list" class="shop-list" />
+            <ui:Label name="save-message" class="shop-message" text="" />
         </ui:VisualElement>
         <ui:VisualElement name="shop-panel" class="shop-panel">
             <ui:VisualElement class="shop-header">

@@ -131,7 +131,7 @@ namespace Aquarium.Editor.Setup
         }
 
         /// <summary>一個暫時的缸：魚群、放魚、水質、造景操作、遊戲狀態與存檔元件。</summary>
-        private sealed class Rig : IDisposable
+        internal sealed class Rig : IDisposable
         {
             public readonly Vector3 Origin;
             public readonly GameObject Root;

@@ -77,7 +77,8 @@ namespace Aquarium.Shop
     /// 之後在變動（金錢、庫存、造景、維護動作）後延遲寫入，並每分鐘寫一次（水質會隨時間變化）；
     /// 停止 Play（Editor 會觸發 Application.quitting）或結束遊戲時，在場景拆掉之前寫出。
     /// Game 場景的 AquascapeSave 關閉，造景只存在這裡，Aquascape／Showcase 的 layout.json 不受影響。
-    /// 選單 Aquarium/Game/Clear Saved Game 刪除存檔，下次 Play 回到起始狀態。
+    /// 多存檔槽（AQ-138）：Play 開始時讀取 SaveSlots 索引，使用其中目前的槽；切換槽時先存再載入（空槽為起始狀態），不需要重新載入場景。
+    /// 選單 Aquarium/Game/Clear Saved Game 刪除目前使用的槽，Clear All Saved Games 刪除所有槽與索引。
     /// </summary>
     [DisallowMultipleComponent]
     [DefaultExecutionOrder(-300)]
@@ -102,6 +103,8 @@ namespace Aquarium.Shop
         [Tooltip("定期存檔的間隔（秒，實際時間）：水質與魚的健康會隨時間變化")]
         [Min(5f)] [SerializeField] private float autosaveInterval = 60f;
         [SerializeField] private bool loadOnPlay = true;
+        [Tooltip("使用存檔槽索引（AQ-138）：Play 開始時載入索引中目前使用的槽")]
+        [SerializeField] private bool useSlotIndex = true;
 
         private bool dirty;
         private float dirtySince;
@@ -111,7 +114,19 @@ namespace Aquarium.Shop
         public string FilePath => PathFor(slot);
         public bool HasPendingChanges => dirty;
 
-        public static string PathFor(string slotName) => Path.Combine(Application.persistentDataPath, "Game", slotName + ".json");
+        public static string PathFor(string slotName) => Path.Combine(SaveSlots.Root, slotName + ".json");
+
+        /// <summary>目前使用的存檔槽（AQ-138）。</summary>
+        public string Slot => slot;
+
+        /// <summary>存檔槽索引（AQ-138）；Play 開始時讀取，沒有使用索引時為 null。</summary>
+        public SaveSlotIndex Index { get; private set; }
+
+        /// <summary>切換存檔槽、新增、改名或刪除後觸發（UI 重繪）。</summary>
+        public event Action SlotsChanged;
+
+        /// <summary>載入任何存檔之前的場景狀態（起始狀態）；空的存檔槽以它開始（AQ-138）。</summary>
+        private GameSaveData pristine;
 
         public void Configure(AquariumGame aquariumGame, WaterQuality waterQuality, AquariumDayCycle cycle,
             AquascapeMode aquascapeMode, AquascapeOperations aquascapeOperations, AquascapeHistory aquascapeHistory)
@@ -177,21 +192,116 @@ namespace Aquarium.Shop
         private void Start()
         {
             lastSave = Time.unscaledTime;
-            if (!Application.isPlaying || !loadOnPlay || !File.Exists(FilePath)) return;
+            if (!Application.isPlaying || !loadOnPlay) return;
+            CapturePristine();
+            if (useSlotIndex)
+            {
+                Index = SaveSlots.LoadIndex();
+                slot = Index.active;
+            }
+            if (File.Exists(FilePath)) LoadSlotFile(slot);
+            dirty = false;
+        }
+
+        /// <summary>記下目前（尚未載入存檔）的場景狀態作為起始狀態（驗證也直接呼叫）。</summary>
+        public void CapturePristine() => pristine = Capture();
+
+        /// <summary>
+        /// 載入一個槽的存檔並取代目前狀態；讀取失敗時把檔案備份成 .corrupt-時間.json、在索引標記，並回到起始狀態，
+        /// 避免下一次自動存檔覆寫損壞的原檔。回傳是否成功載入。
+        /// </summary>
+        private bool LoadSlotFile(string id)
+        {
+            var path = PathFor(id);
             try
             {
-                var data = Read(FilePath);
-                if (data == null) return;
+                var data = Read(path);
+                if (data == null) return false;
                 var skipped = Apply(data);
                 Debug.Log($"[AQ-116] 載入遊戲存檔：金錢 {data.money}、{data.inventory.Count} 項庫存、{data.fish.Count} 條魚、" +
                           $"造景 {data.layout?.hardscape.Count ?? 0} 件／水草 {data.layout?.plants.Count ?? 0} 株" +
-                          (skipped > 0 ? $"（略過 {skipped} 項）" : string.Empty) + $"｜{FilePath}");
+                          (skipped > 0 ? $"（略過 {skipped} 項）" : string.Empty) + $"｜{path}");
+                return true;
             }
             catch (Exception exception)
             {
-                Debug.LogWarning($"[AQ-116] 遊戲存檔讀取失敗，使用起始狀態：{exception.Message}");
+                var backup = Path.Combine(Path.GetDirectoryName(path), $"{id}.corrupt-{DateTime.Now:yyyyMMdd-HHmmss}.json");
+                try
+                {
+                    File.Move(path, backup);
+                }
+                catch (Exception)
+                {
+                    backup = null;
+                }
+                var info = Index?.Find(id);
+                if (info != null) info.corrupt = true;
+                if (pristine != null) ApplyNewGame();
+                Debug.LogWarning($"[AQ-138] 遊戲存檔讀取失敗，使用起始狀態：{exception.Message}" + (backup != null ? $"｜原檔備份為 {backup}" : string.Empty));
+                game?.Notify("存檔讀取失敗：原檔已備份，這個存檔從起始狀態開始");
+                return false;
             }
-            dirty = false;
+        }
+
+        /// <summary>以起始狀態取代目前狀態（新的或損壞的存檔槽），並重新同步缸中內容與庫存。</summary>
+        private void ApplyNewGame()
+        {
+            Apply(JsonUtility.FromJson<GameSaveData>(JsonUtility.ToJson(pristine)));
+            if (game != null) game.SyncLivestock();
+            if (operations != null && operations.Stock is AquascapeStock stock) stock.SyncPlaced();
+        }
+
+        /// <summary>
+        /// 切換到另一個存檔槽（AQ-138）：先存目前的槽，再載入目標槽（沒有存檔時為起始狀態），並立刻寫出目標槽與索引。
+        /// 拖曳或筆刷進行中、或沒有索引時不切換。回傳是否切換。
+        /// </summary>
+        public bool SwitchTo(string id)
+        {
+            if (Index == null || Index.Find(id) == null || id == slot) return false;
+            if (operations != null && (operations.InGesture || operations.InStroke)) return false;
+            SaveNow();
+            slot = id;
+            Index.active = id;
+            // 損壞的存檔在 LoadSlotFile 中備份並回到起始狀態。
+            if (File.Exists(FilePath)) LoadSlotFile(id);
+            else if (pristine != null) ApplyNewGame();
+            SaveNow();
+            SlotsChanged?.Invoke();
+            return true;
+        }
+
+        /// <summary>新增一個空的存檔槽並切換過去（從起始狀態開始）。</summary>
+        public SaveSlotInfo CreateSlot(string name = null)
+        {
+            if (Index == null) return null;
+            var info = SaveSlots.Create(Index, name);
+            SaveSlots.WriteIndex(Index);
+            if (!SwitchTo(info.id)) SlotsChanged?.Invoke();
+            return info;
+        }
+
+        public bool RenameSlot(string id, string name)
+        {
+            if (Index == null || !SaveSlots.Rename(Index, id, name)) return false;
+            SaveSlots.WriteIndex(Index);
+            SlotsChanged?.Invoke();
+            return true;
+        }
+
+        /// <summary>刪除存檔槽與它的檔案；目前使用中的槽不能刪除。</summary>
+        public bool DeleteSlot(string id)
+        {
+            if (Index == null || !SaveSlots.Delete(Index, id)) return false;
+            SaveSlots.WriteIndex(Index);
+            SlotsChanged?.Invoke();
+            return true;
+        }
+
+        /// <summary>以指定的索引使用存檔槽（驗證用，不經過 Play 的 Start）。</summary>
+        public void UseIndex(SaveSlotIndex index)
+        {
+            Index = index;
+            slot = index.active;
         }
 
         private void OnMoney(int money) => MarkDirty();
@@ -225,7 +335,16 @@ namespace Aquarium.Shop
             lastSave = Time.unscaledTime;
             try
             {
-                Write(FilePath, Capture());
+                var data = Capture();
+                Write(FilePath, data);
+                // 更新存檔槽的摘要（AQ-138）。
+                var info = Index?.Find(slot);
+                if (info != null)
+                {
+                    SaveSlots.Summarize(info, data);
+                    info.corrupt = false;
+                    SaveSlots.WriteIndex(Index);
+                }
             }
             catch (Exception exception)
             {
