@@ -50,6 +50,17 @@ MonoBehaviour:
   foragePitch: 35
   clingSeconds: {x: 4, y: 12}
   clingPitch: 60
+  variation:
+    size: 0.08
+    speed: 0.05
+    hue: 4
+    saturation: 0.08
+    value: 0.1
+    patternShift: 0.04
+    patternWidth: 0.1
+    fin: 0.06
+    clampSigmas: 2.5
+    individualSpots: 1
   minGroupSize: 5
   activityZone: 2
   minTankLiters: 60

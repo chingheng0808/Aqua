@@ -217,7 +217,9 @@ namespace Aquarium.Shop
                 var hours = Mathf.Max(0f, (float)(quality.ElapsedHours - fish.EnteredAtHours));
                 entered = hours < 24f ? $"{hours:F0} 小時前" : $"{hours / 24f:F1} 天前";
             }
-            return $"健康：{healthValue * 100f:F0}%（{healthWord}）\n進食：{meal}\n目前：{behavior}\n入缸：{entered}";
+            // 體長（AQ-146）：物種平均乘上個體差異。
+            var length = fish.Motor != null ? fish.Motor.BodyLength : fish.Profile != null ? fish.Profile.BodyLength : 0f;
+            return $"體長：{length * 100f:F1} cm\n健康：{healthValue * 100f:F0}%（{healthWord}）\n進食：{meal}\n目前：{behavior}\n入缸：{entered}";
         }
     }
 }

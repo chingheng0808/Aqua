@@ -126,7 +126,7 @@ Varyings FishForwardVertex(Attributes input)
     float4 tangentOS = input.tangentOS;
     output.restOS = positionOS;
     output.finMask = _FishMaskMode > 0.5 ? saturate(input.masks.x) : 0.0;
-    DeformVertex(positionOS, normalOS, tangentOS);
+    DeformVertex(positionOS, normalOS, tangentOS, output.finMask);
 
     VertexPositionInputs positionInputs = GetVertexPositionInputs(positionOS);
     VertexNormalInputs normalInputs = GetVertexNormalInputs(normalOS, tangentOS);
@@ -200,15 +200,19 @@ half4 FishShade(Varyings input, half faceSign, bool finPass)
     // 花紋（AQ-95）：非虹彩的色帶與斑點，套在虹彩之前（虹彩仍疊在上面）；魚鰭不套用。
     if (!finPass)
     {
-        surfaceData.albedo = lerp(surfaceData.albedo, _PatternColor0.rgb, FishPatternBand(body, _PatternBand0, _PatternSoftness.x) * _PatternColor0.a);
-        surfaceData.albedo = lerp(surfaceData.albedo, _PatternColor1.rgb, FishPatternBand(body, _PatternBand1, _PatternSoftness.y) * _PatternColor1.a);
-        surfaceData.albedo = lerp(surfaceData.albedo, _PatternColor2.rgb, FishPatternBand(body, _PatternBand2, _PatternSoftness.z) * _PatternColor2.a);
+        // 個體差異（AQ-146）：色帶的中心高度與寬度、斑點的排列依每條魚不同。
+        surfaceData.albedo = lerp(surfaceData.albedo, _PatternColor0.rgb, FishPatternBand(body, FishIndividualBand(_PatternBand0, _Individual.w, _Individual2.x), _PatternSoftness.x) * _PatternColor0.a);
+        surfaceData.albedo = lerp(surfaceData.albedo, _PatternColor1.rgb, FishPatternBand(body, FishIndividualBand(_PatternBand1, _Individual.w, _Individual2.x), _PatternSoftness.y) * _PatternColor1.a);
+        surfaceData.albedo = lerp(surfaceData.albedo, _PatternColor2.rgb, FishPatternBand(body, FishIndividualBand(_PatternBand2, _Individual.w, _Individual2.x), _PatternSoftness.z) * _PatternColor2.a);
         if (_SpotColor.a > 0.0 && _SpotParams.x > 0.0)
         {
-            half spot = FishSpotMask(input.restOS, body.z, _SpotParams) * FishPatternBand(body, _SpotRegion, 0.3);
+            float4 spotParams = float4(_SpotParams.xyz, _SpotParams.w + _Individual2.w);
+            half spot = FishSpotMask(input.restOS, body.z, spotParams) * FishPatternBand(body, _SpotRegion, 0.3);
             surfaceData.albedo = lerp(surfaceData.albedo, _SpotColor.rgb, spot * _SpotColor.a);
         }
     }
+    // 個體體色差異（AQ-146）：色相、飽和度、明度，身體與魚鰭一起套用。
+    surfaceData.albedo = FishIndividualAlbedo(surfaceData.albedo, _Individual);
     // 健康（AQ-113）：虛弱時底色與花紋褪成灰白，虹彩也減弱（在虹彩之前套用）。
     half sick = FishHealthFade(_Health);
     surfaceData.albedo = FishSickAlbedo(surfaceData.albedo, sick);
@@ -216,7 +220,7 @@ half4 FishShade(Varyings input, half faceSign, bool finPass)
     {
         half mask = _IridescenceParams.w > 0.5
             ? SAMPLE_TEXTURE2D(_IridescenceMask, sampler_IridescenceMask, input.uv).r
-            : FishIridescenceBand(body, _IridescenceBand);
+            : FishIridescenceBand(body, FishIndividualBand(_IridescenceBand, _Individual.w, _Individual2.x));
         half k = saturate(mask * _IridescenceParams.x) * (1.0h - fin) * (1.0h - 0.8h * sick);
         float cosView = saturate(dot(inputData.normalWS, inputData.viewDirectionWS));
         half3 film = FishThinFilm(cosView, FishFilmThickness(body, _IridescenceParams.yz));

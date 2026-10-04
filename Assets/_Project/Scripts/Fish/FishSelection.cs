@@ -75,7 +75,8 @@ namespace Aquarium.Fish
             {
                 var t = school.FishAt(i);
                 if (t == null || !t.TryGetComponent<FishAgent>(out var agent) || agent.Profile == null) continue;
-                var length = agent.Profile.BodyLength * t.lossyScale.z;
+                // 實際體長含個體差異（AQ-146）。
+                var length = (agent.Motor != null ? agent.Motor.BodyLength : agent.Profile.BodyLength) * t.lossyScale.z;
                 var radius = FishNavigationSettings.Default.BodyHalfHeightBodyLengths * length + pickTolerance;
                 var half = t.forward * (length * 0.5f);
                 if (!RayCapsule(ray.origin, direction, t.position - half, t.position + half, radius, out var distance)) continue;

@@ -24,6 +24,11 @@ namespace Aquarium.Fish
         private static readonly int CurrentPoseId = Shader.PropertyToID("_CurrentPose");
         private static readonly int HealthId = Shader.PropertyToID("_Health");
         private static readonly int FishMaskModeId = Shader.PropertyToID("_FishMaskMode");
+        private static readonly int IndividualId = Shader.PropertyToID("_Individual");
+        private static readonly int Individual2Id = Shader.PropertyToID("_Individual2");
+        private static readonly int FinRootZId = Shader.PropertyToID("_FinRootZ");
+        // 每個網格的身體後端（尾鰭開始的 z）只算一次（AQ-146）。
+        private static readonly System.Collections.Generic.Dictionary<Mesh, float> finRootCache = new System.Collections.Generic.Dictionary<Mesh, float>();
 
         private const float TwoPi = Mathf.PI * 2f;
 
@@ -108,8 +113,45 @@ namespace Aquarium.Fish
 
         public FishProfile Profile => profile;
 
+        private FishIndividual individual;
+        private FishProfile individualProfile;
+        private int individualSeed;
+        private bool hasIndividual;
+
+        /// <summary>
+        /// 這條魚的個體差異（AQ-146）：由物種的差異設定與魚的種子決定（FishAgent 的種子，沒有時用這裡的種子）。
+        /// 延遲計算，編輯模式的驗證不經過 Awake 也能讀取。
+        /// </summary>
+        public FishIndividual Individual
+        {
+            get
+            {
+                var currentSeed = IndividualSeed;
+                if (!hasIndividual || individualProfile != profile || individualSeed != currentSeed)
+                {
+                    individual = profile != null ? FishIndividual.Sample(profile.Variation, currentSeed) : FishIndividual.Neutral;
+                    individualProfile = profile;
+                    individualSeed = currentSeed;
+                    hasIndividual = true;
+                }
+                return individual;
+            }
+        }
+
+        private int IndividualSeed
+        {
+            get
+            {
+                var fishAgent = Agent;
+                return fishAgent != null ? fishAgent.Seed : Mathf.RoundToInt(seed * 1000f);
+            }
+        }
+
+        /// <summary>這條魚的實際體長（公尺）：物種體長 × 個體差異。</summary>
+        public float BodyLength => profile != null ? profile.BodyLength * Individual.Size : 0f;
+
         /// <summary>基礎擺尾頻率（Hz），由速度與 stride 換算。</summary>
-        public float TailBeatFrequency => profile != null ? Speed / profile.StrideDistance : 0f;
+        public float TailBeatFrequency => profile != null ? Speed / (profile.StrideDistance * Individual.Size) : 0f;
 
         public bool IsBursting => CurrentState.Bursting;
 
@@ -167,7 +209,7 @@ namespace Aquarium.Fish
             {
                 // 每條魚的起始相位不同，否則整群會同步擺尾
                 Phase = Random.Range(0f, TwoPi),
-                Speed = profile != null ? profile.CruiseSpeed : 0f,
+                Speed = profile != null ? profile.CruiseSpeed * Individual.Size * Individual.Speed : 0f,
                 CoastIntervalSample = Random.value,
                 StageElapsed = profile != null ? Random.value * profile.BurstIntervalMin : 0f,
                 Random = new Unity.Mathematics.Random((uint)Random.Range(1, int.MaxValue)),
@@ -177,6 +219,7 @@ namespace Aquarium.Fish
             var mesh = GetComponent<MeshFilter>() != null ? GetComponent<MeshFilter>().sharedMesh : null;
             cachedRenderer.GetPropertyBlock(propertyBlock);
             propertyBlock.SetFloat(FishMaskModeId, mesh != null && mesh.HasVertexAttribute(UnityEngine.Rendering.VertexAttribute.TexCoord1) ? 1f : 0f);
+            WriteIndividual(propertyBlock, mesh);
             cachedRenderer.SetPropertyBlock(propertyBlock);
             if (!externallySteered)
             {
@@ -186,6 +229,47 @@ namespace Aquarium.Fish
             {
                 PushToShader(state.Phase, profile.WaveAmplitude, state.TurnBend);
             }
+        }
+
+        /// <summary>寫入個體差異（AQ-146）：體色、花紋、魚鰭、體長與斑點，以及網格的身體後端。</summary>
+        private void WriteIndividual(MaterialPropertyBlock block, Mesh mesh)
+        {
+            var values = Individual;
+            block.SetVector(IndividualId, values.ShaderColor);
+            block.SetVector(Individual2Id, values.ShaderShape);
+            block.SetFloat(FinRootZId, FinRootZ(mesh));
+        }
+
+        /// <summary>重新寫入個體差異（換種子或物種之後呼叫）。</summary>
+        public void RefreshIndividual()
+        {
+            EnsureInitialized();
+            cachedRenderer.GetPropertyBlock(propertyBlock);
+            WriteIndividual(propertyBlock, GetComponent<MeshFilter>() != null ? GetComponent<MeshFilter>().sharedMesh : null);
+            cachedRenderer.SetPropertyBlock(propertyBlock);
+        }
+
+        /// <summary>
+        /// 網格的身體後端：魚鰭遮罩（UV2.x）小於 0.5 的頂點中最小的 z；之後的尾鰭沿長軸延伸。
+        /// 沒有魚鰭遮罩或網格不可讀時回傳 -100（尾鰭只沿高度延伸）。
+        /// </summary>
+        public static float FinRootZ(Mesh mesh)
+        {
+            if (mesh == null) return -100f;
+            if (finRootCache.TryGetValue(mesh, out var cached)) return cached;
+            var root = -100f;
+            if (mesh.isReadable && mesh.HasVertexAttribute(UnityEngine.Rendering.VertexAttribute.TexCoord1))
+            {
+                var vertices = mesh.vertices;
+                var masks = new System.Collections.Generic.List<Vector2>();
+                mesh.GetUVs(1, masks);
+                var min = float.MaxValue;
+                for (var i = 0; i < vertices.Length && i < masks.Count; i++)
+                    if (masks[i].x < 0.5f) min = Mathf.Min(min, vertices[i].z);
+                if (min < float.MaxValue) root = min;
+            }
+            finRootCache[mesh] = root;
+            return root;
         }
 
         /// <summary>domain reload 後非序列化欄位會失效且 Awake 不會再執行，以此為哨兵重建狀態。</summary>
@@ -232,7 +316,8 @@ namespace Aquarium.Fish
                 return;
             }
 
-            var motorParams = new FishMotorParams(profile);
+            var values = Individual;
+            var motorParams = new FishMotorParams(profile, values.Size, values.Speed);
             FishMotion.TickSpeed(ref state, motorParams, 0f, deltaTime);
 
             if (wanderWhenUnsteered && !externallySteered)

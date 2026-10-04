@@ -181,7 +181,7 @@ namespace Aquarium.Simulation
         /// <summary>一條魚的生物負荷（體長相對於標準魚，已除以承載量）。</summary>
         private float LoadOf(FishHealth health) =>
             health.TryGetComponent<FishMotor>(out var motor) && motor.Profile != null
-                ? motor.Profile.BodyLength / profile.referenceBodyLength / profile.capacity
+                ? motor.BodyLength / profile.referenceBodyLength / profile.capacity
                 : 0f;
 
         /// <summary>水質被動作（餵食、換水、耗材、刷玻璃）改變時觸發（AQ-115）。</summary>
@@ -257,7 +257,8 @@ namespace Aquarium.Simulation
                 {
                     var t = school.FishAt(i);
                     if (t != null && t.TryGetComponent<FishMotor>(out var motor) && motor.Profile != null)
-                        load += motor.Profile.BodyLength * motor.Profile.LoadFactor / profile.referenceBodyLength;
+                        // 每條魚的實際體長（AQ-146 個體差異）。
+                        load += motor.BodyLength * motor.Profile.LoadFactor / profile.referenceBodyLength;
                 }
                 inputs.FishLoad = load / profile.capacity;
             }

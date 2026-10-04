@@ -1,5 +1,6 @@
 // Validate Fish Skin 用（AQ-90）：在 GPU 上執行 FishSkin.hlsl，讀回後與 C# 的 FishSkin 比對。
 #pragma kernel SkinParity
+#pragma kernel IndividualParity
 
 #include "../../Shaders/FishSkin.hlsl"
 
@@ -38,4 +39,31 @@ void SkinParity(uint3 id : SV_DispatchThreadID)
     _Result[id.x * 4 + 1] = float4(FishScaleSlope(s.positionOS, body.z, s.scaleSize), thickness, 0.0);
     _Result[id.x * 4 + 2] = float4(FishPatternBand(body, s.band, s.softness), FishSpotMask(s.positionOS, body.z, s.spot), fade, 0.0);
     _Result[id.x * 4 + 3] = float4(FishSickAlbedo(film, fade), 0.0);
+}
+
+// 個體差異（AQ-146）：體色、色帶與魚鰭延伸。每個樣本兩筆：[2i] = (個體體色 RGB, 色帶遮罩)，[2i+1] = (魚鰭延伸後的位置 xyz, 0)。
+struct IndividualSample
+{
+    float3 albedo;
+    float4 individual;
+    float4 band;
+    float shift;
+    float width;
+    float3 positionOS;
+    float fin;
+    float stretch;
+    float rootZ;
+};
+
+StructuredBuffer<IndividualSample> _IndividualSamples;
+RWStructuredBuffer<float4> _IndividualResult;
+
+[numthreads(64, 1, 1)]
+void IndividualParity(uint3 id : SV_DispatchThreadID)
+{
+    if (id.x >= _Count) return;
+    IndividualSample s = _IndividualSamples[id.x];
+    float3 body = FishBodyCoords(s.positionOS, 0.027, -0.043);
+    _IndividualResult[id.x * 2] = float4(FishIndividualAlbedo(s.albedo, s.individual), FishPatternBand(body, FishIndividualBand(s.band, s.shift, s.width), 0.2));
+    _IndividualResult[id.x * 2 + 1] = float4(FishFinStretch(s.positionOS, s.fin, s.stretch, s.rootZ), 0.0);
 }

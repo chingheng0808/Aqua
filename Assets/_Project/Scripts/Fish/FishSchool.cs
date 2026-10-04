@@ -902,8 +902,10 @@ namespace Aquarium.Fish
             var maxScale = Mathf.Max(Mathf.Abs(scale.x), Mathf.Max(Mathf.Abs(scale.y), Mathf.Abs(scale.z)));
             profiles[index] = profile;
             bakedVersions[index] = profile.Version;
-            baseParameters[index] = new FishSteeringParams(profile, navigation, maxScale, GetSpeciesIndex(profile));
-            motorParams[index] = new FishMotorParams(profile);
+            // 個體差異（AQ-146）：體長與速度依每條魚的常態分布值縮放。
+            var values = motors[index] != null ? motors[index].Individual : FishIndividual.Neutral;
+            baseParameters[index] = new FishSteeringParams(profile, navigation, maxScale, GetSpeciesIndex(profile), 0f, values.Size, values.Speed);
+            motorParams[index] = new FishMotorParams(profile, values.Size, values.Speed);
         }
 
         /// <summary>網格格子邊長取所有魚中最大的感知半徑；感知半徑不受受驚影響，只在重烘時更新。</summary>

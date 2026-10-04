@@ -148,7 +148,7 @@ namespace Aquarium.Editor.Setup
                     for (var i = 0; i < 3; i++)
                     {
                         var current = motors[i].transform.position;
-                        Require(CenterBounds(bounds, profiles[i]).Contains(current), "魚中心超出留白邊界");
+                        Require(CenterBounds(bounds, profiles[i], SizeOf(motors[i].transform)).Contains(current), "魚中心超出留白邊界");
                         RequireBodyInsideWater(bounds, profiles[i], motors[i].transform);
                         Require(school.HardClampCount == 0, "正常游動觸發硬夾回");
                         Require(Mathf.Abs(motors[i].transform.forward.y) <= Mathf.Sin(25f * Mathf.Deg2Rad) + 0.001f, "導航俯仰超過限制");
@@ -172,7 +172,7 @@ namespace Aquarium.Editor.Setup
                 // 外部傳送出缸，保險需一次復原，之後恢復正常導航。
                 motors[0].transform.position = bounds.WorldBounds.max + Vector3.one;
                 step.Invoke(school, args);
-                Require(CenterBounds(bounds, profiles[0]).Contains(motors[0].transform.position) && school.HardClampCount == 1, "越界保險未復原");
+                Require(CenterBounds(bounds, profiles[0], SizeOf(motors[0].transform)).Contains(motors[0].transform.position) && school.HardClampCount == 1, "越界保險未復原");
                 for (var i = 0; i < fps * 10; i++) step.Invoke(school, args);
                 Require(school.HardClampCount == 1, "復原後持續夾回");
             }
@@ -207,6 +207,8 @@ namespace Aquarium.Editor.Setup
                 profile = Object.Instantiate(source);
                 // 這裡驗證貼底與脫困的導航本身，關閉鼠魚的底棲行為（AQ-98 另有情境）：翻土、貼玻璃會刻意超過 25° 俯仰與一般留白。
                 Set(profile, "bottomBehavior", false);
+                // 驗證貼底留白的幾何，不加個體差異（AQ-146）；含個體差異的整合情境見 AQ-98、AQ-120。
+                Set(profile, "variation", FishVariation.None);
                 var material = AssetDatabase.LoadAssetAtPath<Material>(SetupFishMotorTest.MaterialPath);
                 foreach (var field in new[] { "cruiseSpeed", "burstSpeed", "burstAcceleration" })
                 {
@@ -255,7 +257,7 @@ namespace Aquarium.Editor.Setup
                     for (var i = 0; i < FishCount; i++)
                     {
                         var fish = motors[i].transform;
-                        Require(CenterBounds(bounds, profile).Contains(fish.position), "魚中心超出留白邊界");
+                        Require(CenterBounds(bounds, profile, SizeOf(fish)).Contains(fish.position), "魚中心超出留白邊界");
                         var gap = RequireBodyInsideWater(bounds, profile, fish);
                         Require(school.HardClampCount == 0, "正常游動觸發硬夾回");
                         Require(Mathf.Abs(fish.forward.y) <= Mathf.Sin(25f * Mathf.Deg2Rad) + 0.001f, "導航俯仰超過限制");
@@ -374,7 +376,7 @@ namespace Aquarium.Editor.Setup
                         var gap = BodyGapAboveSubstrate(substrate, profiles[i], fish);
                         deepest = Mathf.Min(deepest, gap);
                         Require(gap >= -0.0005f, $"魚體穿進坡地底砂 {-gap * 1000f:F2} mm");
-                        var reach = BodyHalfHeight(profiles[i]) + PitchReach(profiles[i]) * Mathf.Abs(fish.forward.y);
+                        var reach = BodyHalfHeight(profiles[i], SizeOf(fish)) + PitchReach(profiles[i], SizeOf(fish)) * Mathf.Abs(fish.forward.y);
                         Require(fish.position.y + reach <= water.max.y + 1e-5f, "魚體伸出水面");
                         Require(school.HardClampCount == 0, "正常游動觸發硬夾回");
                         Require(Mathf.Abs(fish.forward.y) <= Mathf.Sin(25f * Mathf.Deg2Rad) + 0.001f, "導航俯仰超過限制");
@@ -478,6 +480,8 @@ namespace Aquarium.Editor.Setup
                     profile = Object.Instantiate(source);
                     // 這裡驗證貼底與脫困的導航本身，關閉鼠魚的底棲行為（AQ-98 另有情境）：翻土、貼玻璃會刻意超過 25° 俯仰與一般留白。
                     Set(profile, "bottomBehavior", false);
+                    // 單一探測魚驗證留白與脫困的幾何，不加個體差異（AQ-146）。
+                    Set(profile, "variation", FishVariation.None);
                     var centerBounds = CenterBounds(bounds, profile);
                     // 從障礙物中心沿方位角往外，找到離表面指定倍數留白的位置。
                     var direction = Quaternion.Euler(0f, azimuth, 0f) * Vector3.forward;
@@ -711,8 +715,6 @@ namespace Aquarium.Editor.Setup
 
                 var step = typeof(FishSchool).GetMethod("Simulate", Flags);
                 var args = new object[] { 1f / fps };
-                var reach = PitchReach(profile);
-                var halfHeight = BodyHalfHeight(profile);
                 var warmup = 20 * fps;
                 var samples = 0;
                 var bottom = 0;
@@ -744,14 +746,14 @@ namespace Aquarium.Editor.Setup
                         // 頭尾與體側不穿出玻璃：頭、尾兩端與魚中心都要在水體的水平範圍內，體側至少留半個體寬。
                         foreach (var end in new[] { 1f, -1f })
                         {
-                            var point = fish.position + fish.forward * (reach * end);
+                            var point = fish.position + fish.forward * (PitchReach(profile, SizeOf(fish)) * end);
                             Require(point.x > water.min.x - 1e-4f && point.x < water.max.x + 1e-4f &&
                                     point.z > water.min.z - 1e-4f && point.z < water.max.z + 1e-4f,
                                 $"鼠魚的{(end > 0f ? "頭" : "尾")}穿出玻璃（{point}）");
                         }
                         var side = Mathf.Min(Mathf.Min(fish.position.x - water.min.x, water.max.x - fish.position.x),
                             Mathf.Min(fish.position.z - water.min.z, water.max.z - fish.position.z));
-                        Require(side > halfHeight * 0.5f, $"鼠魚的體側貼進玻璃（魚中心離玻璃 {side * 100f:F2} cm）");
+                        Require(side > BodyHalfHeight(profile, SizeOf(fish)) * 0.5f, $"鼠魚的體側貼進玻璃（魚中心離玻璃 {side * 100f:F2} cm）");
                         var pitch = Mathf.Asin(Mathf.Clamp(fish.forward.y, -1f, 1f)) * Mathf.Rad2Deg;
                         maxDown = Mathf.Max(maxDown, -pitch);
                         maxUp = Mathf.Max(maxUp, pitch);
@@ -886,7 +888,7 @@ namespace Aquarium.Editor.Setup
                         var gap = BodyGapAboveSubstrate(substrate, profile, fish);
                         deepest = Mathf.Min(deepest, gap);
                         Require(gap >= -0.0005f, $"{fish.name} 魚體穿進坡地底砂 {-gap * 1000f:F2} mm");
-                        var reach = BodyHalfHeight(profile) + PitchReach(profile) * Mathf.Abs(fish.forward.y);
+                        var reach = BodyHalfHeight(profile, SizeOf(fish)) + PitchReach(profile, SizeOf(fish)) * Mathf.Abs(fish.forward.y);
                         Require(fish.position.y + reach <= water.max.y + 1e-5f, $"{fish.name} 魚體伸出水面");
                     }
                 }
@@ -918,8 +920,10 @@ namespace Aquarium.Editor.Setup
         /// </summary>
         private static float BodyGapAboveSubstrate(SubstrateHeightfield substrate, FishProfile profile, Transform fish)
         {
-            var halfHeight = BodyHalfHeight(profile);
-            var reach = PitchReach(profile);
+            // 以這條魚的實際體長（含 AQ-146 個體差異）計算半身高與頭尾的距離。
+            var length = fish.TryGetComponent<FishMotor>(out var motor) && motor.Profile != null ? motor.BodyLength : profile.BodyLength;
+            var halfHeight = FishNavigationSettings.Default.BodyHalfHeightBodyLengths * length;
+            var reach = 0.9f * length;
             var gap = float.PositiveInfinity;
             foreach (var along in new[] { 0f, 1f, -1f })
             {
@@ -934,15 +938,16 @@ namespace Aquarium.Editor.Setup
         /// 刻意在驗證端重算一次留白公式，而不是向 FishSchool 問答案：
         /// 公式若被改動，這裡就會發現不一致。
         /// </summary>
-        private static Bounds CenterBounds(SwimBounds bounds, FishProfile profile)
+        /// <param name="size">這條魚的體長倍率（AQ-146 個體差異），留白與 steering 一樣依體長縮放。</param>
+        private static Bounds CenterBounds(SwimBounds bounds, FishProfile profile, float size = 1f)
         {
-            var bodyLength = profile.BodyLength;
+            var bodyLength = profile.BodyLength * size;
             var radius = Mathf.Max(
                 FishNavigationSettings.Default.ClearanceBodyLengths * bodyLength,
-                bodyLength * 0.9f + profile.WaveAmplitude + profile.MaxTurnBend);
+                bodyLength * 0.9f + (profile.WaveAmplitude + profile.MaxTurnBend) * size);
             // 上下方向只留半身高加邊界俯仰角的頭尾位移（AQ-50）。
-            var vertical = BodyHalfHeight(profile) +
-                PitchReach(profile) * Mathf.Sin(FishNavigationSettings.Default.BoundaryPitch * Mathf.Deg2Rad);
+            var vertical = BodyHalfHeight(profile, size) +
+                PitchReach(profile, size) * Mathf.Sin(FishNavigationSettings.Default.BoundaryPitch * Mathf.Deg2Rad);
             // 容差 0.01 mm：steering 的留白會乘上 lossyScale，而 lossyScale 由旋轉矩陣反算，
             // 依朝向在 0.99999994～1.0000007 之間浮動。硬夾回剛好落在角落時，
             // 兩邊只差最後一個位元就會被判定出界，曾讓驗證隨軌跡偶發失敗。
@@ -952,10 +957,14 @@ namespace Aquarium.Editor.Setup
             return inset;
         }
 
-        private static float BodyHalfHeight(FishProfile profile) =>
-            FishNavigationSettings.Default.BodyHalfHeightBodyLengths * profile.BodyLength;
+        private static float BodyHalfHeight(FishProfile profile, float size = 1f) =>
+            FishNavigationSettings.Default.BodyHalfHeightBodyLengths * profile.BodyLength * size;
 
-        private static float PitchReach(FishProfile profile) => 0.9f * profile.BodyLength;
+        private static float PitchReach(FishProfile profile, float size = 1f) => 0.9f * profile.BodyLength * size;
+
+        /// <summary>這條魚的體長倍率（AQ-146 個體差異）；沒有 FishMotor 時為 1。</summary>
+        private static float SizeOf(Transform fish) =>
+            fish != null && fish.TryGetComponent<FishMotor>(out var motor) && motor.Profile != null ? motor.Individual.Size : 1f;
 
         /// <summary>
         /// 依目前的俯仰算出魚體上下緣，檢查頭尾沒有穿進底砂、也沒有伸出水面。
@@ -963,8 +972,9 @@ namespace Aquarium.Editor.Setup
         /// </summary>
         private static float RequireBodyInsideWater(SwimBounds bounds, FishProfile profile, Transform fish)
         {
+            var size = SizeOf(fish);
             var water = bounds.WorldBounds;
-            var reach = BodyHalfHeight(profile) + PitchReach(profile) * Mathf.Abs(fish.forward.y);
+            var reach = BodyHalfHeight(profile, size) + PitchReach(profile, size) * Mathf.Abs(fish.forward.y);
             var y = fish.position.y;
             Require(y - reach >= water.min.y - 1e-5f, $"魚體穿進底砂（下緣低於底砂 {(water.min.y - (y - reach)) * 1000f:F2} mm）");
             Require(y + reach <= water.max.y + 1e-5f, $"魚體伸出水面（上緣高於水面 {(y + reach - water.max.y) * 1000f:F2} mm）");

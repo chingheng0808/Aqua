@@ -131,7 +131,8 @@ namespace Aquarium.Editor.Setup
                         var gap = BodyGap(substrate, profile, fish);
                         deepest = Mathf.Min(deepest, gap);
                         Require(gap >= -0.0005f, $"{fish.name} 魚體穿進底砂 {-gap * 1000f:F2} mm");
-                        var top = fish.position.y + BodyHalfHeight(profile) + PitchReach(profile) * Mathf.Abs(fish.forward.y);
+                        var size = motors[i].Individual.Size;
+                        var top = fish.position.y + (BodyHalfHeight(profile) + PitchReach(profile) * Mathf.Abs(fish.forward.y)) * size;
                         Require(top <= water.max.y + 1e-5f, $"{fish.name} 魚體伸出水面");
                         if (i < NeonCount && firstBite >= 0f && goneAt < 0f) highestNeon = Mathf.Max(highestNeon, fish.position.y);
                         // 飼料全部消失 2 秒後還在追飼料就是沒有回到平常的游動。
@@ -183,11 +184,13 @@ namespace Aquarium.Editor.Setup
         /// <summary>魚體下緣（中心、頭、尾三點）離各自底下底砂的最小距離。</summary>
         private static float BodyGap(SubstrateHeightfield substrate, FishProfile profile, Transform fish)
         {
+            // 以這條魚的實際體長（含 AQ-146 個體差異）計算半身高與頭尾的距離。
+            var length = fish.TryGetComponent<FishMotor>(out var motor) && motor.Profile != null ? motor.BodyLength : profile.BodyLength;
             var gap = float.PositiveInfinity;
             foreach (var along in new[] { 0f, 1f, -1f })
             {
-                var point = fish.position + fish.forward * (PitchReach(profile) * along);
-                gap = Mathf.Min(gap, point.y - BodyHalfHeight(profile) - substrate.SampleSurfaceY(point));
+                var point = fish.position + fish.forward * (0.9f * length * along);
+                gap = Mathf.Min(gap, point.y - FishNavigationSettings.Default.BodyHalfHeightBodyLengths * length - substrate.SampleSurfaceY(point));
             }
             return gap;
         }

@@ -107,14 +107,18 @@ namespace Aquarium.Fish
         public readonly float3 Clearance => new float3(ClearanceRadius, VerticalClearance, ClearanceRadius);
 
         // 建構子讀 FishProfile（managed），只在主執行緒呼叫；Job 只讀烘好的欄位。
-        public FishSteeringParams(FishProfile profile, in FishNavigationSettings settings, float scale, int speciesIndex, float startleLevel = 0f)
+        /// <param name="sizeScale">個體體長倍率（AQ-146）：體長、擺幅與所有以體長計的距離一起縮放。</param>
+        /// <param name="speedScale">個體個性造成的速度倍率（AQ-146）。</param>
+        public FishSteeringParams(FishProfile profile, in FishNavigationSettings settings, float scale, int speciesIndex, float startleLevel = 0f,
+            float sizeScale = 1f, float speedScale = 1f)
         {
-            var bodyLength = profile.BodyLength;
+            var bodyLength = profile.BodyLength * sizeScale;
             BodyLength = bodyLength;
             // 預留半身加尾鰭及 shader 的最大側向位移，避免只有魚中心留在缸內。
+            // shader 在擺動之後才乘上體長倍率，所以擺幅與 C 形彎曲也跟著體長縮放。
             baseClearanceRadius = Mathf.Max(
                 settings.ClearanceBodyLengths * bodyLength,
-                bodyLength * TailReachBodyLengths + profile.WaveAmplitude + profile.MaxTurnBend) * scale;
+                bodyLength * TailReachBodyLengths + (profile.WaveAmplitude + profile.MaxTurnBend) * sizeScale) * scale;
             ClearanceRadius = baseClearanceRadius;
             // 上下方向不能沿用 ClearanceRadius：擺尾與 C 形彎曲都是側向位移，
             // 魚身水平時只需要半個身高，頭尾只有在俯仰時才會上下伸出去。
@@ -123,9 +127,9 @@ namespace Aquarium.Fish
             PitchReach = bodyLength * TailReachBodyLengths * scale;
             VerticalClearance = BodyHalfHeight +
                 PitchReach * Mathf.Sin(Mathf.Clamp(settings.BoundaryPitch, 0f, 60f) * Mathf.Deg2Rad);
-            baseBurstSpeed = profile.BurstSpeed;
+            baseBurstSpeed = profile.BurstSpeed * sizeScale * speedScale;
             fleeSpeedMultiplier = profile.FleeSpeedMultiplier;
-            BurstAcceleration = profile.BurstAcceleration;
+            BurstAcceleration = profile.BurstAcceleration * sizeScale * speedScale;
             baseMaxTurnRate = profile.MaxTurnRate;
             ArrivalDistance = Mathf.Max(0.01f, settings.ArrivalBodyLengths * bodyLength);
             TargetInset = Mathf.Max(0f, settings.TargetInsetBodyLengths * bodyLength);
@@ -142,8 +146,8 @@ namespace Aquarium.Fish
             baseTightness = profile.SchoolingTightness;
             tightnessBoost = profile.StartleTightnessBoost;
             SpeciesId = speciesIndex;
-            NeighborRadius = profile.NeighborRadius * scale;
-            baseSeparationRadius = profile.SeparationRadius * scale;
+            NeighborRadius = profile.NeighborRadius * scale * sizeScale;
+            baseSeparationRadius = profile.SeparationRadius * scale * sizeScale;
             SeparationWeight = profile.SeparationWeight;
             AlignmentWeight = profile.AlignmentWeight;
             CohesionWeight = profile.CohesionWeight;

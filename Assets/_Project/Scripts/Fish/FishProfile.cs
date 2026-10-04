@@ -9,6 +9,44 @@ namespace Aquarium.Fish
     /// 半徑類參數一律以「體長倍數」表示、泳層以「相對水深」表示，
     /// 換缸尺寸或換魚體大小時物種資產都不必重調。
     /// </summary>
+    /// <summary>
+    /// 個體差異的標準差（AQ-146）。比例類為相對於物種平均的比例（0.06 = ±6% 為一個標準差），
+    /// 色相為度、花紋位移為身體高度單位（1 = 體長 15%）。所有特徵在 ±clampSigmas 個標準差截斷，避免極端值。
+    /// </summary>
+    [System.Serializable]
+    public struct FishVariation
+    {
+        [Tooltip("體長的標準差（比例）；同時影響游速、擺尾步幅與避障留白")]
+        [Range(0f, 0.3f)] public float size;
+        [Tooltip("巡航與衝刺速度的標準差（比例），在體長之外再加上的個性差異")]
+        [Range(0f, 0.3f)] public float speed;
+        [Tooltip("色相的標準差（度）")]
+        [Range(0f, 45f)] public float hue;
+        [Tooltip("飽和度的標準差（比例）")]
+        [Range(0f, 0.5f)] public float saturation;
+        [Tooltip("明度的標準差（比例）")]
+        [Range(0f, 0.5f)] public float value;
+        [Tooltip("花紋色帶中心高度的標準差（身體高度單位，1 = 體長 15%）")]
+        [Range(0f, 0.3f)] public float patternShift;
+        [Tooltip("花紋色帶寬度的標準差（比例）")]
+        [Range(0f, 0.5f)] public float patternWidth;
+        [Tooltip("魚鰭長度的標準差（比例）：鰭根不動，鰭尖往外延伸或縮短")]
+        [Range(0f, 0.5f)] public float fin;
+        [Tooltip("截斷在幾個標準差內")]
+        [Range(1f, 4f)] public float clampSigmas;
+        [Tooltip("斑點排列是否每條魚都不同")]
+        public bool individualSpots;
+
+        public static FishVariation Default => new FishVariation
+        {
+            size = 0.06f, speed = 0.05f, hue = 3f, saturation = 0.06f, value = 0.06f,
+            patternShift = 0.03f, patternWidth = 0.08f, fin = 0.08f, clampSigmas = 2.5f, individualSpots = true,
+        };
+
+        /// <summary>沒有差異（驗證與舊資料用）。</summary>
+        public static FishVariation None => new FishVariation { clampSigmas = 2.5f };
+    }
+
     /// <summary>魚主要活動的泳層（AQ-134）。</summary>
     public enum FishZone
     {
@@ -145,6 +183,11 @@ namespace Aquarium.Fish
         [Tooltip("吸附缸壁時頭朝上的俯仰角（度），腹部貼著玻璃")]
         [Range(30f, 75f)] [SerializeField] private float clingPitch = 60f;
 
+        [Header("個體差異（AQ-146，常態分布）")]
+        [Tooltip("同一物種每條魚的差異：每個特徵依標準差抽常態分布，由魚的種子決定（同一條魚每次都一樣）。" +
+                 "預設沒有差異（測試用的 Profile 行為不變），物種的數值由 Build Fish Species 設定")]
+        [SerializeField] private FishVariation variation = FishVariation.None;
+
         [Header("飼養建議（AQ-134）")]
         [Tooltip("建議的最小群體數；少於這個數量時購買前提醒")]
         [Min(1)] [SerializeField] private int minGroupSize = 1;
@@ -220,6 +263,7 @@ namespace Aquarium.Fish
         public float MinTankLiters => minTankLiters;
         public float LoadFactor => Mathf.Max(0.1f, loadFactor);
         public FishTemperament Temperament => temperament;
+        public FishVariation Variation => variation;
         public Vector2 GlideSeconds => OrderedRange(glideSeconds, 0.5f);
         public float GlideSpeedFactor => Mathf.Clamp(glideSpeedFactor, 0.1f, 1f);
         public float ForageChance => Mathf.Clamp01(forageChance);

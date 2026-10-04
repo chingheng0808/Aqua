@@ -37,6 +37,20 @@ namespace Aquarium.Editor.Setup
             public float4 Spot;
         }
 
+        [StructLayout(LayoutKind.Sequential)]
+        private struct IndividualSample
+        {
+            public float3 Albedo;
+            public float4 Individual;
+            public float4 Band;
+            public float Shift;
+            public float Width;
+            public float3 PositionOS;
+            public float Fin;
+            public float Stretch;
+            public float RootZ;
+        }
+
         [MenuItem("Aquarium/Validation/Validate Fish Skin")]
         public static void Run()
         {
@@ -49,7 +63,8 @@ namespace Aquarium.Editor.Setup
                 var patterns = ValidatePatterns();
                 var fins = ValidateFinMask();
                 var health = ValidateHealth();
-                Debug.Log($"[AQ-90] 魚皮驗證通過：GPU 與 C# 最大差 {parity:E1}（含 AQ-95 花紋、AQ-113 健康）；{film}；帶狀遮罩內 1、腹部與尾端外 0；{scales}；{patterns}；{fins}；{health}");
+                var individual = ValidateIndividual();
+                Debug.Log($"[AQ-90] 魚皮驗證通過：GPU 與 C# 最大差 {parity:E1}（含 AQ-95 花紋、AQ-113 健康）；{film}；帶狀遮罩內 1、腹部與尾端外 0；{scales}；{patterns}；{fins}；{health}；{individual}");
             }
             catch (Exception exception)
             {
@@ -123,6 +138,75 @@ namespace Aquarium.Editor.Setup
             }
             Require(maxError < 2e-3f, $"GPU 與 C# 不一致（最大差 {maxError:E2}）");
             return maxError;
+        }
+
+        /// <summary>
+        /// 個體差異（AQ-146）：GPU 與 C# 一致；中性值（色相 0、倍率 1、延伸 0）完全不改變；
+        /// 色相旋轉保持明度、飽和度倍率 0 變成灰階；魚鰭延伸時鰭根（遮罩 0.5）不動、鰭尖（遮罩 1）依比例延伸、身體不動。
+        /// </summary>
+        private static string ValidateIndividual()
+        {
+            var shader = AssetDatabase.LoadAssetAtPath<ComputeShader>(ComputePath);
+            var random = new Random(146);
+            float R(float min, float max) => min + (float)random.NextDouble() * (max - min);
+            var samples = new IndividualSample[Count];
+            for (var i = 0; i < Count; i++)
+                samples[i] = new IndividualSample
+                {
+                    Albedo = new float3(R(0f, 1f), R(0f, 1f), R(0f, 1f)),
+                    Individual = new float4(R(-0.6f, 0.6f), R(0.5f, 1.5f), R(0.7f, 1.3f), 0f),
+                    Band = new float4(R(-0.5f, 0.5f), R(0.1f, 0.6f), R(0.7f, 1f), R(0f, 0.4f)),
+                    Shift = R(-0.1f, 0.1f),
+                    Width = R(0.7f, 1.3f),
+                    PositionOS = new float3(R(-0.01f, 0.01f), R(-0.01f, 0.01f), R(-0.05f, 0.03f)),
+                    Fin = R(0f, 1f),
+                    Stretch = R(-0.3f, 0.3f),
+                    RootZ = R(-0.04f, -0.02f),
+                };
+            var sampleBuffer = new ComputeBuffer(Count, Marshal.SizeOf<IndividualSample>());
+            var resultBuffer = new ComputeBuffer(Count * 2, 16);
+            var result = new float4[Count * 2];
+            try
+            {
+                sampleBuffer.SetData(samples);
+                var kernel = shader.FindKernel("IndividualParity");
+                shader.SetBuffer(kernel, "_IndividualSamples", sampleBuffer);
+                shader.SetBuffer(kernel, "_IndividualResult", resultBuffer);
+                shader.SetInt("_Count", Count);
+                shader.Dispatch(kernel, (Count + 63) / 64, 1, 1);
+                resultBuffer.GetData(result);
+            }
+            finally
+            {
+                sampleBuffer.Release();
+                resultBuffer.Release();
+            }
+            var maxError = 0f;
+            for (var i = 0; i < Count; i++)
+            {
+                var s = samples[i];
+                var body = FishSkin.BodyCoords(s.PositionOS, 0.027f, -0.043f);
+                maxError = math.max(maxError, math.cmax(math.abs(result[i * 2].xyz - FishSkin.IndividualAlbedo(s.Albedo, s.Individual))));
+                maxError = math.max(maxError, math.abs(result[i * 2].w - FishSkin.PatternBand(body, FishSkin.IndividualBand(s.Band, s.Shift, s.Width), 0.2f)));
+                maxError = math.max(maxError, math.cmax(math.abs(result[i * 2 + 1].xyz - FishSkin.FinStretch(s.PositionOS, s.Fin, s.Stretch, s.RootZ))) / 0.05f);
+            }
+            Require(maxError < 2e-3f, $"個體差異的 GPU 與 C# 不一致（最大差 {maxError:E2}）");
+
+            var neutral = new float4(0f, 1f, 1f, 0f);
+            var color = new float3(0.2f, 0.45f, 0.8f);
+            Require(math.cmax(math.abs(FishSkin.IndividualAlbedo(color, neutral) - color)) < 2e-3f, "中性的個體差異不應改變體色");
+            var rotated = FishSkin.IndividualAlbedo(color, new float4(0.5f, 1f, 1f, 0f));
+            var luma = new float3(0.299f, 0.587f, 0.114f);
+            Require(math.abs(math.dot(rotated, luma) - math.dot(color, luma)) < 0.02f && math.cmax(math.abs(rotated - color)) > 0.05f, "色相旋轉應改變顏色但保持明度");
+            var gray = FishSkin.IndividualAlbedo(color, new float4(0f, 0f, 1f, 0f));
+            Require(math.cmax(gray) - math.cmin(gray) < 2e-3f, "飽和度倍率 0 應變成灰階");
+            var root = new float3(0f, 0.008f, -0.01f);
+            var tip = new float3(0f, 0.015f, -0.055f);
+            Require(math.all(FishSkin.FinStretch(root, 0.5f, 0.2f, -0.04f) == root), "鰭根（遮罩 0.5）不應移動");
+            Require(math.all(FishSkin.FinStretch(root, 0f, 0.2f, -0.04f) == root), "身體（遮罩 0）不應移動");
+            var stretched = FishSkin.FinStretch(tip, 1f, 0.2f, -0.04f);
+            Require(math.abs(stretched.y - tip.y * 1.2f) < 1e-6f && math.abs(stretched.z - (-0.04f - 0.015f * 1.2f)) < 1e-6f, "鰭尖應依比例延伸（尾鰭沿長軸）");
+            return $"個體差異 GPU 與 C# 最大差 {maxError:E1}、中性不變、色相旋轉保持明度、魚鰭只延伸鰭尖";
         }
 
         /// <summary>

@@ -66,6 +66,8 @@ namespace Aquarium.Editor.Setup
             public FishZone Zone = FishZone.Middle;
             public float MinTankLiters = 20f;
             public FishTemperament Temperament = FishTemperament.Peaceful;
+            // 個體差異（AQ-146）：每個特徵的標準差，常態分布。
+            public FishVariation Variation = FishVariation.Default;
             // 商品（AQ-137，Build Shop Catalog 讀這裡）：id 是存檔的對應鍵，發布後不要改。
             public string ProductFile;
             public string ProductId;
@@ -106,6 +108,12 @@ namespace Aquarium.Editor.Setup
                 FileName = "FishProfile_NeonTetra",
                 Summary = "燈科魚：緊密群游、泳層中段",
                 MinGroupSize = 8, Zone = FishZone.Middle, MinTankLiters = 40f, Temperament = FishTemperament.Peaceful | FishTemperament.Shy,
+                // 燈科魚：個體間差異小，主要是體長與藍帶的亮度。
+                Variation = new FishVariation
+                {
+                    size = 0.07f, speed = 0.05f, hue = 4f, saturation = 0.06f, value = 0.08f,
+                    patternShift = 0.03f, patternWidth = 0.08f, fin = 0.06f, clampSigmas = 2.5f, individualSpots = false,
+                },
                 ProductFile = "Product_NeonTetra", ProductId = "fish.neon_tetra", ProductName = "燈科魚", Price = 60, MaxOwned = 40,
                 ProductDescription = "藍色螢光帶與紅色後半身的小型群游魚，喜歡成群在中層游動。",
                 // 專屬的程序化網格（AQ-96）：Generate Fish Mesh 產生的 Fish_NeonTetra，細長、全長 3.5 cm，有脂鰭與臀鰭。
@@ -147,6 +155,12 @@ namespace Aquarium.Editor.Setup
                 FileName = "FishProfile_Guppy",
                 Summary = "孔雀魚：鬆散、泳層偏上",
                 MinGroupSize = 3, Zone = FishZone.Top, MinTankLiters = 30f, Temperament = FishTemperament.Peaceful | FishTemperament.LongFinned,
+                // 孔雀魚：人工選育，體色與尾鰭的個體差異最大。
+                Variation = new FishVariation
+                {
+                    size = 0.10f, speed = 0.06f, hue = 18f, saturation = 0.15f, value = 0.12f,
+                    patternShift = 0.06f, patternWidth = 0.15f, fin = 0.18f, clampSigmas = 2.5f, individualSpots = true,
+                },
                 ProductFile = "Product_Guppy", ProductId = "fish.guppy", ProductName = "孔雀魚", Price = 80, MaxOwned = 20,
                 ProductDescription = "尾鰭寬大、色彩鮮豔，活潑好動，多在上層游動。",
                 BodyLength = 0.05f, StrideLength = 0.7f,
@@ -174,6 +188,12 @@ namespace Aquarium.Editor.Setup
                 FileName = "FishProfile_Corydoras",
                 Summary = "鼠魚：底棲、幾乎不成群，貼底滑行、翻土、吸附缸壁",
                 MinGroupSize = 5, Zone = FishZone.Bottom, MinTankLiters = 60f, Temperament = FishTemperament.Peaceful,
+                // 鼠魚：斑點排列每條不同，體色深淺中等差異。
+                Variation = new FishVariation
+                {
+                    size = 0.08f, speed = 0.05f, hue = 4f, saturation = 0.08f, value = 0.10f,
+                    patternShift = 0.04f, patternWidth = 0.10f, fin = 0.06f, clampSigmas = 2.5f, individualSpots = true,
+                },
                 ProductFile = "Product_Corydoras", ProductId = "fish.corydoras", ProductName = "青銅鼠魚", Price = 120, MaxOwned = 12,
                 ProductDescription = "底棲魚，貼著底砂覓食翻土，偶爾吸附在玻璃上或衝到水面換氣。",
                 Model = "Corydoras",
@@ -345,6 +365,18 @@ namespace Aquarium.Editor.Setup
             serialized.FindProperty("minTankLiters").floatValue = species.MinTankLiters;
             serialized.FindProperty("loadFactor").floatValue = 1f;
             serialized.FindProperty("temperament").intValue = (int)species.Temperament;
+            // 個體差異（AQ-146）。
+            var variation = species.Variation;
+            serialized.FindProperty("variation.size").floatValue = variation.size;
+            serialized.FindProperty("variation.speed").floatValue = variation.speed;
+            serialized.FindProperty("variation.hue").floatValue = variation.hue;
+            serialized.FindProperty("variation.saturation").floatValue = variation.saturation;
+            serialized.FindProperty("variation.value").floatValue = variation.value;
+            serialized.FindProperty("variation.patternShift").floatValue = variation.patternShift;
+            serialized.FindProperty("variation.patternWidth").floatValue = variation.patternWidth;
+            serialized.FindProperty("variation.fin").floatValue = variation.fin;
+            serialized.FindProperty("variation.clampSigmas").floatValue = variation.clampSigmas;
+            serialized.FindProperty("variation.individualSpots").boolValue = variation.individualSpots;
             serialized.FindProperty("glideSeconds").vector2Value = new Vector2(5f, 12f);
             serialized.FindProperty("glideSpeedFactor").floatValue = 0.45f;
             serialized.FindProperty("forageChance").floatValue = 0.55f;

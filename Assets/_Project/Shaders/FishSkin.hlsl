@@ -144,6 +144,41 @@ float3 FishSickAlbedo(float3 albedo, float fade)
     return lerp(albedo, pale, fade * 0.75);
 }
 
+// ---------------------------------------------------------------
+// 個體差異（AQ-146）：每條魚由 FishIndividual 以常態分布抽出，透過 MaterialPropertyBlock 寫入。
+// ---------------------------------------------------------------
+
+// 體色差異：在 YIQ 空間旋轉色相、縮放飽和度（IQ 長度）與明度（Y）。
+// individual = (色相弧度, 飽和度倍率, 明度倍率, 花紋位移)。
+float3 FishIndividualAlbedo(float3 albedo, float4 individual)
+{
+    float y = dot(albedo, float3(0.299, 0.587, 0.114));
+    float i = dot(albedo, float3(0.596, -0.274, -0.322));
+    float q = dot(albedo, float3(0.211, -0.523, 0.312));
+    float c = cos(individual.x);
+    float s = sin(individual.x);
+    float i2 = (i * c - q * s) * individual.y;
+    float q2 = (i * s + q * c) * individual.y;
+    y *= individual.z;
+    return max(float3(y + 0.956 * i2 + 0.621 * q2, y - 0.272 * i2 - 0.647 * q2, y - 1.106 * i2 + 1.703 * q2), 0.0);
+}
+
+// 花紋色帶的個體差異：中心高度位移、寬度縮放。band = (中心高度, 帶寬, 頭端, 尾端)。
+float4 FishIndividualBand(float4 band, float shift, float widthScale)
+{
+    return float4(band.x + shift, band.y * widthScale, band.z, band.w);
+}
+
+// 魚鰭長度的個體差異：鰭根（遮罩 0.5）不動，往鰭尖（遮罩 1）逐漸延伸 stretch 的比例。
+// 背鰭、臀鰭、胸鰭沿高度與左右延伸；身體後端（rootZ）之後的尾鰭再沿長軸延伸。
+float3 FishFinStretch(float3 positionOS, float fin, float stretch, float rootZ)
+{
+    float k = 1.0 + stretch * saturate((fin - 0.5) * 2.0);
+    float3 p = float3(positionOS.xy * k, positionOS.z);
+    if (p.z < rootZ) p.z = rootZ + (p.z - rootZ) * k;
+    return p;
+}
+
 float3 FishEyeCoords(float3 positionOS, float headZ, float tailZ, float2 eyePosition, float radius)
 {
     float bodyLength = max(headZ - tailZ, 1e-4);

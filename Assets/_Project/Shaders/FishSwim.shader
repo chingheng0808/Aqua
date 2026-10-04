@@ -60,6 +60,11 @@ Shader "Aquarium/Fish Swim"
 
         [Header(Health AQ113 FishHealth)]
         _Health("Health (1 = 健康；越低體色越淡、虹彩越弱，由 FishSchool 每幀寫入)", Range(0, 1)) = 1
+
+        [Header(Individual AQ146 FishIndividual)]
+        _Individual("Individual Color (色相弧度, 飽和度倍率, 明度倍率, 花紋位移；由 FishMotor 寫入)", Vector) = (0, 1, 1, 0)
+        _Individual2("Individual Shape (花紋寬度倍率, 魚鰭延伸, 體長倍率, 斑點種子偏移)", Vector) = (1, 0, 1, 0)
+        _FinRootZ("Fin Root Z (身體後端；之後的尾鰭沿長軸延伸，由 FishMotor 依網格設定)", Float) = -100
     }
 
     SubShader
@@ -108,6 +113,9 @@ Shader "Aquarium/Fish Swim"
             float4 _EyePosition;
             half4 _IrisColor;
             half _Health;
+            float4 _Individual;
+            float4 _Individual2;
+            float _FinRootZ;
         CBUFFER_END
 
         TEXTURE2D(_BaseMap);
@@ -130,8 +138,11 @@ Shader "Aquarium/Fish Swim"
         UNITY_INSTANCING_BUFFER_END(PerInstance)
 
         // 三個 pass 共用的入口，確保位移完全一致
-        void DeformVertex(inout float3 positionOS, inout float3 normalOS, inout float4 tangentOS)
+        // finMask：UV2.x 魚鰭遮罩（沒有遮罩的網格傳 0）。個體差異（AQ-146）：
+        // 擺動前在靜止姿態延伸魚鰭；擺動與水流姿態之後整體乘上體長倍率，擺幅與身體一起縮放。
+        void DeformVertex(inout float3 positionOS, inout float3 normalOS, inout float4 tangentOS, float finMask)
         {
+            positionOS = FishFinStretch(positionOS, finMask, _Individual2.y, _FinRootZ);
             ApplyFishDeform(
                 positionOS, normalOS, tangentOS,
                 UNITY_ACCESS_INSTANCED_PROP(PerInstance, _Phase),
@@ -140,6 +151,7 @@ Shader "Aquarium/Fish Swim"
                 _WaveLength, _HeadZ, _TailZ, _TailStart);
             ApplyFishCurrentPose(positionOS, normalOS, tangentOS,
                 UNITY_ACCESS_INSTANCED_PROP(PerInstance, _CurrentPose).xy);
+            positionOS *= _Individual2.z;
         }
         ENDHLSL
 
@@ -256,6 +268,7 @@ Shader "Aquarium/Fish Swim"
                 float4 positionOS : POSITION;
                 float3 normalOS   : NORMAL;
                 float4 tangentOS  : TANGENT;
+                float2 masks      : TEXCOORD1;
                 UNITY_VERTEX_INPUT_INSTANCE_ID
             };
 
@@ -273,7 +286,7 @@ Shader "Aquarium/Fish Swim"
                 float3 positionOS = input.positionOS.xyz;
                 float3 normalOS = input.normalOS;
                 float4 tangentOS = input.tangentOS;
-                DeformVertex(positionOS, normalOS, tangentOS);
+                DeformVertex(positionOS, normalOS, tangentOS, _FishMaskMode > 0.5 ? saturate(input.masks.x) : 0.0);
 
                 float3 positionWS = TransformObjectToWorld(positionOS);
                 float3 normalWS = TransformObjectToWorldNormal(normalOS);

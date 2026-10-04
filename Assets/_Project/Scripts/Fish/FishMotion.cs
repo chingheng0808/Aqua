@@ -26,11 +26,14 @@ namespace Aquarium.Fish
         public readonly float WaveAmplitude;
 
         // 讀 FishProfile（managed），只在主執行緒呼叫。
-        public FishMotorParams(FishProfile profile)
+        /// <param name="sizeScale">個體體長倍率（AQ-146）：速度以體長／秒思考，大魚游得快、步幅大、擺幅大。</param>
+        /// <param name="speedScale">個體個性造成的速度倍率（AQ-146）。</param>
+        public FishMotorParams(FishProfile profile, float sizeScale = 1f, float speedScale = 1f)
         {
-            MinSpeed = profile.MinSpeed;
-            BurstSpeed = profile.BurstSpeed;
-            BurstAcceleration = profile.BurstAcceleration;
+            var speed = sizeScale * speedScale;
+            MinSpeed = profile.MinSpeed * speed;
+            BurstSpeed = profile.BurstSpeed * speed;
+            BurstAcceleration = profile.BurstAcceleration * speed;
             BurstDuration = profile.BurstDuration;
             BurstIntervalMin = profile.BurstIntervalMin;
             BurstIntervalMax = profile.BurstIntervalMax;
@@ -41,7 +44,8 @@ namespace Aquarium.Fish
             TurnBendGain = profile.TurnBendGain;
             MaxTurnBend = profile.MaxTurnBend;
             TurnBendDamping = profile.TurnBendDamping;
-            StrideDistance = profile.StrideDistance;
+            StrideDistance = profile.StrideDistance * sizeScale;
+            // shader 在擺動之後才乘上體長倍率（_Individual2.z），擺幅以網格空間計，不再重複縮放。
             WaveAmplitude = profile.WaveAmplitude;
         }
     }

@@ -29,10 +29,10 @@ FishDepthVaryings FishMaskedDepthVertex(FishDepthAttributes input)
     float3 positionOS = input.positionOS.xyz;
     float3 normalOS = input.normalOS;
     float4 tangentOS = input.tangentOS;
-    DeformVertex(positionOS, normalOS, tangentOS);
+    output.finMask = _FishMaskMode > 0.5 ? saturate(input.masks.x) : 0.0;
+    DeformVertex(positionOS, normalOS, tangentOS, output.finMask);
 
     output.positionCS = TransformObjectToHClip(positionOS);
-    output.finMask = _FishMaskMode > 0.5 ? saturate(input.masks.x) : 0.0;
     return output;
 }
 

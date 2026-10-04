@@ -111,6 +111,33 @@ namespace Aquarium.Fish
             return math.lerp(albedo, pale, fade * 0.75f);
         }
 
+        /// <summary>個體體色差異（AQ-146）：YIQ 空間旋轉色相、縮放飽和度與明度。與 FishSkin.hlsl 的 FishIndividualAlbedo 相同。</summary>
+        public static float3 IndividualAlbedo(float3 albedo, float4 individual)
+        {
+            var y = math.dot(albedo, new float3(0.299f, 0.587f, 0.114f));
+            var i = math.dot(albedo, new float3(0.596f, -0.274f, -0.322f));
+            var q = math.dot(albedo, new float3(0.211f, -0.523f, 0.312f));
+            var c = math.cos(individual.x);
+            var s = math.sin(individual.x);
+            var i2 = (i * c - q * s) * individual.y;
+            var q2 = (i * s + q * c) * individual.y;
+            y *= individual.z;
+            return math.max(new float3(y + 0.956f * i2 + 0.621f * q2, y - 0.272f * i2 - 0.647f * q2, y - 1.106f * i2 + 1.703f * q2), 0f);
+        }
+
+        /// <summary>花紋色帶的個體差異（AQ-146）：中心高度位移、寬度縮放。</summary>
+        public static float4 IndividualBand(float4 band, float shift, float widthScale) =>
+            new float4(band.x + shift, band.y * widthScale, band.z, band.w);
+
+        /// <summary>魚鰭長度的個體差異（AQ-146）：鰭根不動、往鰭尖延伸；rootZ 之後的尾鰭再沿長軸延伸。</summary>
+        public static float3 FinStretch(float3 positionOS, float fin, float stretch, float rootZ)
+        {
+            var k = 1f + stretch * math.saturate((fin - 0.5f) * 2f);
+            var p = new float3(positionOS.xy * k, positionOS.z);
+            if (p.z < rootZ) p.z = rootZ + (p.z - rootZ) * k;
+            return p;
+        }
+
         /// <summary>鱗片邊緣的高斯環對 (z, y) 的斜率（以一片鱗片為單位，無因次，最大約 0.6）。</summary>
         public static float2 ScaleSlope(float3 positionOS, float bodyLength, float scaleSize)
         {
