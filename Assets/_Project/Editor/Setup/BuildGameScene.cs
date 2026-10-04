@@ -202,6 +202,9 @@ namespace Aquarium.Editor.Setup
             gameSave.SetCommissions(board);
             gameSave.SetAlbum(album);
             gameSave.SetEncyclopedia(encyclopedia);
+            // Esc 暫停選單（AQ-142）：繼續、設定、存檔、離開遊戲；先關閉開著的面板。
+            shop.AddComponent<PauseMenuUI>().Configure(gameSave, dayCycle,
+                AssetDatabase.LoadAssetAtPath<InputActionAsset>(BuildAquascapeAssets.InputActionsPath), document);
             // 存檔槽（AQ-138）：G 開啟，載入、新增、重新命名、刪除。
             shop.AddComponent<SaveSlotUI>().Configure(gameSave, shop.GetComponent<ShopUI>(), shop.GetComponent<EncyclopediaUI>(),
                 AssetDatabase.LoadAssetAtPath<InputActionAsset>(BuildAquascapeAssets.InputActionsPath), document);

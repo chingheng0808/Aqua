@@ -116,6 +116,16 @@
             <ui:ScrollView name="save-list" class="shop-list" />
             <ui:Label name="save-message" class="shop-message" text="" />
         </ui:VisualElement>
+        <!-- Esc 暫停選單（AQ-142）：半透明遮罩與置中的選單，按鈕由 PauseMenuUI 綁定。 -->
+        <ui:VisualElement name="pause-overlay" class="pause-overlay">
+            <ui:VisualElement name="pause-panel" class="pause-panel">
+                <ui:Label text="暫停" class="shop-title pause-title" />
+                <ui:Button name="pause-resume" class="shop-buy pause-button" text="繼續（Esc）" />
+                <ui:Button name="pause-settings" class="shop-buy pause-button" text="設定" />
+                <ui:Button name="pause-saves" class="shop-buy pause-button" text="存檔與魚缸" />
+                <ui:Button name="pause-quit" class="shop-buy pause-button pause-quit" text="存檔並離開遊戲" />
+            </ui:VisualElement>
+        </ui:VisualElement>
         <ui:VisualElement name="shop-panel" class="shop-panel">
             <ui:VisualElement class="shop-header">
                 <ui:Label text="水族店" class="shop-title" />

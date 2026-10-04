@@ -592,3 +592,44 @@
 .save-confirm {
     background-color: rgb(140, 50, 45);
 }
+
+/* Esc 暫停選單（AQ-142） */
+.pause-overlay {
+    position: absolute;
+    left: 0;
+    top: 0;
+    right: 0;
+    bottom: 0;
+    background-color: rgba(0, 0, 0, 0.45);
+    align-items: center;
+    justify-content: center;
+    display: none;
+}
+
+.pause-overlay.shop-visible {
+    display: flex;
+}
+
+.pause-panel {
+    width: 280px;
+    padding: 18px;
+    background-color: rgba(14, 20, 22, 0.97);
+    border-width: 1px;
+    border-color: rgba(255, 255, 255, 0.14);
+    border-radius: 10px;
+}
+
+.pause-title {
+    margin-bottom: 12px;
+    -unity-text-align: middle-center;
+}
+
+.pause-button {
+    height: 36px;
+    margin: 4px 0;
+}
+
+.pause-quit {
+    margin-top: 14px;
+    background-color: rgb(110, 45, 40);
+}
