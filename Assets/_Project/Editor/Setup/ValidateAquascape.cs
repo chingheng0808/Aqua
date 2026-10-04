@@ -489,12 +489,39 @@ namespace Aquarium.Editor.Setup
             mode.SetBrush(0.06f, 1f);
             Stroke(-0.24f, -0.12f, -0.17f);
             Require(field.QueryRadius(stone.transform.position, stone.FootprintRadius, query) == 0, "筆刷把水草種在石頭底下");
+
+            // 庫存限制下的筆刷（AQ-140）：只剩 4 株時，一筆密度很高的筆刷回傳 4，缸中也只多 4 株。
+            int CountOf(PlantProfile profile)
+            {
+                var n = 0;
+                for (var i = 0; i < field.Count; i++) if (field.Species[field[i].species] == profile) n++;
+                return n;
+            }
+            var stemBefore = CountOf(stem);
+            operations.Stock = new LimitedStock(() => stemBefore + 4 - CountOf(stem));
+            HardscapeObject.Raycast(Down(0.2f, 0.12f), 3f, null, out var open, out _, out _);
+            operations.BeginStroke();
+            var limited = brush.Paint(stem, open.point, 0.08f, 1f);
+            operations.EndStroke();
+            operations.Stock = null;
+            Require(limited == 4 && CountOf(stem) == stemBefore + 4, $"庫存剩 4 株時筆刷應回傳 4（回傳 {limited}、實際多 {CountOf(stem) - stemBefore} 株）");
             mode.SetActive(false);
             var undoReport = ValidateHistory(history, operations, field, hardscapeRoot, stone, rock, initial);
             // 存讀檔會重建所有造景物，放在復原驗證之後。
             var saveReport = ValidateSaveLoad(catalog, school, operations, field, hardscapeRoot);
             return $"{saveReport}；筆刷：草皮 {carpetCount} 叢（一筆一紀錄）、混種紅蝴蝶 {stemCount} 叢、最小間距比例 {minRatio:F2}、" +
-                   $"橡皮擦同種／全部、放石頭刪除 {place.RemovedPlants.Length} 株被蓋住的水草、刷過石頭不種在底下；{undoReport}";
+                   $"橡皮擦同種／全部、放石頭刪除 {place.RemovedPlants.Length} 株被蓋住的水草、刷過石頭不種在底下、庫存剩 4 株時一筆只種 4 株；{undoReport}";
+        }
+
+        /// <summary>只限制剩餘數量的測試用庫存（AQ-140）。</summary>
+        private sealed class LimitedStock : IAquascapeStock
+        {
+            private readonly System.Func<int> remaining;
+            public LimitedStock(System.Func<int> remainingCount) => remaining = remainingCount;
+            public bool Owns(ScriptableObject profile) => true;
+            public int Available(ScriptableObject profile) => Mathf.Max(0, remaining());
+            public void Grant(ScriptableObject profile, int amount) { }
+            public event System.Action Changed { add { } remove { } }
         }
 
         /// <summary>

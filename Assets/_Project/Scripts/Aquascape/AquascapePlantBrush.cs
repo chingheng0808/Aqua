@@ -164,6 +164,7 @@ namespace Aquarium.Aquascape
         /// <summary>在圓內撒點：只種在底砂上，避開造景物，並與既有水草保持間距。回傳種下的數量。</summary>
         public int Paint(PlantProfile profile, Vector3 center, float radius, float density)
         {
+            random ??= new System.Random(seed);
             var field = operations.Plants;
             var spacing = profile.MinSpacing;
             // 目標數量：圓面積相對於「每株佔一個間距直徑的圓」的比例，乘上密度；嘗試次數取三倍。
@@ -183,7 +184,8 @@ namespace Aquarium.Aquascape
                     continue;
                 if (UnderHardscape(ground.point)) continue;
                 if (!HasRoom(field, ground.point, spacing)) continue;
-                operations.AddPlant(profile, variant, ground.point, yaw, scale, tint);
+                // 庫存用完（AQ-140）：AddPlant 拒絕時不計數並結束這一筆。
+                if (operations.AddPlant(profile, variant, ground.point, yaw, scale, tint) < 0) break;
                 planted++;
             }
             return planted;
@@ -195,6 +197,7 @@ namespace Aquarium.Aquascape
         /// </summary>
         public int PaintAttached(PlantProfile profile, HardscapeObject host, Vector3 center, Vector3 normal, float radius, float density)
         {
+            random ??= new System.Random(seed);
             var field = operations.Plants;
             var spacing = profile.MinSpacing;
             var target = Mathf.Max(1, Mathf.RoundToInt(density * radius * radius / (spacing * spacing * 0.25f) * 0.5f));
@@ -218,7 +221,7 @@ namespace Aquarium.Aquascape
                     continue;
                 if (surface.normal.y < minEpiphyteNormalY) continue;
                 if (!HasRoomAttached(field, surface.point, spacing)) continue;
-                operations.AddAttachedPlant(profile, variant, host, surface.point, surface.normal, yaw, scale, tint);
+                if (operations.AddAttachedPlant(profile, variant, host, surface.point, surface.normal, yaw, scale, tint) < 0) break;
                 planted++;
             }
             return planted;
