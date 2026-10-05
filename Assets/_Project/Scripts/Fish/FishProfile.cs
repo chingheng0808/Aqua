@@ -193,6 +193,9 @@ namespace Aquarium.Fish
         [Tooltip("從頭部算起不參與擺動的比例（0～0.9）：細長魚 0 讓整條身體波動；圓盤形的魚身體幾乎不彎，只有尾柄與尾鰭擺動")]
         [Range(0f, 0.9f)] [SerializeField] private float rigidFront;
 
+        [Header("照片重建的辨識資料（AQ-154）")]
+        [SerializeField] private Aquarium.Recognition.RecognitionInfo recognition;
+
         [Header("個體差異（AQ-146，常態分布）")]
         [Tooltip("同一物種每條魚的差異：每個特徵依標準差抽常態分布，由魚的種子決定（同一條魚每次都一樣）。" +
                  "預設沒有差異（測試用的 Profile 行為不變），物種的數值由 Build Fish Species 設定")]
@@ -274,6 +277,9 @@ namespace Aquarium.Fish
         public float LoadFactor => Mathf.Max(0.1f, loadFactor);
         public FishTemperament Temperament => temperament;
         public FishVariation Variation => variation;
+
+        /// <summary>照片重建的辨識資料（AQ-154）：catalogId、類群、外觀描述。</summary>
+        public Aquarium.Recognition.RecognitionInfo Recognition => recognition;
 
         /// <summary>身體半高（體長倍數，AQ-149）；沒有設定時用導航的預設值。</summary>
         public float BodyHalfHeightBodyLengths(float navigationDefault) => bodyHalfHeight > 0f ? bodyHalfHeight : navigationDefault;

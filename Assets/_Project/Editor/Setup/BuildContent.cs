@@ -20,9 +20,12 @@ namespace Aquarium.Editor.Setup
             BuildFishSpecies.Run();
             BuildAquascapeAssets.Run();
             BuildShopCatalog.Run();
+            // 照片重建的辨識目錄（AQ-154）：讀上面各規格表寫進 Profile 的 catalogId，並匯出給辨識服務。
+            Recognition.BuildRecognitionCatalog.Run();
             AssetDatabase.SaveAssets();
-            Debug.Log("[AQ-137] 內容產生完成：水草、魚種、造景調色盤、商店目錄；接著執行目錄完整性驗證。");
+            Debug.Log("[AQ-137] 內容產生完成：水草、魚種、造景調色盤、商店目錄、辨識目錄；接著執行目錄完整性驗證。");
             ValidateContentCatalog.Run();
+            Recognition.ValidateRecognitionCatalog.Run();
         }
     }
 }

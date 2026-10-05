@@ -1,4 +1,5 @@
 using Aquarium.Fish;
+using Aquarium.Recognition;
 using UnityEditor;
 using UnityEngine;
 
@@ -68,6 +69,9 @@ namespace Aquarium.Editor.Setup
             public FishTemperament Temperament = FishTemperament.Peaceful;
             // 個體差異（AQ-146）：每個特徵的標準差，常態分布。
             public FishVariation Variation = FishVariation.Default;
+            // 照片重建的辨識資料（AQ-154）：catalogId 與商品 id 相同；類群與給辨識模型看的英文外觀描述。
+            public string TaxonGroup;
+            public string RecognitionDescription;
             // 商品（AQ-137，Build Shop Catalog 讀這裡）：id 是存檔的對應鍵，發布後不要改。
             public string ProductFile;
             public string ProductId;
@@ -114,6 +118,8 @@ namespace Aquarium.Editor.Setup
                     size = 0.07f, speed = 0.05f, hue = 4f, saturation = 0.06f, value = 0.08f,
                     patternShift = 0.03f, patternWidth = 0.08f, fin = 0.06f, clampSigmas = 2.5f, individualSpots = false,
                 },
+                TaxonGroup = "fish.tetra.small",
+                RecognitionDescription = "Small slender tetra (about 3 cm) with an iridescent electric-blue stripe from the eye to the adipose fin and a red band on the lower rear half of the body; silvery belly; swims in tight schools in the middle of the tank.",
                 ProductFile = "Product_NeonTetra", ProductId = "fish.neon_tetra", ProductName = "燈科魚", Price = 60, MaxOwned = 40,
                 ProductDescription = "藍色螢光帶與紅色後半身的小型群游魚，喜歡成群在中層游動。",
                 // 專屬的程序化網格（AQ-96）：Generate Fish Mesh 產生的 Fish_NeonTetra，細長、全長 3.5 cm，有脂鰭與臀鰭。
@@ -161,6 +167,8 @@ namespace Aquarium.Editor.Setup
                     size = 0.10f, speed = 0.06f, hue = 18f, saturation = 0.15f, value = 0.12f,
                     patternShift = 0.06f, patternWidth = 0.15f, fin = 0.18f, clampSigmas = 2.5f, individualSpots = true,
                 },
+                TaxonGroup = "fish.livebearer",
+                RecognitionDescription = "Small livebearer (3-5 cm). Males have large colorful fan-shaped tails (red, blue, yellow or patterned) and spotted bodies; females are larger and grey-olive with short tails; swims near the surface.",
                 ProductFile = "Product_Guppy", ProductId = "fish.guppy", ProductName = "孔雀魚", Price = 80, MaxOwned = 20,
                 ProductDescription = "尾鰭寬大、色彩鮮豔，活潑好動，多在上層游動。",
                 BodyLength = 0.05f, StrideLength = 0.7f,
@@ -194,6 +202,8 @@ namespace Aquarium.Editor.Setup
                     size = 0.08f, speed = 0.05f, hue = 4f, saturation = 0.08f, value = 0.10f,
                     patternShift = 0.04f, patternWidth = 0.10f, fin = 0.06f, clampSigmas = 2.5f, individualSpots = true,
                 },
+                TaxonGroup = "fish.catfish.bottom",
+                RecognitionDescription = "Small armored catfish (5-6 cm) with a bronze-green metallic body, rounded snout, short barbels and a down-turned mouth; rests and forages on the substrate in groups.",
                 ProductFile = "Product_Corydoras", ProductId = "fish.corydoras", ProductName = "青銅鼠魚", Price = 120, MaxOwned = 12,
                 ProductDescription = "底棲魚，貼著底砂覓食翻土，偶爾吸附在玻璃上或衝到水面換氣。",
                 Model = "Corydoras",
@@ -323,6 +333,7 @@ namespace Aquarium.Editor.Setup
             serialized.FindProperty("mesh").objectReferenceValue = hasModel ? AssetDatabase.LoadAssetAtPath<Mesh>($"Assets/_Project/Art/Meshes/Fish_{species.Model}.asset") : null;
             serialized.FindProperty("material").objectReferenceValue = hasModel ? AssetDatabase.LoadAssetAtPath<Material>($"Assets/_Project/Art/Materials/Fish_{species.Model}.mat") : null;
 
+            Recognition.RecognitionAuthoring.Write(serialized, species.ProductId, species.TaxonGroup, species.RecognitionDescription, RecognitionLayer.Mid);
             serialized.FindProperty("bodyLength").floatValue = species.BodyLength;
             serialized.FindProperty("strideLength").floatValue = species.StrideLength;
             serialized.FindProperty("minSpeed").floatValue = species.MinSpeed;

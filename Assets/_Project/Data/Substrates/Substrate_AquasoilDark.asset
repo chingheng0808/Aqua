@@ -1,0 +1,27 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 56699501f1cc846dc8f70d9db44cd578, type: 3}
+  m_Name: Substrate_AquasoilDark
+  m_EditorClassIdentifier: Aquarium.Runtime::Aquarium.Recognition.SubstrateProfile
+  displayName: "\u6C34\u8349\u6CE5\uFF08\u9ED1\uFF09"
+  recognition:
+    catalogId: substrate.aquasoil.dark
+    taxonGroup: substrate.soil
+    description: Dark brown to black granular aquarium soil made of small round grains, typical of planted tanks.
+    layer: 0
+  baseColor: {r: 0.1, g: 0.075, b: 0.055, a: 1}
+  warmGrains: {r: 0.24, g: 0.16, b: 0.1, a: 1}
+  colorVariation: 0.45
+  grainSize: 0.0032
+  brightGrains: 0.06
+  smoothness: 0.08
+  underlayerColor: {r: 0.26, g: 0.19, b: 0.13, a: 1}

@@ -1,0 +1,263 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 02cda66f06db04b81929f9b488738638, type: 3}
+  m_Name: RecognitionCatalog
+  m_EditorClassIdentifier: Aquarium.Runtime::Aquarium.Recognition.RecognitionCatalog
+  catalogVersion: 2026.10.1
+  entries:
+  - catalogId: fish.catfish.bottom.generic
+    kind: 0
+    displayName: "\u5E95\u68F2\u5C0F\u578B\u9B5A\uFF08\u901A\u7528\uFF09"
+    taxonGroup: fish.catfish.bottom
+    description: Any small bottom-dwelling catfish or loach, e.g. other corydoras species, otocinclus, kuhli loach.
+    layer: 0
+    generic: 1
+    standInId: fish.corydoras
+    standInReason: "\u540C\u70BA\u8CBC\u5E95\u6D3B\u52D5\u7684\u5C0F\u578B\u9B5A\uFF0C\u4EE5\u9752\u9285\u9F20\u9B5A\u7684\u5E95\u68F2\u884C\u70BA\u8FD1\u4F3C"
+    profiles: []
+  - catalogId: fish.corydoras
+    kind: 0
+    displayName: "\u9752\u9285\u9F20\u9B5A"
+    taxonGroup: fish.catfish.bottom
+    description: Small armored catfish (5-6 cm) with a bronze-green metallic body, rounded snout, short barbels and a down-turned mouth; rests and forages on the substrate in groups.
+    layer: 0
+    generic: 0
+    standInId: 
+    standInReason: 
+    profiles:
+    - {fileID: 11400000, guid: ff61b89fb1e5e481688e339bf2337d6e, type: 2}
+  - catalogId: fish.guppy
+    kind: 0
+    displayName: "\u5B54\u96C0\u9B5A"
+    taxonGroup: fish.livebearer
+    description: Small livebearer (3-5 cm). Males have large colorful fan-shaped tails (red, blue, yellow or patterned) and spotted bodies; females are larger and grey-olive with short tails; swims near the surface.
+    layer: 0
+    generic: 0
+    standInId: 
+    standInReason: 
+    profiles:
+    - {fileID: 11400000, guid: b52d704d8bc5947e99be2a0f6b594a5c, type: 2}
+  - catalogId: fish.livebearer.generic
+    kind: 0
+    displayName: "\u5375\u80CE\u751F\u9B5A\uFF08\u901A\u7528\uFF09"
+    taxonGroup: fish.livebearer
+    description: Any livebearer such as platy, molly, endler or swordtail.
+    layer: 0
+    generic: 1
+    standInId: fish.guppy
+    standInReason: "\u540C\u70BA\u5375\u80CE\u751F\u7684\u4E0A\u5C64\u9B5A\uFF0C\u4EE5\u5B54\u96C0\u9B5A\u8FD1\u4F3C"
+    profiles: []
+  - catalogId: fish.neon_tetra
+    kind: 0
+    displayName: "\u71C8\u79D1\u9B5A"
+    taxonGroup: fish.tetra.small
+    description: Small slender tetra (about 3 cm) with an iridescent electric-blue stripe from the eye to the adipose fin and a red band on the lower rear half of the body; silvery belly; swims in tight schools in the middle of the tank.
+    layer: 0
+    generic: 0
+    standInId: 
+    standInReason: 
+    profiles:
+    - {fileID: 11400000, guid: da61471b4817f4af09097c6666043bd6, type: 2}
+  - catalogId: fish.tetra.small.generic
+    kind: 0
+    displayName: "\u5C0F\u578B\u71C8\u9B5A\uFF08\u901A\u7528\uFF09"
+    taxonGroup: fish.tetra.small
+    description: Any small schooling tetra or rasbora (2-5 cm), e.g. cardinal tetra, rummy-nose tetra, ember tetra, harlequin rasbora.
+    layer: 0
+    generic: 1
+    standInId: fish.neon_tetra
+    standInReason: "\u540C\u70BA 2\uFF5E5 cm \u7684\u7FA4\u6E38\u5C0F\u578B\u9B5A\uFF0C\u4EE5\u71C8\u79D1\u9B5A\u7684\u9AD4\u578B\u8207\u6E38\u6CD5\u8FD1\u4F3C"
+    profiles: []
+  - catalogId: hardscape.rock.generic
+    kind: 2
+    displayName: "\u77F3\u982D\uFF08\u901A\u7528\uFF09"
+    taxonGroup: hardscape.rock
+    description: Any rock or stone, e.g. dragon stone, lava rock, river stones, slate.
+    layer: 2
+    generic: 1
+    standInId: hardscape.seiryu_stone
+    standInReason: "\u4EE5\u9752\u9F8D\u77F3\u7684\u4F54\u4F4D\u7DB2\u683C\u8FD1\u4F3C\uFF1B\u5F62\u72C0\u8207\u984F\u8272\u53EF\u80FD\u4E0D\u540C"
+    profiles: []
+  - catalogId: hardscape.seiryu_stone
+    kind: 2
+    displayName: "\u9752\u9F8D\u77F3"
+    taxonGroup: hardscape.rock
+    description: Grey to blue-grey angular limestone rocks with sharp edges, rough faces and thin white veins (seiryu stone), often arranged in Iwagumi groups.
+    layer: 2
+    generic: 0
+    standInId: 
+    standInReason: 
+    profiles:
+    - {fileID: 11400000, guid: 02096b36c379d4b92bb4c4e8ad38a337, type: 2}
+    - {fileID: 11400000, guid: 8e7281a52962a4d92bc96f0e601de280, type: 2}
+    - {fileID: 11400000, guid: 003a287b9ff294ee6b7487d9d43e2327, type: 2}
+    - {fileID: 11400000, guid: aeb93077400be4abb8d4dab6e72c2fad, type: 2}
+  - catalogId: hardscape.spider_wood
+    kind: 2
+    displayName: "\u675C\u9D51\u6839"
+    taxonGroup: hardscape.wood.branch
+    description: Light-brown driftwood with many thin twisting branches that spread upward and outward like roots (spider wood).
+    layer: 2
+    generic: 0
+    standInId: 
+    standInReason: 
+    profiles:
+    - {fileID: 11400000, guid: 5eaeb7292564f4002be94d36926fc88f, type: 2}
+    - {fileID: 11400000, guid: b0aceaa3d434340b6ab6f969496a27df, type: 2}
+    - {fileID: 11400000, guid: 6702d8cf134064428a78c26b6ca56d0f, type: 2}
+  - catalogId: hardscape.wood.branch.generic
+    kind: 2
+    displayName: "\u6C89\u6728\uFF08\u901A\u7528\uFF09"
+    taxonGroup: hardscape.wood.branch
+    description: Any driftwood, e.g. manzanita, redmoor, root wood, branchy wood.
+    layer: 2
+    generic: 1
+    standInId: hardscape.spider_wood
+    standInReason: "\u4EE5\u675C\u9D51\u6839\u7684\u4F54\u4F4D\u7DB2\u683C\u8FD1\u4F3C\uFF1B\u5F62\u72C0\u53EF\u80FD\u4E0D\u540C"
+    profiles: []
+  - catalogId: plant.carpet.generic
+    kind: 1
+    displayName: "\u524D\u666F\u8349\u76AE\uFF08\u901A\u7528\uFF09"
+    taxonGroup: plant.carpet
+    description: Any low carpeting foreground plant, e.g. monte carlo, dwarf hairgrass, glossostigma, dwarf sagittaria.
+    layer: 1
+    generic: 1
+    standInId: plant.eleocharis
+    standInReason: "\u540C\u70BA\u92EA\u6EFF\u524D\u666F\u7684\u4F4E\u77EE\u8349\u76AE\uFF0C\u4EE5\u725B\u6BDB\u6C08\u8FD1\u4F3C"
+    profiles: []
+  - catalogId: plant.eleocharis
+    kind: 1
+    displayName: "\u725B\u6BDB\u6C08"
+    taxonGroup: plant.carpet
+    description: Very fine grass-like needle leaves forming a low dense lawn over the substrate in the foreground.
+    layer: 1
+    generic: 0
+    standInId: 
+    standInReason: 
+    profiles:
+    - {fileID: 11400000, guid: 3386463e5abe249849bee6a2c625282a, type: 2}
+  - catalogId: plant.epiphyte.generic
+    kind: 1
+    displayName: "\u9644\u751F\u6C34\u8349\uFF08\u901A\u7528\uFF09"
+    taxonGroup: plant.epiphyte
+    description: Any plant attached to wood or rock, e.g. anubias, java fern, bucephalandra, other mosses.
+    layer: 4
+    generic: 1
+    standInId: plant.java_moss
+    standInReason: "\u76EE\u524D\u552F\u4E00\u7684\u9644\u751F\u7D20\u6750\u662F\u83AB\u7D72\uFF1B\u6995\u3001\u9435\u7687\u51A0\u3001\u8FA3\u6912\u6995\u66AB\u4EE5\u83AB\u7D72\u8FD1\u4F3C"
+    profiles: []
+  - catalogId: plant.java_moss
+    kind: 1
+    displayName: "\u83AB\u7D72"
+    taxonGroup: plant.moss
+    description: Dense dark green fluffy moss growing attached to driftwood or rocks in soft irregular clumps.
+    layer: 4
+    generic: 0
+    standInId: 
+    standInReason: 
+    profiles:
+    - {fileID: 11400000, guid: 3359fbc74175d4c4d8c71e588bdf8403, type: 2}
+  - catalogId: plant.pearl_weed
+    kind: 1
+    displayName: "\u73CD\u73E0\u8349"
+    taxonGroup: plant.stem.green
+    description: Stem plant with tiny round light-green leaves on thin stems; forms compact bright green bushes in the mid- and foreground.
+    layer: 0
+    generic: 0
+    standInId: 
+    standInReason: 
+    profiles:
+    - {fileID: 11400000, guid: 05a1ff2dd77f049ef9c93049247c3c42, type: 2}
+  - catalogId: plant.ribbon.generic
+    kind: 1
+    displayName: "\u5E36\u72C0\u8449\u6C34\u8349\uFF08\u901A\u7528\uFF09"
+    taxonGroup: plant.ribbon
+    description: Any tall plant with long ribbon or grass-like leaves, e.g. sagittaria subulata, crinum, other vallisneria.
+    layer: 3
+    generic: 1
+    standInId: plant.vallisneria
+    standInReason: "\u540C\u70BA\u5E36\u72C0\u9577\u8449\u7684\u5F8C\u666F\u8349\uFF0C\u4EE5\u82E6\u8349\u8FD1\u4F3C"
+    profiles: []
+  - catalogId: plant.rosette.generic
+    kind: 1
+    displayName: "\u84EE\u5EA7\u578B\u6C34\u8349\uFF08\u901A\u7528\uFF09"
+    taxonGroup: plant.rosette
+    description: Rosette plants rooted in the substrate with leaves growing from a central crown, e.g. cryptocoryne, amazon sword.
+    layer: 0
+    generic: 1
+    standInId: plant.vallisneria
+    standInReason: "\u76EE\u524D\u6C92\u6709\u84EE\u5EA7\u578B\u7684\u7DB2\u683C\uFF0C\u66AB\u4EE5\u540C\u6A23\u5F9E\u57FA\u90E8\u9577\u8449\u7684\u82E6\u8349\u8FD1\u4F3C\uFF08\u5916\u89C0\u5DEE\u7570\u5927\uFF09"
+    profiles: []
+  - catalogId: plant.rotala
+    kind: 1
+    displayName: "\u7D05\u8774\u8776"
+    taxonGroup: plant.stem.red
+    description: Stem plant with many small narrow leaves along upright stems; the tops turn pink to red under strong light; grows as dense bushes in the midground.
+    layer: 0
+    generic: 0
+    standInId: 
+    standInReason: 
+    profiles:
+    - {fileID: 11400000, guid: 48f5bc0274cc74e26ae6070e3a750a8e, type: 2}
+  - catalogId: plant.stem.green.generic
+    kind: 1
+    displayName: "\u7DA0\u8272\u6709\u8396\u8349\uFF08\u901A\u7528\uFF09"
+    taxonGroup: plant.stem.green
+    description: Any green stem plant, e.g. bacopa, hygrophila, limnophila, green ludwigia.
+    layer: 0
+    generic: 1
+    standInId: plant.pearl_weed
+    standInReason: "\u540C\u70BA\u7DA0\u8272\u7684\u6709\u8396\u8349\uFF0C\u4EE5\u73CD\u73E0\u8349\u8FD1\u4F3C"
+    profiles: []
+  - catalogId: plant.stem.red.generic
+    kind: 1
+    displayName: "\u7D05\u8272\u6709\u8396\u8349\uFF08\u901A\u7528\uFF09"
+    taxonGroup: plant.stem.red
+    description: Any red or pink stem plant, e.g. ludwigia, alternanthera, other rotala species.
+    layer: 0
+    generic: 1
+    standInId: plant.rotala
+    standInReason: "\u540C\u70BA\u7D05\u8272\u7CFB\u7684\u6709\u8396\u8349\uFF0C\u4EE5\u7D05\u8774\u8776\u8FD1\u4F3C"
+    profiles: []
+  - catalogId: plant.vallisneria
+    kind: 1
+    displayName: "\u82E6\u8349"
+    taxonGroup: plant.ribbon
+    description: Long thin ribbon-like bright green leaves growing from the base, often reaching and bending along the water surface; background plant.
+    layer: 3
+    generic: 0
+    standInId: 
+    standInReason: 
+    profiles:
+    - {fileID: 11400000, guid: efe7763ce7ef24666b472bb17b8b1c86, type: 2}
+  - catalogId: substrate.aquasoil.dark
+    kind: 3
+    displayName: "\u6C34\u8349\u6CE5\uFF08\u9ED1\uFF09"
+    taxonGroup: substrate.soil
+    description: Dark brown to black granular aquarium soil made of small round grains, typical of planted tanks.
+    layer: 0
+    generic: 0
+    standInId: 
+    standInReason: 
+    profiles:
+    - {fileID: 11400000, guid: 9904edd5c1e7b4c1397c13d33d7c6ddd, type: 2}
+  - catalogId: substrate.sand.light
+    kind: 3
+    displayName: "\u6DFA\u8272\u7D30\u7802"
+    taxonGroup: substrate.sand
+    description: Light beige to white fine sand with a smooth even surface.
+    layer: 0
+    generic: 0
+    standInId: 
+    standInReason: 
+    profiles:
+    - {fileID: 11400000, guid: 4427c0a2bf08f4f87821939afe4ac435, type: 2}

@@ -33,6 +33,9 @@ namespace Aquarium.Aquascape
         [SerializeField] private Mesh mesh;
         [SerializeField] private Material material;
 
+        [Header("照片重建的辨識資料（AQ-154；同一種材料的變體共用 catalogId）")]
+        [SerializeField] private Aquarium.Recognition.RecognitionInfo recognition;
+
         [Header("放置")]
         [Tooltip("放置時埋進底砂的比例（佔網格高度），真實造景的石頭與沉木都會埋一部分")]
         [Range(0f, 0.6f)] [SerializeField] private float buryFraction = 0.15f;
@@ -46,6 +49,8 @@ namespace Aquarium.Aquascape
         [SerializeField] private HardscapeObstacleBox[] obstacleBoxes = new HardscapeObstacleBox[0];
 
         public string DisplayName => displayName;
+        /// <summary>照片重建的辨識資料（AQ-154）。</summary>
+        public Aquarium.Recognition.RecognitionInfo Recognition => recognition;
         public HardscapeKind Kind => kind;
         public Mesh Mesh => mesh;
         public Material Material => material;

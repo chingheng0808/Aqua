@@ -43,6 +43,9 @@ namespace Aquarium.Plants
         [Tooltip("附生水草（AQ-75）：筆刷只種在造景物表面、沿表面法線生長，並跟著造景物移動")]
         [SerializeField] private bool epiphyte;
 
+        [Header("照片重建的辨識資料（AQ-154）")]
+        [SerializeField] private Aquarium.Recognition.RecognitionInfo recognition;
+
         [Header("外觀")]
         [Tooltip("程序產生的變體網格；每株隨機選一個")]
         [SerializeField] private Mesh[] variants = new Mesh[0];
@@ -90,6 +93,8 @@ namespace Aquarium.Plants
         [Min(0)] [SerializeField] private int yieldPerTrim = 1;
 
         public string DisplayName => displayName;
+        /// <summary>照片重建的辨識資料（AQ-154）：catalogId、類群、外觀描述與預設圖層。</summary>
+        public Aquarium.Recognition.RecognitionInfo Recognition => recognition;
         public PlantKind Kind => kind;
         public bool Epiphyte => epiphyte;
         public Mesh[] Variants => variants;

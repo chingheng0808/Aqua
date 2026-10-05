@@ -16,6 +16,11 @@ MonoBehaviour:
   kind: 0
   mesh: {fileID: 4300000, guid: e908b4ddb44df4637b7c13367e08bd55, type: 2}
   material: {fileID: 2100000, guid: 1d83452df70d546c9861eb57433a3fe8, type: 2}
+  recognition:
+    catalogId: hardscape.seiryu_stone
+    taxonGroup: hardscape.rock
+    description: Grey to blue-grey angular limestone rocks with sharp edges, rough faces and thin white veins (seiryu stone), often arranged in Iwagumi groups.
+    layer: 2
   buryFraction: 0.15
   scaleRange: {x: 0.5, y: 2}
   maxTilt: 35

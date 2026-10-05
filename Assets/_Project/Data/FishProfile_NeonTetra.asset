@@ -50,6 +50,15 @@ MonoBehaviour:
   foragePitch: 35
   clingSeconds: {x: 4, y: 12}
   clingPitch: 60
+  bodyHalfHeight: 0
+  tailReach: 0
+  maxPitch: 0
+  rigidFront: 0
+  recognition:
+    catalogId: fish.neon_tetra
+    taxonGroup: fish.tetra.small
+    description: Small slender tetra (about 3 cm) with an iridescent electric-blue stripe from the eye to the adipose fin and a red band on the lower rear half of the body; silvery belly; swims in tight schools in the middle of the tank.
+    layer: 0
   variation:
     size: 0.07
     speed: 0.05

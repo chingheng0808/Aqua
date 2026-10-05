@@ -16,6 +16,11 @@ MonoBehaviour:
   kind: 1
   mesh: {fileID: 4300000, guid: 889d43d6dfad0402a9a1c0ced5aa6160, type: 2}
   material: {fileID: 2100000, guid: b0a6403abaf7842f68112f6989307131, type: 2}
+  recognition:
+    catalogId: hardscape.spider_wood
+    taxonGroup: hardscape.wood.branch
+    description: Light-brown driftwood with many thin twisting branches that spread upward and outward like roots (spider wood).
+    layer: 2
   buryFraction: 0.1
   scaleRange: {x: 0.5, y: 2}
   maxTilt: 35

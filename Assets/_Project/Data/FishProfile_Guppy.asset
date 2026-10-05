@@ -50,6 +50,15 @@ MonoBehaviour:
   foragePitch: 35
   clingSeconds: {x: 4, y: 12}
   clingPitch: 60
+  bodyHalfHeight: 0
+  tailReach: 0
+  maxPitch: 0
+  rigidFront: 0
+  recognition:
+    catalogId: fish.guppy
+    taxonGroup: fish.livebearer
+    description: Small livebearer (3-5 cm). Males have large colorful fan-shaped tails (red, blue, yellow or patterned) and spotted bodies; females are larger and grey-olive with short tails; swims near the surface.
+    layer: 0
   variation:
     size: 0.1
     speed: 0.06

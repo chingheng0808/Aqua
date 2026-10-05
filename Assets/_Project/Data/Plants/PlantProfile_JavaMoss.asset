@@ -15,6 +15,11 @@ MonoBehaviour:
   displayName: "\u83AB\u7D72"
   kind: 3
   epiphyte: 1
+  recognition:
+    catalogId: plant.java_moss
+    taxonGroup: plant.moss
+    description: Dense dark green fluffy moss growing attached to driftwood or rocks in soft irregular clumps.
+    layer: 4
   variants:
   - {fileID: 4300000, guid: ace2702be2f16486693672d36a7f59be, type: 2}
   - {fileID: 4300000, guid: b03acbd3e053a4d0fa7f3c8a64c7dbb3, type: 2}

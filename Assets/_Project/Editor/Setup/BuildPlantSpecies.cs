@@ -1,6 +1,7 @@
 using System.Collections.Generic;
 using System.IO;
 using Aquarium.Plants;
+using Aquarium.Recognition;
 using UnityEditor;
 using UnityEngine;
 
@@ -57,6 +58,10 @@ namespace Aquarium.Editor.Setup
             /// <summary>造景調色盤的順序（小的在前）。</summary>
             public int Palette;
 
+            // 照片重建的辨識資料（AQ-154）：catalogId 與商品 id 相同；類群、英文外觀描述與推定位置的預設圖層。
+            public string TaxonGroup;
+            public string RecognitionDescription;
+            public RecognitionLayer Layer;
             // 商品（Build Shop Catalog）：id 是存檔的對應鍵，發布後不要改。
             public string ProductFile;
             public string ProductId;
@@ -78,6 +83,8 @@ namespace Aquarium.Editor.Setup
                 // 生長（AQ-131）：有莖草長得快，需要中等光照。修剪（AQ-133）：剪下頂芽當插枝。
                 GrowthHours = 120f, LightRequirement = 0.8f, NutrientRequirement = 0.05f,
                 TrimmableBelow = 0.15f, TrimmedImmaturity = 0.55f, Propagation = PlantPropagation.Cuttings,
+                TaxonGroup = "plant.stem.red", Layer = RecognitionLayer.Mid,
+                RecognitionDescription = "Stem plant with many small narrow leaves along upright stems; the tops turn pink to red under strong light; grows as dense bushes in the midground.",
                 ProductFile = "Product_Rotala", ProductId = "plant.rotala", ProductName = "紅蝴蝶（10 叢）",
                 ProductDescription = "中景的有莖草，葉片帶紅，成排種植時層次豐富。", Price = 150, Quantity = 10, MaxOwned = 400,
             },
@@ -90,6 +97,8 @@ namespace Aquarium.Editor.Setup
                 // 生長：耐陰。修剪：只剪短老葉，靠走莖自己蔓延，不產生插枝。
                 GrowthHours = 168f, LightRequirement = 0.6f, NutrientRequirement = 0.03f,
                 TrimmableBelow = 0.15f, TrimmedImmaturity = 0.4f, Propagation = PlantPropagation.None,
+                TaxonGroup = "plant.ribbon", Layer = RecognitionLayer.Back,
+                RecognitionDescription = "Long thin ribbon-like bright green leaves growing from the base, often reaching and bending along the water surface; background plant.",
                 ProductFile = "Product_Vallisneria", ProductId = "plant.vallisneria", ProductName = "苦草（5 叢）",
                 ProductDescription = "後景的帶狀長葉，隨水流大幅飄動。", Price = 120, Quantity = 5, MaxOwned = 150,
             },
@@ -102,6 +111,8 @@ namespace Aquarium.Editor.Setup
                 // 生長：需要強光與充足養分，標準燈只能勉強長。修剪：可以分株。
                 GrowthHours = 240f, LightRequirement = 1.2f, NutrientRequirement = 0.08f,
                 TrimmableBelow = 0.2f, TrimmedImmaturity = 0.5f, Propagation = PlantPropagation.Division,
+                TaxonGroup = "plant.carpet", Layer = RecognitionLayer.Front,
+                RecognitionDescription = "Very fine grass-like needle leaves forming a low dense lawn over the substrate in the foreground.",
                 ProductFile = "Product_Eleocharis", ProductId = "plant.eleocharis", ProductName = "牛毛氈（30 叢）",
                 ProductDescription = "前景草皮，細密的針狀葉鋪滿底砂。", Price = 180, Quantity = 30, MaxOwned = 3000,
             },
@@ -115,6 +126,8 @@ namespace Aquarium.Editor.Setup
                 // 生長：很耐陰，但長得慢。修剪：只是整形，碎片不另外計入庫存。
                 GrowthHours = 336f, LightRequirement = 0.3f, NutrientRequirement = 0.02f,
                 TrimmableBelow = 0.2f, TrimmedImmaturity = 0.5f, Propagation = PlantPropagation.None,
+                TaxonGroup = "plant.moss", Layer = RecognitionLayer.Host,
+                RecognitionDescription = "Dense dark green fluffy moss growing attached to driftwood or rocks in soft irregular clumps.",
                 ProductFile = "Product_JavaMoss", ProductId = "plant.java_moss", ProductName = "莫絲（10 團）",
                 ProductDescription = "附生水草，只能種在沉木與石頭表面。", Price = 100, Quantity = 10, MaxOwned = 300,
             },
@@ -127,6 +140,8 @@ namespace Aquarium.Editor.Setup
                 // 生長快、光照需求中等；修剪後可得插枝。
                 GrowthHours = 96f, LightRequirement = 0.7f, NutrientRequirement = 0.04f,
                 TrimmableBelow = 0.15f, TrimmedImmaturity = 0.5f, Propagation = PlantPropagation.Cuttings,
+                TaxonGroup = "plant.stem.green", Layer = RecognitionLayer.Mid,
+                RecognitionDescription = "Stem plant with tiny round light-green leaves on thin stems; forms compact bright green bushes in the mid- and foreground.",
                 ProductFile = "Product_PearlWeed", ProductId = "plant.pearl_weed", ProductName = "珍珠草（10 叢）",
                 ProductDescription = "葉片細小的亮綠色有莖草，長得快，適合中前景的過渡與修剪成草叢。", Price = 130, Quantity = 10, MaxOwned = 400,
             },
@@ -161,6 +176,7 @@ namespace Aquarium.Editor.Setup
             var profile = LoadOrCreate(spec.Path);
             var serialized = new SerializedObject(profile);
             serialized.FindProperty("displayName").stringValue = spec.DisplayName;
+            Recognition.RecognitionAuthoring.Write(serialized, spec.ProductId, spec.TaxonGroup, spec.RecognitionDescription, spec.Layer);
             serialized.FindProperty("kind").enumValueIndex = (int)spec.Kind;
             serialized.FindProperty("epiphyte").boolValue = spec.Epiphyte;
             switch (spec.Meshes)

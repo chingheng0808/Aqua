@@ -1,0 +1,258 @@
+{
+    "catalogVersion": "2026.10.1",
+    "items": [
+        {
+            "catalogId": "fish.catfish.bottom.generic",
+            "kind": "fish",
+            "name": "底棲小型魚（通用）",
+            "taxonGroup": "fish.catfish.bottom",
+            "description": "Any small bottom-dwelling catfish or loach, e.g. other corydoras species, otocinclus, kuhli loach.",
+            "layer": "mid",
+            "generic": true,
+            "standInId": "fish.corydoras",
+            "variants": 0
+        },
+        {
+            "catalogId": "fish.corydoras",
+            "kind": "fish",
+            "name": "青銅鼠魚",
+            "taxonGroup": "fish.catfish.bottom",
+            "description": "Small armored catfish (5-6 cm) with a bronze-green metallic body, rounded snout, short barbels and a down-turned mouth; rests and forages on the substrate in groups.",
+            "layer": "mid",
+            "generic": false,
+            "standInId": "",
+            "variants": 1
+        },
+        {
+            "catalogId": "fish.guppy",
+            "kind": "fish",
+            "name": "孔雀魚",
+            "taxonGroup": "fish.livebearer",
+            "description": "Small livebearer (3-5 cm). Males have large colorful fan-shaped tails (red, blue, yellow or patterned) and spotted bodies; females are larger and grey-olive with short tails; swims near the surface.",
+            "layer": "mid",
+            "generic": false,
+            "standInId": "",
+            "variants": 1
+        },
+        {
+            "catalogId": "fish.livebearer.generic",
+            "kind": "fish",
+            "name": "卵胎生魚（通用）",
+            "taxonGroup": "fish.livebearer",
+            "description": "Any livebearer such as platy, molly, endler or swordtail.",
+            "layer": "mid",
+            "generic": true,
+            "standInId": "fish.guppy",
+            "variants": 0
+        },
+        {
+            "catalogId": "fish.neon_tetra",
+            "kind": "fish",
+            "name": "燈科魚",
+            "taxonGroup": "fish.tetra.small",
+            "description": "Small slender tetra (about 3 cm) with an iridescent electric-blue stripe from the eye to the adipose fin and a red band on the lower rear half of the body; silvery belly; swims in tight schools in the middle of the tank.",
+            "layer": "mid",
+            "generic": false,
+            "standInId": "",
+            "variants": 1
+        },
+        {
+            "catalogId": "fish.tetra.small.generic",
+            "kind": "fish",
+            "name": "小型燈魚（通用）",
+            "taxonGroup": "fish.tetra.small",
+            "description": "Any small schooling tetra or rasbora (2-5 cm), e.g. cardinal tetra, rummy-nose tetra, ember tetra, harlequin rasbora.",
+            "layer": "mid",
+            "generic": true,
+            "standInId": "fish.neon_tetra",
+            "variants": 0
+        },
+        {
+            "catalogId": "hardscape.rock.generic",
+            "kind": "hardscape",
+            "name": "石頭（通用）",
+            "taxonGroup": "hardscape.rock",
+            "description": "Any rock or stone, e.g. dragon stone, lava rock, river stones, slate.",
+            "layer": "midBack",
+            "generic": true,
+            "standInId": "hardscape.seiryu_stone",
+            "variants": 0
+        },
+        {
+            "catalogId": "hardscape.seiryu_stone",
+            "kind": "hardscape",
+            "name": "青龍石",
+            "taxonGroup": "hardscape.rock",
+            "description": "Grey to blue-grey angular limestone rocks with sharp edges, rough faces and thin white veins (seiryu stone), often arranged in Iwagumi groups.",
+            "layer": "midBack",
+            "generic": false,
+            "standInId": "",
+            "variants": 4
+        },
+        {
+            "catalogId": "hardscape.spider_wood",
+            "kind": "hardscape",
+            "name": "杜鵑根",
+            "taxonGroup": "hardscape.wood.branch",
+            "description": "Light-brown driftwood with many thin twisting branches that spread upward and outward like roots (spider wood).",
+            "layer": "midBack",
+            "generic": false,
+            "standInId": "",
+            "variants": 3
+        },
+        {
+            "catalogId": "hardscape.wood.branch.generic",
+            "kind": "hardscape",
+            "name": "沉木（通用）",
+            "taxonGroup": "hardscape.wood.branch",
+            "description": "Any driftwood, e.g. manzanita, redmoor, root wood, branchy wood.",
+            "layer": "midBack",
+            "generic": true,
+            "standInId": "hardscape.spider_wood",
+            "variants": 0
+        },
+        {
+            "catalogId": "plant.carpet.generic",
+            "kind": "plant",
+            "name": "前景草皮（通用）",
+            "taxonGroup": "plant.carpet",
+            "description": "Any low carpeting foreground plant, e.g. monte carlo, dwarf hairgrass, glossostigma, dwarf sagittaria.",
+            "layer": "front",
+            "generic": true,
+            "standInId": "plant.eleocharis",
+            "variants": 0
+        },
+        {
+            "catalogId": "plant.eleocharis",
+            "kind": "plant",
+            "name": "牛毛氈",
+            "taxonGroup": "plant.carpet",
+            "description": "Very fine grass-like needle leaves forming a low dense lawn over the substrate in the foreground.",
+            "layer": "front",
+            "generic": false,
+            "standInId": "",
+            "variants": 1
+        },
+        {
+            "catalogId": "plant.epiphyte.generic",
+            "kind": "plant",
+            "name": "附生水草（通用）",
+            "taxonGroup": "plant.epiphyte",
+            "description": "Any plant attached to wood or rock, e.g. anubias, java fern, bucephalandra, other mosses.",
+            "layer": "host",
+            "generic": true,
+            "standInId": "plant.java_moss",
+            "variants": 0
+        },
+        {
+            "catalogId": "plant.java_moss",
+            "kind": "plant",
+            "name": "莫絲",
+            "taxonGroup": "plant.moss",
+            "description": "Dense dark green fluffy moss growing attached to driftwood or rocks in soft irregular clumps.",
+            "layer": "host",
+            "generic": false,
+            "standInId": "",
+            "variants": 1
+        },
+        {
+            "catalogId": "plant.pearl_weed",
+            "kind": "plant",
+            "name": "珍珠草",
+            "taxonGroup": "plant.stem.green",
+            "description": "Stem plant with tiny round light-green leaves on thin stems; forms compact bright green bushes in the mid- and foreground.",
+            "layer": "mid",
+            "generic": false,
+            "standInId": "",
+            "variants": 1
+        },
+        {
+            "catalogId": "plant.ribbon.generic",
+            "kind": "plant",
+            "name": "帶狀葉水草（通用）",
+            "taxonGroup": "plant.ribbon",
+            "description": "Any tall plant with long ribbon or grass-like leaves, e.g. sagittaria subulata, crinum, other vallisneria.",
+            "layer": "back",
+            "generic": true,
+            "standInId": "plant.vallisneria",
+            "variants": 0
+        },
+        {
+            "catalogId": "plant.rosette.generic",
+            "kind": "plant",
+            "name": "蓮座型水草（通用）",
+            "taxonGroup": "plant.rosette",
+            "description": "Rosette plants rooted in the substrate with leaves growing from a central crown, e.g. cryptocoryne, amazon sword.",
+            "layer": "mid",
+            "generic": true,
+            "standInId": "plant.vallisneria",
+            "variants": 0
+        },
+        {
+            "catalogId": "plant.rotala",
+            "kind": "plant",
+            "name": "紅蝴蝶",
+            "taxonGroup": "plant.stem.red",
+            "description": "Stem plant with many small narrow leaves along upright stems; the tops turn pink to red under strong light; grows as dense bushes in the midground.",
+            "layer": "mid",
+            "generic": false,
+            "standInId": "",
+            "variants": 1
+        },
+        {
+            "catalogId": "plant.stem.green.generic",
+            "kind": "plant",
+            "name": "綠色有莖草（通用）",
+            "taxonGroup": "plant.stem.green",
+            "description": "Any green stem plant, e.g. bacopa, hygrophila, limnophila, green ludwigia.",
+            "layer": "mid",
+            "generic": true,
+            "standInId": "plant.pearl_weed",
+            "variants": 0
+        },
+        {
+            "catalogId": "plant.stem.red.generic",
+            "kind": "plant",
+            "name": "紅色有莖草（通用）",
+            "taxonGroup": "plant.stem.red",
+            "description": "Any red or pink stem plant, e.g. ludwigia, alternanthera, other rotala species.",
+            "layer": "mid",
+            "generic": true,
+            "standInId": "plant.rotala",
+            "variants": 0
+        },
+        {
+            "catalogId": "plant.vallisneria",
+            "kind": "plant",
+            "name": "苦草",
+            "taxonGroup": "plant.ribbon",
+            "description": "Long thin ribbon-like bright green leaves growing from the base, often reaching and bending along the water surface; background plant.",
+            "layer": "back",
+            "generic": false,
+            "standInId": "",
+            "variants": 1
+        },
+        {
+            "catalogId": "substrate.aquasoil.dark",
+            "kind": "substrate",
+            "name": "水草泥（黑）",
+            "taxonGroup": "substrate.soil",
+            "description": "Dark brown to black granular aquarium soil made of small round grains, typical of planted tanks.",
+            "layer": "mid",
+            "generic": false,
+            "standInId": "",
+            "variants": 1
+        },
+        {
+            "catalogId": "substrate.sand.light",
+            "kind": "substrate",
+            "name": "淺色細砂",
+            "taxonGroup": "substrate.sand",
+            "description": "Light beige to white fine sand with a smooth even surface.",
+            "layer": "mid",
+            "generic": false,
+            "standInId": "",
+            "variants": 1
+        }
+    ]
+}

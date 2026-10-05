@@ -2,6 +2,7 @@ using System.Collections.Generic;
 using System.IO;
 using Aquarium.Aquascape;
 using Aquarium.Plants;
+using Aquarium.Recognition;
 using Unity.Mathematics;
 using UnityEditor;
 using UnityEngine;
@@ -28,6 +29,12 @@ namespace Aquarium.Editor.Setup
         internal const string SelectionRingPath = MaterialFolder + "/Aquascape_SelectionRing.mat";
         internal const int RockCount = 4;
         internal const int WoodCount = 3;
+
+        // 照片重建的辨識資料（AQ-154）：同一種材料的所有變體共用 catalogId（與商品 id 相同）。
+        internal const string RockCatalogId = "hardscape.seiryu_stone";
+        internal const string WoodCatalogId = "hardscape.spider_wood";
+        private const string RockDescription = "Grey to blue-grey angular limestone rocks with sharp edges, rough faces and thin white veins (seiryu stone), often arranged in Iwagumi groups.";
+        private const string WoodDescription = "Light-brown driftwood with many thin twisting branches that spread upward and outward like roots (spider wood).";
 
         internal static string RockProfilePath(int i) => $"{DataFolder}/Hardscape_SeiryuStone_{i}.asset";
         internal static string WoodProfilePath(int i) => $"{DataFolder}/Hardscape_SpiderWood_{i}.asset";
@@ -390,6 +397,10 @@ namespace Aquarium.Editor.Setup
             var serialized = new SerializedObject(profile);
             serialized.FindProperty("displayName").stringValue = displayName;
             serialized.FindProperty("kind").enumValueIndex = (int)kind;
+            if (kind == HardscapeKind.Wood)
+                Recognition.RecognitionAuthoring.Write(serialized, WoodCatalogId, "hardscape.wood.branch", WoodDescription, RecognitionLayer.MidBack);
+            else
+                Recognition.RecognitionAuthoring.Write(serialized, RockCatalogId, "hardscape.rock", RockDescription, RecognitionLayer.MidBack);
             serialized.FindProperty("mesh").objectReferenceValue = mesh;
             serialized.FindProperty("material").objectReferenceValue = material;
             serialized.FindProperty("buryFraction").floatValue = bury;
