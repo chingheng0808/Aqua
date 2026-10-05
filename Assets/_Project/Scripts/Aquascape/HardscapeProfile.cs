@@ -53,6 +53,11 @@ namespace Aquarium.Aquascape
         public Aquarium.Recognition.RecognitionInfo Recognition => recognition;
         public HardscapeKind Kind => kind;
         public Mesh Mesh => mesh;
+        /// <summary>
+        /// 素材的實際尺寸（公尺，未縮放的網格包圍盒）。照片重建的 sizeScale 是相對於這個尺寸的倍率（AQ-156）；
+        /// AQ-157 會改成在 Build Aquascape Assets 寫入的欄位。
+        /// </summary>
+        public Vector3 NominalSizeM => mesh != null ? mesh.bounds.size : Vector3.one * 0.1f;
         public Material Material => material;
         public float BuryFraction => buryFraction;
         public Vector2 ScaleRange => scaleRange;

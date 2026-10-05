@@ -1,0 +1,328 @@
+{
+  "schemaVersion": 1,
+  "sceneId": "invalid-units",
+  "seed": 482913,
+  "coordinateSystem": "tank-normalized-left-bottom-front",
+  "tank": {
+    "innerSizeM": {
+      "x": 90,
+      "y": 0.45,
+      "z": 0.45
+    },
+    "waterLevel01": 0.92
+  },
+  "substrate": {
+    "catalogId": "substrate.aquasoil.dark",
+    "frontDepthM": 0.03,
+    "backDepthM": 0.08
+  },
+  "lighting": {
+    "colorTempK": 7000,
+    "intensity01": 0.75
+  },
+  "water": {
+    "tannin01": 0.1,
+    "turbidity01": 0.05
+  },
+  "simulation": {
+    "initialState": "mature"
+  },
+  "fish": [
+    {
+      "catalogId": "fish.neon_tetra",
+      "count": 12,
+      "spawnRegion01": {
+        "center": {
+          "x": 0.52,
+          "y": 0.61,
+          "z": 0.5
+        },
+        "size": {
+          "x": 0.68,
+          "y": 0.38,
+          "z": 0.8
+        }
+      }
+    },
+    {
+      "catalogId": "fish.corydoras",
+      "count": 5,
+      "spawnRegion01": {
+        "center": {
+          "x": 0.5,
+          "y": 0.15,
+          "z": 0.45
+        },
+        "size": {
+          "x": 0.8,
+          "y": 0.2,
+          "z": 0.7
+        }
+      }
+    }
+  ],
+  "hardscape": [
+    {
+      "id": 1,
+      "catalogId": "hardscape.spider_wood",
+      "generatedAssetId": null,
+      "position01": {
+        "x": 0.48,
+        "y": 0,
+        "z": 0.55
+      },
+      "rotationDeg": {
+        "x": 0,
+        "y": 25,
+        "z": 0
+      },
+      "sizeScale": 1.2
+    },
+    {
+      "id": 2,
+      "catalogId": "hardscape.seiryu_stone",
+      "generatedAssetId": null,
+      "position01": {
+        "x": 0.24,
+        "y": 0,
+        "z": 0.42
+      },
+      "rotationDeg": {
+        "x": 0,
+        "y": -15,
+        "z": 0
+      },
+      "sizeScale": 1.4
+    },
+    {
+      "id": 3,
+      "catalogId": "hardscape.seiryu_stone",
+      "generatedAssetId": null,
+      "position01": {
+        "x": 0.72,
+        "y": 0,
+        "z": 0.38
+      },
+      "rotationDeg": {
+        "x": 0,
+        "y": 40,
+        "z": 0
+      },
+      "sizeScale": 1.0
+    }
+  ],
+  "plants": [
+    {
+      "catalogId": "plant.vallisneria",
+      "variant": 0,
+      "position01": {
+        "x": 0.1,
+        "y": 0,
+        "z": 0.86
+      },
+      "yawDeg": 0,
+      "scale": 1.0
+    },
+    {
+      "catalogId": "plant.vallisneria",
+      "variant": 1,
+      "position01": {
+        "x": 0.2,
+        "y": 0,
+        "z": 0.86
+      },
+      "yawDeg": 37,
+      "scale": 1.0
+    },
+    {
+      "catalogId": "plant.vallisneria",
+      "variant": 2,
+      "position01": {
+        "x": 0.3,
+        "y": 0,
+        "z": 0.86
+      },
+      "yawDeg": 74,
+      "scale": 1.0
+    },
+    {
+      "catalogId": "plant.vallisneria",
+      "variant": 0,
+      "position01": {
+        "x": 0.68,
+        "y": 0,
+        "z": 0.86
+      },
+      "yawDeg": 111,
+      "scale": 1.0
+    },
+    {
+      "catalogId": "plant.vallisneria",
+      "variant": 1,
+      "position01": {
+        "x": 0.8,
+        "y": 0,
+        "z": 0.86
+      },
+      "yawDeg": 148,
+      "scale": 1.0
+    },
+    {
+      "catalogId": "plant.vallisneria",
+      "variant": 2,
+      "position01": {
+        "x": 0.9,
+        "y": 0,
+        "z": 0.86
+      },
+      "yawDeg": 185,
+      "scale": 1.0
+    },
+    {
+      "catalogId": "plant.rotala",
+      "variant": 0,
+      "position01": {
+        "x": 0.12,
+        "y": 0,
+        "z": 0.62
+      },
+      "yawDeg": 0,
+      "scale": 0.95
+    },
+    {
+      "catalogId": "plant.rotala",
+      "variant": 1,
+      "position01": {
+        "x": 0.18,
+        "y": 0,
+        "z": 0.62
+      },
+      "yawDeg": 53,
+      "scale": 0.95
+    },
+    {
+      "catalogId": "plant.rotala",
+      "variant": 2,
+      "position01": {
+        "x": 0.82,
+        "y": 0,
+        "z": 0.62
+      },
+      "yawDeg": 106,
+      "scale": 0.95
+    },
+    {
+      "catalogId": "plant.rotala",
+      "variant": 3,
+      "position01": {
+        "x": 0.88,
+        "y": 0,
+        "z": 0.62
+      },
+      "yawDeg": 159,
+      "scale": 0.95
+    },
+    {
+      "catalogId": "plant.eleocharis",
+      "variant": 0,
+      "position01": {
+        "x": 0.3,
+        "y": 0,
+        "z": 0.14
+      },
+      "yawDeg": 0,
+      "scale": 1.0
+    },
+    {
+      "catalogId": "plant.eleocharis",
+      "variant": 1,
+      "position01": {
+        "x": 0.38,
+        "y": 0,
+        "z": 0.14
+      },
+      "yawDeg": 71,
+      "scale": 1.0
+    },
+    {
+      "catalogId": "plant.eleocharis",
+      "variant": 2,
+      "position01": {
+        "x": 0.46,
+        "y": 0,
+        "z": 0.14
+      },
+      "yawDeg": 142,
+      "scale": 1.0
+    },
+    {
+      "catalogId": "plant.eleocharis",
+      "variant": 3,
+      "position01": {
+        "x": 0.54,
+        "y": 0,
+        "z": 0.14
+      },
+      "yawDeg": 213,
+      "scale": 1.0
+    },
+    {
+      "catalogId": "plant.eleocharis",
+      "variant": 0,
+      "position01": {
+        "x": 0.62,
+        "y": 0,
+        "z": 0.14
+      },
+      "yawDeg": 284,
+      "scale": 1.0
+    },
+    {
+      "catalogId": "plant.eleocharis",
+      "variant": 1,
+      "position01": {
+        "x": 0.7,
+        "y": 0,
+        "z": 0.14
+      },
+      "yawDeg": 355,
+      "scale": 1.0
+    },
+    {
+      "catalogId": "plant.java_moss",
+      "variant": 0,
+      "position01": {
+        "x": 0.46,
+        "y": 0.2,
+        "z": 0.55
+      },
+      "yawDeg": 0,
+      "scale": 1.0,
+      "hostId": 1
+    },
+    {
+      "catalogId": "plant.java_moss",
+      "variant": 1,
+      "position01": {
+        "x": 0.5,
+        "y": 0.25,
+        "z": 0.55
+      },
+      "yawDeg": 90,
+      "scale": 0.9,
+      "hostId": 1
+    },
+    {
+      "catalogId": "plant.epiphyte.generic",
+      "variant": 0,
+      "position01": {
+        "x": 0.48,
+        "y": 0.2,
+        "z": 0.45
+      },
+      "yawDeg": 18,
+      "scale": 0.9,
+      "hostId": 1
+    }
+  ]
+}
