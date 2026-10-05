@@ -17,9 +17,10 @@ namespace Aquarium.Shop
         /// 2：加入委託進度（AQ-128）。3：魚的個體 ID、暱稱與入缸時間（AQ-126）。4：水草的生長進度（AQ-131，在造景資料中）。
         /// 5：相簿索引與攝影挑戰（AQ-130）。6：圖鑑（AQ-136）。
         /// 7：多魚缸（AQ-139）：上層欄位是目前使用的魚缸，其他魚缸的魚缸層資料在 tanks 中；金錢、委託、相簿、圖鑑屬於整個存檔。
+        /// 8：魚缸的燈光外觀（AQ-158，照片重建的色溫與亮度）；舊存檔為預設燈光。
         /// 舊版存檔照常載入：委託與挑戰從頭開始，沒有 ID 的魚補發 ID，水草視為成株，只有一座「魚缸 1」。
         /// </summary>
-        public const int CurrentVersion = 7;
+        public const int CurrentVersion = 8;
 
         public int version = CurrentVersion;
         public string savedAt;
@@ -31,6 +32,9 @@ namespace Aquarium.Shop
         public float hour = 10f;
         public float timeScale = 60f;
         public bool paused;
+        /// <summary>燈光外觀（版本 8，AQ-158）：白天色溫（0 = 日夜曲線原本的色溫）與強度倍率。</summary>
+        public float lampKelvin;
+        public float lampBrightness = 1f;
         public AquascapeLayout layout;
         /// <summary>死亡紀錄（AQ-122）；舊存檔沒有這個欄位時為空。</summary>
         public List<AquariumGame.DeathRecord> deaths = new List<AquariumGame.DeathRecord>();
@@ -61,6 +65,8 @@ namespace Aquarium.Shop
             public float hour = 10f;
             public float timeScale = 60f;
             public bool paused;
+            public float lampKelvin;
+            public float lampBrightness = 1f;
             public AquascapeLayout layout;
             public List<AquariumGame.DeathRecord> deaths = new List<AquariumGame.DeathRecord>();
         }
@@ -85,6 +91,7 @@ namespace Aquarium.Shop
             {
                 inventory = copy.inventory, fish = copy.fish, water = copy.water, elapsedHours = copy.elapsedHours,
                 hour = copy.hour, timeScale = copy.timeScale, paused = copy.paused, layout = copy.layout, deaths = copy.deaths,
+                lampKelvin = copy.lampKelvin, lampBrightness = copy.lampBrightness,
             };
         }
 
@@ -99,6 +106,8 @@ namespace Aquarium.Shop
             hour = copy.hour;
             timeScale = copy.timeScale;
             paused = copy.paused;
+            lampKelvin = copy.lampKelvin;
+            lampBrightness = copy.lampBrightness > 0f ? copy.lampBrightness : 1f;
             layout = copy.layout ?? new AquascapeLayout();
             deaths = copy.deaths ?? new List<AquariumGame.DeathRecord>();
         }
@@ -557,6 +566,8 @@ namespace Aquarium.Shop
                 data.hour = dayCycle.Hour;
                 data.timeScale = dayCycle.TimeScale;
                 data.paused = dayCycle.Paused;
+                data.lampKelvin = dayCycle.LampKelvin;
+                data.lampBrightness = dayCycle.LampBrightness;
             }
             if (operations != null) data.layout = AquascapeLayout.Capture(operations.HardscapeRoot, operations.Plants);
             // 多魚缸（AQ-139）。
@@ -636,7 +647,8 @@ namespace Aquarium.Shop
                 dayCycle.TimeScale = data.timeScale;
                 dayCycle.Paused = data.paused;
                 dayCycle.Hour = data.hour;
-                dayCycle.Apply();
+                // 燈光外觀（版本 8）：舊存檔沒有欄位時為預設（0, 1）；SetLampLook 會一併套用。
+                dayCycle.SetLampLook(data.lampKelvin, data.lampBrightness > 0f ? data.lampBrightness : 1f);
             }
 
             if (game != null)

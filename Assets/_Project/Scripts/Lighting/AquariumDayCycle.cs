@@ -107,6 +107,25 @@ namespace Aquarium.Lighting
 
         private float lampScale = 1f;
 
+        [Header("照片重建的燈光（AQ-158）")]
+        [Tooltip("白天燈光的色溫（K）；0 = 使用日夜曲線原本的色溫")]
+        [SerializeField] private float lampKelvin;
+        [Tooltip("燈光強度倍率（照片重建依照片的亮度設定）；1 = 不變")]
+        [Range(0.1f, 2f)] [SerializeField] private float lampBrightness = 1f;
+
+        /// <summary>白天燈光的色溫；0 = 日夜曲線原本的色溫。</summary>
+        public float LampKelvin => lampKelvin;
+        /// <summary>燈光強度倍率（與設備的 LampScale 相乘）。</summary>
+        public float LampBrightness => lampBrightness;
+
+        /// <summary>設定這座魚缸的燈光外觀（照片重建、讀檔）並立即套用；(0, 1) 為預設。</summary>
+        public void SetLampLook(float kelvin, float brightness)
+        {
+            lampKelvin = kelvin > 0f ? Mathf.Clamp(kelvin, 1500f, 20000f) : 0f;
+            lampBrightness = Mathf.Clamp(brightness, 0.1f, 2f);
+            Apply();
+        }
+
         public void ConfigureBackdrop(AquariumBackdrop panel)
         {
             backdrop = panel;
@@ -197,7 +216,9 @@ namespace Aquarium.Lighting
         public void Apply()
         {
             if (profile == null) return;
-            var state = profile.Evaluate(hour);
+            var state = lampKelvin > 0f || !Mathf.Approximately(lampBrightness, 1f)
+                ? profile.Evaluate(hour, lampKelvin, lampBrightness)
+                : profile.Evaluate(hour);
             State = state;
             if (backdrop != null) backdrop.SetLightLevel(state.Intensity);
             foreach (var lamp in lamps)

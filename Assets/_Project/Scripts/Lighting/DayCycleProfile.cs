@@ -100,6 +100,54 @@ namespace Aquarium.Lighting
             return state;
         }
 
+        /// <summary>
+        /// 白天開燈時段的代表時刻（照片重建的預覽使用）：最亮的關鍵通常是一段平台（例如 8～17 時），
+        /// 取最接近平台中點的關鍵，而不是平台的第一個關鍵（剛開燈、色溫還在變化）。
+        /// </summary>
+        public float PeakHour
+        {
+            get
+            {
+                if (keys.Count == 0) return 12f;
+                var best = float.MinValue;
+                foreach (var key in keys) best = Mathf.Max(best, key.intensity);
+                float first = -1f, last = -1f;
+                foreach (var key in keys)
+                {
+                    if (key.intensity < best - 1e-3f) continue;
+                    if (first < 0f) first = key.hour;
+                    last = key.hour;
+                }
+                var middle = (first + last) * 0.5f;
+                var hour = first;
+                foreach (var key in keys)
+                    if (key.intensity >= best - 1e-3f && Mathf.Abs(key.hour - middle) < Mathf.Abs(hour - middle)) hour = key.hour;
+                return hour;
+            }
+        }
+
+        /// <summary>燈具最亮時的色溫（白天燈光的色溫）。</summary>
+        public float PeakKelvin => Evaluate(PeakHour).Kelvin;
+
+        /// <summary>
+        /// 照片重建的燈光（AQ-158）：lampKelvin &gt; 0 時整條日夜曲線在 mired 空間平移，讓白天（最亮時刻）的色溫等於 lampKelvin，
+        /// 日出日落相對變暖的程度不變；brightness 乘在強度上。lampKelvin = 0、brightness = 1 時與 <see cref="Evaluate(float)"/> 相同。
+        /// </summary>
+        public DayCycleState Evaluate(float hour, float lampKelvin, float brightness)
+        {
+            var state = Evaluate(hour);
+            if (lampKelvin > 0f)
+            {
+                var mired = 1e6f / state.Kelvin + (1e6f / lampKelvin - 1e6f / PeakKelvin);
+                state.Kelvin = Mathf.Clamp(1e6f / Mathf.Max(mired, 1f), 1500f, 20000f);
+                var color = ColorTemperature.ToColor(state.Kelvin) * state.Tint;
+                var max = Mathf.Max(color.r, Mathf.Max(color.g, color.b));
+                state.LightColor = max > 1e-5f ? new Color(color.r / max, color.g / max, color.b / max, 1f) : Color.white;
+            }
+            if (!Mathf.Approximately(brightness, 1f)) state.Intensity *= Mathf.Max(0f, brightness);
+            return state;
+        }
+
         /// <summary>環境光：依燈具強度在熄燈與全亮之間內插。</summary>
         public Color AmbientFor(DayCycleState state) =>
             Color.Lerp(nightAmbient, dayAmbient, Mathf.Clamp01(state.Intensity));

@@ -35,6 +35,8 @@ namespace Aquarium.Reconstruction
         /// <summary>場景描述的底床是線性坡（指數 1、沒有起伏）。</summary>
         public const float SubstrateExponent = 1f;
         public AquascapeLayout Layout;
+        /// <summary>與 Layout.hardscape 對應的素材（水質的沉木量等使用）。</summary>
+        public List<HardscapeProfile> HardscapeProfiles = new List<HardscapeProfile>();
         public List<SceneFishSpawn> Fish = new List<SceneFishSpawn>();
         public SceneValidationReport Report;
 
@@ -203,6 +205,7 @@ namespace Aquarium.Reconstruction
                 var position = contact - Vector3.up * (host.Profile.BuryFraction * height);
                 host.LocalToWorld = Matrix4x4.TRS(position, Quaternion.Euler(host.Pose.Tilt.x, host.Pose.Yaw, host.Pose.Tilt.y), Vector3.one * host.Pose.Scale);
                 result.Layout.hardscape.Add(new AquascapeLayout.HardscapeEntry { profile = host.Profile.name, pose = host.Pose, id = item.id });
+                result.HardscapeProfiles.Add(host.Profile);
                 hosts[item.id] = host;
             }
             return hosts;
