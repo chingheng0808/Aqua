@@ -160,13 +160,13 @@ namespace Aquarium.Editor.Reconstruction
             other.InjectTank(tank);
             Require(Mathf.Approximately(other.lampKelvin, 6000f) && Mathf.Approximately(other.lampBrightness, 0.8f), "放回魚缸時燈光欄位遺失");
             var round = JsonUtility.FromJson<GameSaveData>(JsonUtility.ToJson(other));
-            Require(Mathf.Approximately(round.lampKelvin, 6000f) && round.version == GameSaveData.CurrentVersion && GameSaveData.CurrentVersion == 8, "存檔往返後燈光欄位遺失");
+            Require(Mathf.Approximately(round.lampKelvin, 6000f) && round.version == GameSaveData.CurrentVersion && GameSaveData.CurrentVersion >= 8, "存檔往返後燈光欄位遺失");
             // 版本 7 的存檔沒有燈光欄位：預設燈光。
             var old = JsonUtility.FromJson<GameSaveData>("{\"version\":7,\"money\":10,\"hour\":12}");
             Require(old.lampKelvin == 0f && Mathf.Approximately(old.lampBrightness, 1f), "舊存檔應為預設燈光");
             var oldTank = JsonUtility.FromJson<GameSaveData.TankState>("{\"hour\":12}");
             Require(Mathf.Approximately(oldTank.lampBrightness, 1f), "舊的魚缸資料應為預設燈光");
-            return "存檔版本 8 的燈光欄位在取出、放回、JSON 往返後都正確，舊存檔為預設燈光";
+            return "存檔（版本 8 起）的燈光欄位在取出、放回、JSON 往返後都正確，舊存檔為預設燈光";
         }
 
         private static void Require(bool condition, string message)

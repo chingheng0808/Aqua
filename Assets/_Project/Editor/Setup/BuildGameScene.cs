@@ -202,6 +202,9 @@ namespace Aquarium.Editor.Setup
             gameSave.SetCommissions(board);
             gameSave.SetAlbum(album);
             gameSave.SetEncyclopedia(encyclopedia);
+            // 底床（AQ-159）：每座魚缸的底床素材與坡度一起存讀，照片重建的匯入以辨識目錄找底床素材。
+            gameSave.SetSubstrate(Object.FindAnyObjectByType<Aquarium.Tank.SubstrateHeightfield>(),
+                AssetDatabase.LoadAssetAtPath<Aquarium.Recognition.RecognitionCatalog>(Recognition.BuildRecognitionCatalog.CatalogPath));
             // Esc 暫停選單（AQ-142）：繼續、設定、存檔、離開遊戲；先關閉開著的面板。
             shop.AddComponent<PauseMenuUI>().Configure(gameSave, dayCycle,
                 AssetDatabase.LoadAssetAtPath<InputActionAsset>(BuildAquascapeAssets.InputActionsPath), document);

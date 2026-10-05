@@ -68,11 +68,18 @@ namespace Aquarium.Aquascape
             if (field != null)
             {
                 var remap = new int[field.Species.Count];
+                // 只列出缸中有水草的物種：PlantField 清空後物種表仍保留，存檔內容才不會隨操作歷史而不同（AQ-159）。
+                var used = new bool[remap.Length];
+                for (var i = 0; i < field.Count; i++)
+                {
+                    var species = field[i].species;
+                    if (species >= 0 && species < used.Length) used[species] = true;
+                }
                 for (var i = 0; i < remap.Length; i++)
                 {
                     var profile = field.Species[i];
-                    remap[i] = profile != null ? layout.plantSpecies.Count : -1;
-                    if (profile != null) layout.plantSpecies.Add(profile.name);
+                    remap[i] = profile != null && used[i] ? layout.plantSpecies.Count : -1;
+                    if (profile != null && used[i]) layout.plantSpecies.Add(profile.name);
                 }
                 for (var i = 0; i < field.Count; i++)
                 {

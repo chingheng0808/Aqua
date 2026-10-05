@@ -4,7 +4,9 @@ using System.IO;
 using Aquarium.Aquascape;
 using Aquarium.Fish;
 using Aquarium.Lighting;
+using Aquarium.Recognition;
 using Aquarium.Simulation;
+using Aquarium.Tank;
 using UnityEngine;
 
 namespace Aquarium.Shop
@@ -18,9 +20,10 @@ namespace Aquarium.Shop
         /// 5：相簿索引與攝影挑戰（AQ-130）。6：圖鑑（AQ-136）。
         /// 7：多魚缸（AQ-139）：上層欄位是目前使用的魚缸，其他魚缸的魚缸層資料在 tanks 中；金錢、委託、相簿、圖鑑屬於整個存檔。
         /// 8：魚缸的燈光外觀（AQ-158，照片重建的色溫與亮度）；舊存檔為預設燈光。
+        /// 9：魚缸的底床（AQ-159，照片重建的底床素材與坡度）；舊存檔為場景原本的底床。
         /// 舊版存檔照常載入：委託與挑戰從頭開始，沒有 ID 的魚補發 ID，水草視為成株，只有一座「魚缸 1」。
         /// </summary>
-        public const int CurrentVersion = 8;
+        public const int CurrentVersion = 9;
 
         public int version = CurrentVersion;
         public string savedAt;
@@ -35,6 +38,12 @@ namespace Aquarium.Shop
         /// <summary>燈光外觀（版本 8，AQ-158）：白天色溫（0 = 日夜曲線原本的色溫）與強度倍率。</summary>
         public float lampKelvin;
         public float lampBrightness = 1f;
+        /// <summary>底床（版本 9，AQ-159）：素材的 catalogId 與高度場的坡度；substrateFront 為 0 代表舊存檔（使用場景原本的底床）。</summary>
+        public string substrateId;
+        public float substrateFront;
+        public float substrateBack;
+        public float substrateExponent;
+        public float substrateUndulation;
         public AquascapeLayout layout;
         /// <summary>死亡紀錄（AQ-122）；舊存檔沒有這個欄位時為空。</summary>
         public List<AquariumGame.DeathRecord> deaths = new List<AquariumGame.DeathRecord>();
@@ -67,6 +76,11 @@ namespace Aquarium.Shop
             public bool paused;
             public float lampKelvin;
             public float lampBrightness = 1f;
+            public string substrateId;
+            public float substrateFront;
+            public float substrateBack;
+            public float substrateExponent;
+            public float substrateUndulation;
             public AquascapeLayout layout;
             public List<AquariumGame.DeathRecord> deaths = new List<AquariumGame.DeathRecord>();
         }
@@ -92,6 +106,8 @@ namespace Aquarium.Shop
                 inventory = copy.inventory, fish = copy.fish, water = copy.water, elapsedHours = copy.elapsedHours,
                 hour = copy.hour, timeScale = copy.timeScale, paused = copy.paused, layout = copy.layout, deaths = copy.deaths,
                 lampKelvin = copy.lampKelvin, lampBrightness = copy.lampBrightness,
+                substrateId = copy.substrateId, substrateFront = copy.substrateFront, substrateBack = copy.substrateBack,
+                substrateExponent = copy.substrateExponent, substrateUndulation = copy.substrateUndulation,
             };
         }
 
@@ -108,6 +124,11 @@ namespace Aquarium.Shop
             paused = copy.paused;
             lampKelvin = copy.lampKelvin;
             lampBrightness = copy.lampBrightness > 0f ? copy.lampBrightness : 1f;
+            substrateId = copy.substrateId;
+            substrateFront = copy.substrateFront;
+            substrateBack = copy.substrateBack;
+            substrateExponent = copy.substrateExponent;
+            substrateUndulation = copy.substrateUndulation;
             layout = copy.layout ?? new AquascapeLayout();
             deaths = copy.deaths ?? new List<AquariumGame.DeathRecord>();
         }
@@ -168,6 +189,10 @@ namespace Aquarium.Shop
         [Tooltip("相簿（AQ-130）；留空時不存相簿")]
         [SerializeField] private PhotoAlbum album;
         [SerializeField] private Encyclopedia encyclopedia;
+        [Tooltip("底床（AQ-159）：每座魚缸的底床素材與坡度一起存讀；留空時不存")]
+        [SerializeField] private SubstrateHeightfield substrate;
+        [Tooltip("辨識目錄（AQ-159）：以 catalogId 找底床素材")]
+        [SerializeField] private RecognitionCatalog recognitionCatalog;
         [SerializeField] private string slot = DefaultSlot;
         [Tooltip("最後一次變動後等待多久才寫入（秒），合併連續操作")]
         [Min(0f)] [SerializeField] private float saveDelay = 1f;
@@ -183,6 +208,17 @@ namespace Aquarium.Shop
         private bool subscribed;
 
         public string FilePath => PathFor(slot);
+
+        // 照片重建（AQ-159）在這些系統上套用匯入的魚缸。
+        public AquariumGame Game => game;
+        public WaterQuality Quality => quality;
+        public AquariumDayCycle DayCycle => dayCycle;
+        public AquascapeOperations Operations => operations;
+        public SubstrateHeightfield Substrate => substrate;
+        public RecognitionCatalog RecognitionCatalog => recognitionCatalog;
+
+        /// <summary>目前底床素材的 catalogId（空字串 = 場景原本的底床）。</summary>
+        private string substrateId = string.Empty;
         public bool HasPendingChanges => dirty;
 
         public static string PathFor(string slotName) => Path.Combine(SaveSlots.Root, slotName + ".json");
@@ -225,6 +261,13 @@ namespace Aquarium.Shop
             mode = aquascapeMode;
             operations = aquascapeOperations;
             history = aquascapeHistory;
+        }
+
+        /// <summary>底床（AQ-159）一起存讀；catalog 用來以 catalogId 找底床素材。</summary>
+        public void SetSubstrate(SubstrateHeightfield heightfield, RecognitionCatalog catalog)
+        {
+            substrate = heightfield;
+            recognitionCatalog = catalog;
         }
 
         /// <summary>委託（AQ-128）一起存讀。</summary>
@@ -423,12 +466,22 @@ namespace Aquarium.Shop
             data.tankName = target.name;
             data.tanks = new List<GameSaveData.TankRecord>(tanks);
             target.state = null;
-            Apply(data);
-            if (game != null) game.SyncLivestock();
-            if (operations != null && operations.Stock is AquascapeStock stock) stock.SyncPlaced();
-            if (Application.isPlaying || Index != null) SaveNow();
+            ApplySynced(data, Application.isPlaying || Index != null);
             TanksChanged?.Invoke();
             return true;
+        }
+
+        /// <summary>
+        /// 原地套用一份存檔資料，再依缸中的魚與造景同步活體與造景的庫存；save 為 true 時立即存檔。
+        /// 切換魚缸、照片重建的匯入與還原（AQ-159）共用。
+        /// </summary>
+        public int ApplySynced(GameSaveData data, bool save)
+        {
+            var skipped = Apply(data);
+            if (game != null) game.SyncLivestock();
+            if (operations != null && operations.Stock is AquascapeStock stock) stock.SyncPlaced();
+            if (save) SaveNow();
+            return skipped;
         }
 
         /// <summary>新增一座空魚缸並切換過去。</summary>
@@ -569,6 +622,14 @@ namespace Aquarium.Shop
                 data.lampKelvin = dayCycle.LampKelvin;
                 data.lampBrightness = dayCycle.LampBrightness;
             }
+            if (substrate != null)
+            {
+                data.substrateId = substrateId;
+                data.substrateFront = substrate.FrontHeight;
+                data.substrateBack = substrate.BackHeight;
+                data.substrateExponent = substrate.SlopeExponent;
+                data.substrateUndulation = substrate.Undulation;
+            }
             if (operations != null) data.layout = AquascapeLayout.Capture(operations.HardscapeRoot, operations.Plants);
             // 多魚缸（AQ-139）。
             EnsureCurrentTank();
@@ -593,6 +654,8 @@ namespace Aquarium.Shop
         public int Apply(GameSaveData data)
         {
             var skipped = 0;
+            // 底床先套用：造景與水草的位置是貼在這座缸的底床上（AQ-159）。
+            ApplySubstrate(data);
             if (data.layout != null && operations != null)
             {
                 skipped += data.layout.Apply(mode != null ? mode.Catalog : null, operations.School, operations.HardscapeRoot, operations.Plants);
@@ -680,6 +743,26 @@ namespace Aquarium.Shop
             if (current == null) tanks.Insert(0, new GameSaveData.TankRecord { id = tankId, name = string.IsNullOrEmpty(data.tankName) ? GameSaveData.DefaultTankName : data.tankName });
             else current.state = null;
             return skipped;
+        }
+
+        /// <summary>
+        /// 底床（版本 9）：坡度與素材。舊存檔（substrateFront 為 0）使用起始狀態（場景原本）的底床，
+        /// 從照片重建的魚缸切回舊魚缸時底床也會恢復。坡度不變時不重建網格。
+        /// </summary>
+        private void ApplySubstrate(GameSaveData data)
+        {
+            if (substrate == null) return;
+            var source = data.substrateFront > 0f ? data : pristine != null && pristine.substrateFront > 0f ? pristine : null;
+            if (source == null) return;
+            if (!Mathf.Approximately(substrate.FrontHeight, source.substrateFront) || !Mathf.Approximately(substrate.BackHeight, source.substrateBack) ||
+                !Mathf.Approximately(substrate.SlopeExponent, source.substrateExponent) || !Mathf.Approximately(substrate.Undulation, source.substrateUndulation))
+                substrate.ConfigureSlope(source.substrateFront, source.substrateBack, source.substrateExponent, source.substrateUndulation);
+            substrateId = source.substrateId ?? string.Empty;
+            // 沒有指定素材時是場景原本的水草泥：清掉覆寫，回到材質本身的外觀。
+            var renderer = substrate.GetComponent<Renderer>();
+            var profile = !string.IsNullOrEmpty(substrateId) && recognitionCatalog != null ? recognitionCatalog.ResolveProfile<SubstrateProfile>(substrateId) : null;
+            if (profile != null) profile.ApplyTo(renderer);
+            else if (renderer != null) renderer.SetPropertyBlock(null);
         }
 
         /// <summary>寫入 JSON：先寫同目錄的暫存檔，再替換正式檔。</summary>
