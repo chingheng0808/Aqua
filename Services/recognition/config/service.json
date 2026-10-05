@@ -1,0 +1,14 @@
+{
+  "serviceVersion": "0.1.0",
+  "visionModel": "mock",
+  "promptVersion": "recognize-v1",
+  "catalogPath": "catalog/catalog-2026.10.1.json",
+  "devTokens": ["dev-token"],
+  "dailyLimitPerPlayer": 20,
+  "dailyBudgetUsd": 20.0,
+  "estimatedCostUsd": 0.02,
+  "maxUploadBytes": 8388608,
+  "maxLongEdgePx": 2048,
+  "modelTimeoutSeconds": 60.0,
+  "rectifiedLongEdgePx": 1600
+}

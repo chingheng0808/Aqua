@@ -1,0 +1,414 @@
+{
+  "$defs": {
+    "Box01": {
+      "additionalProperties": false,
+      "description": "已校正的缸內正規化座標：左下為原點、y 向上。",
+      "properties": {
+        "xMin": {
+          "maximum": 1.0,
+          "minimum": 0.0,
+          "title": "Xmin",
+          "type": "number"
+        },
+        "yMin": {
+          "maximum": 1.0,
+          "minimum": 0.0,
+          "title": "Ymin",
+          "type": "number"
+        },
+        "xMax": {
+          "maximum": 1.0,
+          "minimum": 0.0,
+          "title": "Xmax",
+          "type": "number"
+        },
+        "yMax": {
+          "maximum": 1.0,
+          "minimum": 0.0,
+          "title": "Ymax",
+          "type": "number"
+        }
+      },
+      "required": [
+        "xMin",
+        "yMin",
+        "xMax",
+        "yMax"
+      ],
+      "title": "Box01",
+      "type": "object"
+    },
+    "Candidate": {
+      "additionalProperties": false,
+      "properties": {
+        "catalogId": {
+          "title": "Catalogid",
+          "type": "string"
+        },
+        "confidence": {
+          "maximum": 1.0,
+          "minimum": 0.0,
+          "title": "Confidence",
+          "type": "number"
+        }
+      },
+      "required": [
+        "catalogId",
+        "confidence"
+      ],
+      "title": "Candidate",
+      "type": "object"
+    },
+    "CountEstimate": {
+      "additionalProperties": false,
+      "properties": {
+        "min": {
+          "minimum": 1,
+          "title": "Min",
+          "type": "integer"
+        },
+        "max": {
+          "minimum": 1,
+          "title": "Max",
+          "type": "integer"
+        },
+        "suggested": {
+          "minimum": 1,
+          "title": "Suggested",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "min",
+        "max",
+        "suggested"
+      ],
+      "title": "CountEstimate",
+      "type": "object"
+    },
+    "DraftInput": {
+      "additionalProperties": false,
+      "properties": {
+        "photoId": {
+          "title": "Photoid",
+          "type": "string"
+        },
+        "tankInnerSizeM": {
+          "$ref": "#/$defs/Vec3"
+        },
+        "frontCornersPx": {
+          "items": {
+            "items": {
+              "type": "number"
+            },
+            "type": "array"
+          },
+          "title": "Frontcornerspx",
+          "type": "array"
+        },
+        "waterLevel01": {
+          "title": "Waterlevel01",
+          "type": "number"
+        }
+      },
+      "required": [
+        "photoId",
+        "tankInnerSizeM",
+        "frontCornersPx",
+        "waterLevel01"
+      ],
+      "title": "DraftInput",
+      "type": "object"
+    },
+    "DraftItem": {
+      "additionalProperties": false,
+      "properties": {
+        "draftId": {
+          "title": "Draftid",
+          "type": "string"
+        },
+        "kind": {
+          "enum": [
+            "fish",
+            "plant",
+            "hardscape"
+          ],
+          "title": "Kind",
+          "type": "string"
+        },
+        "match": {
+          "enum": [
+            "identified",
+            "approximate",
+            "unknown"
+          ],
+          "title": "Match",
+          "type": "string"
+        },
+        "candidates": {
+          "items": {
+            "$ref": "#/$defs/Candidate"
+          },
+          "maxItems": 3,
+          "title": "Candidates",
+          "type": "array"
+        },
+        "countEstimate": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/CountEstimate"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "box01": {
+          "$ref": "#/$defs/Box01"
+        },
+        "layerHint": {
+          "anyOf": [
+            {
+              "enum": [
+                "front",
+                "mid",
+                "back"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Layerhint"
+        },
+        "attachedTo": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Attachedto"
+        }
+      },
+      "required": [
+        "draftId",
+        "kind",
+        "match",
+        "candidates",
+        "box01"
+      ],
+      "title": "DraftItem",
+      "type": "object"
+    },
+    "DraftWarning": {
+      "additionalProperties": false,
+      "properties": {
+        "code": {
+          "enum": [
+            "GLARE",
+            "BLUR",
+            "OCCLUSION",
+            "LOW_LIGHT"
+          ],
+          "title": "Code",
+          "type": "string"
+        },
+        "box01": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Box01"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        }
+      },
+      "required": [
+        "code"
+      ],
+      "title": "DraftWarning",
+      "type": "object"
+    },
+    "Look": {
+      "additionalProperties": false,
+      "properties": {
+        "colorTempK": {
+          "maximum": 20000,
+          "minimum": 1000,
+          "title": "Colortempk",
+          "type": "number"
+        },
+        "intensity01": {
+          "maximum": 1.0,
+          "minimum": 0.0,
+          "title": "Intensity01",
+          "type": "number"
+        },
+        "tannin01": {
+          "maximum": 1.0,
+          "minimum": 0.0,
+          "title": "Tannin01",
+          "type": "number"
+        },
+        "turbidity01": {
+          "maximum": 1.0,
+          "minimum": 0.0,
+          "title": "Turbidity01",
+          "type": "number"
+        }
+      },
+      "required": [
+        "colorTempK",
+        "intensity01",
+        "tannin01",
+        "turbidity01"
+      ],
+      "title": "Look",
+      "type": "object"
+    },
+    "Pipeline": {
+      "additionalProperties": false,
+      "properties": {
+        "serviceVersion": {
+          "title": "Serviceversion",
+          "type": "string"
+        },
+        "visionModel": {
+          "title": "Visionmodel",
+          "type": "string"
+        },
+        "promptVersion": {
+          "title": "Promptversion",
+          "type": "string"
+        },
+        "catalogVersion": {
+          "title": "Catalogversion",
+          "type": "string"
+        }
+      },
+      "required": [
+        "serviceVersion",
+        "visionModel",
+        "promptVersion",
+        "catalogVersion"
+      ],
+      "title": "Pipeline",
+      "type": "object"
+    },
+    "SubstrateDraft": {
+      "additionalProperties": false,
+      "properties": {
+        "candidates": {
+          "items": {
+            "$ref": "#/$defs/Candidate"
+          },
+          "maxItems": 3,
+          "minItems": 1,
+          "title": "Candidates",
+          "type": "array"
+        },
+        "frontDepthM": {
+          "maximum": 0.3,
+          "minimum": 0.0,
+          "title": "Frontdepthm",
+          "type": "number"
+        },
+        "backDepthM": {
+          "maximum": 0.3,
+          "minimum": 0.0,
+          "title": "Backdepthm",
+          "type": "number"
+        }
+      },
+      "required": [
+        "candidates",
+        "frontDepthM",
+        "backDepthM"
+      ],
+      "title": "SubstrateDraft",
+      "type": "object"
+    },
+    "Vec3": {
+      "additionalProperties": false,
+      "properties": {
+        "x": {
+          "title": "X",
+          "type": "number"
+        },
+        "y": {
+          "title": "Y",
+          "type": "number"
+        },
+        "z": {
+          "title": "Z",
+          "type": "number"
+        }
+      },
+      "required": [
+        "x",
+        "y",
+        "z"
+      ],
+      "title": "Vec3",
+      "type": "object"
+    }
+  },
+  "additionalProperties": false,
+  "properties": {
+    "draftVersion": {
+      "const": 1,
+      "default": 1,
+      "title": "Draftversion",
+      "type": "integer"
+    },
+    "revision": {
+      "default": 0,
+      "title": "Revision",
+      "type": "integer"
+    },
+    "pipeline": {
+      "$ref": "#/$defs/Pipeline"
+    },
+    "input": {
+      "$ref": "#/$defs/DraftInput"
+    },
+    "items": {
+      "items": {
+        "$ref": "#/$defs/DraftItem"
+      },
+      "title": "Items",
+      "type": "array"
+    },
+    "substrate": {
+      "$ref": "#/$defs/SubstrateDraft"
+    },
+    "look": {
+      "$ref": "#/$defs/Look"
+    },
+    "warnings": {
+      "items": {
+        "$ref": "#/$defs/DraftWarning"
+      },
+      "title": "Warnings",
+      "type": "array"
+    }
+  },
+  "required": [
+    "pipeline",
+    "input",
+    "items",
+    "substrate",
+    "look"
+  ],
+  "title": "SceneDraft",
+  "type": "object"
+}

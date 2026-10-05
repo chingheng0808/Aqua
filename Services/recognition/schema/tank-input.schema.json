@@ -1,0 +1,60 @@
+{
+  "$defs": {
+    "Vec3": {
+      "additionalProperties": false,
+      "properties": {
+        "x": {
+          "title": "X",
+          "type": "number"
+        },
+        "y": {
+          "title": "Y",
+          "type": "number"
+        },
+        "z": {
+          "title": "Z",
+          "type": "number"
+        }
+      },
+      "required": [
+        "x",
+        "y",
+        "z"
+      ],
+      "title": "Vec3",
+      "type": "object"
+    }
+  },
+  "additionalProperties": false,
+  "properties": {
+    "innerSizeM": {
+      "$ref": "#/$defs/Vec3"
+    },
+    "frontCornersPx": {
+      "description": "左上、右上、右下、左下（像素，y 向下）",
+      "items": {
+        "items": {
+          "type": "number"
+        },
+        "type": "array"
+      },
+      "maxItems": 4,
+      "minItems": 4,
+      "title": "Frontcornerspx",
+      "type": "array"
+    },
+    "waterLevel01": {
+      "maximum": 1.0,
+      "minimum": 0.3,
+      "title": "Waterlevel01",
+      "type": "number"
+    }
+  },
+  "required": [
+    "innerSizeM",
+    "frontCornersPx",
+    "waterLevel01"
+  ],
+  "title": "TankInput",
+  "type": "object"
+}

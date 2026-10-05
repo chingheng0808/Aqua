@@ -18,7 +18,7 @@
 - 可調整數值用 [SerializeField] 或 ScriptableObject 公開，方便在 Inspector 調整
 - 不修改 Assets/_Project/ 以外的檔案；需要新增套件時先告訴我
   - 已知例外：URP 設定資產位於 Assets/SourceFiles/Settings/，由「Aquarium/Setup/Configure URP」維護
-  - 已知例外：階段 9 的辨識服務（Python）放在 repo 根目錄的 Services/recognition/；其中 catalog/ 的目錄匯出檔由 Unity 選單產生
+  - 已知例外：階段 9 的辨識服務（Python）放在 repo 根目錄的 Services/recognition/；其中 catalog/ 的目錄匯出檔由 Unity 選單產生。修改服務後執行 `cd Services/recognition && .venv/bin/python -m pytest`（環境建立見該目錄的 README）
 - 無法用程式或 MCP 完成的設定，請列出我要手動操作的步驟
 - 批次刪除大量檔案會被權限機制擋下，這類一樣列出指令給我自己執行
 
