@@ -115,6 +115,7 @@ namespace Aquarium.Editor.Setup
             BuildTestFish.Run(swimBounds, fishCount, species, includeObstacle, shape);
             BuildLighting(materials);
             BuildCamera();
+            BindTankDimensions();
             BuildVolume();
             ConfigureEnvironment();
             var school = UnityEngine.Object.FindAnyObjectByType<Aquarium.Fish.FishSchool>();
@@ -256,6 +257,28 @@ namespace Aquarium.Editor.Setup
             // 魚的底部邊界暫時放在底砂最低點；跟隨高度場在 AQ-54 處理。
             bounds.Configure(new Vector3(TankWidth, TankHeight, TankDepth), GlassThickness, substrateHeight, WaterSurfaceGap);
             return bounds;
+        }
+
+        /// <summary>
+        /// 缸體尺寸（AQ-160）：在 Tank 上加 TankDimensions 並接上依尺寸擺放的物件；不改變任何物件，
+        /// 執行期換尺寸時以與這裡相同的公式重新擺放。
+        /// </summary>
+        private static void BindTankDimensions()
+        {
+            var tank = GameObject.Find("Tank");
+            var glass = tank.transform.Find("Glass");
+            var seams = tank.transform.Find("SiliconeSeams");
+            var seamBoxes = new Transform[seams.childCount];
+            for (var i = 0; i < seamBoxes.Length; i++) seamBoxes[i] = seams.GetChild(i);
+            var lighting = GameObject.Find("Lighting").transform;
+            var dimensions = tank.AddComponent<TankDimensions>();
+            dimensions.Bind(new Vector3(TankWidth, TankHeight, TankDepth), GlassThickness, WaterSurfaceGap, FixtureGap,
+                GameObject.Find("Room").transform.Find("Stand"),
+                glass.Find("Bottom"), glass.Find("Front"), glass.Find("Back"), glass.Find("Left"), glass.Find("Right"), seamBoxes,
+                tank.GetComponentInChildren<SubstrateHeightfield>(), tank.GetComponentInChildren<Aquarium.Water.WaterBody>(),
+                tank.transform.Find("WaterSurface"), tank.GetComponent<SwimBounds>(),
+                lighting.Find("Fixture"), new[] { lighting.Find("KeyLight_L"), lighting.Find("KeyLight_R") });
+            dimensions.AddFramed(Camera.main != null ? Camera.main.transform : null);
         }
 
         private static void BuildLighting(Materials materials)

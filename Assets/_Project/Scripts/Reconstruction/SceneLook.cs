@@ -58,7 +58,10 @@ namespace Aquarium.Reconstruction
             var load = 0f;
             foreach (var fish in build.Fish)
                 if (fish.Profile != null) load += fish.Profile.BodyLength * fish.Profile.LoadFactor / profile.referenceBodyLength;
-            inputs.FishLoad = load / profile.capacity;
+            // 承載量依缸的容積縮放（AQ-160），與遊戲中的 WaterQuality.Capacity 相同。
+            var inner = build.InnerSizeM;
+            var outer = new Vector3(inner.x + 0.016f, inner.y + 0.008f, inner.z + 0.016f);
+            inputs.FishLoad = load / (profile.capacity * Aquarium.Tank.TankDimensions.CapacityScaleFor(outer));
             inputs.PlantCover = Mathf.Clamp01(build.Layout.plants.Count / profile.plantCapacity);
             var wood = 0f;
             for (var i = 0; i < build.Layout.hardscape.Count && i < build.HardscapeProfiles.Count; i++)

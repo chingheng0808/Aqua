@@ -104,7 +104,7 @@ namespace Aquarium.Shop
             if (clock != null && clock.Profile != null)
             {
                 input.LoadBefore = clock.GatherInputs().FishLoad;
-                input.LoadPerFish = product.Fish.BodyLength * product.Fish.LoadFactor / clock.Profile.referenceBodyLength / clock.Profile.capacity;
+                input.LoadPerFish = product.Fish.BodyLength * product.Fish.LoadFactor / clock.Profile.referenceBodyLength / clock.Capacity;
             }
             if (school != null && school.SwimBounds != null)
             {

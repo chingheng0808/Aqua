@@ -120,6 +120,14 @@ namespace Aquarium.Editor.Setup
 
             BuildDayCycle(root.transform, grading);
             BuildBackdrop(root.transform, swim);
+            // 換缸體尺寸時觀賞攝影機的取景與背板跟著缸（AQ-160）。
+            var dimensions = Object.FindAnyObjectByType<Aquarium.Tank.TankDimensions>();
+            if (dimensions != null)
+            {
+                foreach (var cm in root.GetComponentsInChildren<CinemachineCamera>(true)) dimensions.AddFramed(cm.transform);
+                var backdrop = root.transform.Find("Backdrop");
+                if (backdrop != null) dimensions.AddPanel(backdrop);
+            }
 
             Debug.Log("[Aquarium] Build Showcase Scene：觀賞攝影機（正面觀賞、微距、跟拍、作品構圖）已建立；按 1／2／3／4／C 切換，F 換目標魚。");
             return root;

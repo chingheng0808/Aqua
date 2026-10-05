@@ -98,6 +98,13 @@ namespace Aquarium.Editor.Setup
             var stone = stoneObject.AddComponent<WaterFlowSource>();
             stone.Configure(WaterFlowSourceKind.AirStone, 0.075f, 0.04f, bounds.size.y * 1.1f);
             field.Configure(water, new[] { outlet, stone });
+            // 換缸體尺寸時出水口與打氣石依比例移動（AQ-160）。
+            var dimensions = Object.FindAnyObjectByType<TankDimensions>();
+            if (dimensions != null)
+            {
+                dimensions.AddAnchored(outletObject.transform);
+                dimensions.AddAnchored(stoneObject.transform);
+            }
             var bubbleObject = Child(root, "Bubbles");
             bubbleObject.SetActive(false);
             bubbleObject.AddComponent<BubbleEmitter>().Configure(field, stone, bubbles);

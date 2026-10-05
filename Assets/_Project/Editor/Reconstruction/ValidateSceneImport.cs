@@ -230,7 +230,7 @@ namespace Aquarium.Editor.Reconstruction
 
             // 已立即存檔：存檔檔案是版本 9，含底床與燈光。
             var written = JsonUtility.FromJson<GameSaveData>(File.ReadAllText(save.FilePath));
-            Require(written.version == 9 && Mathf.Approximately(written.substrateFront, 0.03f) && written.substrateId == "substrate.aquasoil.dark" &&
+            Require(written.version == GameSaveData.CurrentVersion && written.version >= 9 && Mathf.Approximately(written.substrateFront, 0.03f) && written.substrateId == "substrate.aquasoil.dark" &&
                     Mathf.Approximately(written.lampKelvin, 7000f) && written.fish.Count == 17, "套用後沒有立即存檔或存檔內容不正確");
             Require(Directory.GetFiles(root, SceneImporter.RestorePrefix + "*.json").Length == 1, "還原點應只有一份");
             return "合法範例完整套用（魚 17、造景 3、水草 19、附生 3、底床 3→8 cm 線性坡與水草泥、7000 K、單寧 0.1、圓桶過濾器與標準燈，庫存依缸中內容），並立即存檔";

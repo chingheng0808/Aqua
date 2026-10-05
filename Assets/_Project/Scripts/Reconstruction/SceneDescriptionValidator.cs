@@ -32,8 +32,6 @@ namespace Aquarium.Reconstruction
         /// <summary>燈具支援的色溫範圍；超出時夾在範圍內並發警告。</summary>
         public const float MinColorTempK = 4000f;
         public const float MaxColorTempK = 10000f;
-        /// <summary>WaterQualityProfile.capacity 對應的缸體水量（90×45×45 cm）。可變缸體尺寸（AQ-160）時承載量依水量比例縮放。</summary>
-        public const float ReferenceTankLiters = 0.9f * 0.45f * 0.45f * 1000f;
 
         /// <summary>讀取 JSON 並驗證內容；格式錯誤時 description 為 null。</summary>
         public static SceneValidationReport ValidateJson(string json, SceneValidationContext context, out AquariumSceneDescription description,
@@ -72,6 +70,20 @@ namespace Aquarium.Reconstruction
                         $"{size[axis]} 公尺不合理（{MinTankSizeM}～{MaxTankSizeM}）；尺寸的單位是公尺");
                     tankOk = false;
                 }
+            if (tankOk)
+            {
+                // 支援的缸體範圍（AQ-160，外部尺寸＝內部尺寸加玻璃）。
+                var outer = new Vector3(size.x + 0.016f, size.y + 0.008f, size.z + 0.016f);
+                var min = Aquarium.Tank.TankDimensions.MinOuterSize;
+                var max = Aquarium.Tank.TankDimensions.MaxOuterSize;
+                for (var axis = 0; axis < 3; axis++)
+                    if (outer[axis] < min[axis] - 1e-4f || outer[axis] > max[axis] + 1e-4f)
+                    {
+                        report.Error(SceneValidationReport.TankSizeUnsupported, $"tank.innerSizeM.{"xyz"[axis]}",
+                            $"{size[axis] * 100f:F0} cm 超出支援的缸體範圍（外部 {min[axis] * 100f:F0}～{max[axis] * 100f:F0} cm）");
+                        tankOk = false;
+                    }
+            }
             Range(report, "tank.waterLevel01", scene.tank.waterLevel01, 0.3f, 1f);
 
             // 底床
@@ -185,7 +197,10 @@ namespace Aquarium.Reconstruction
             if (species.Count == 0) return;
             var liters = tankOk ? scene.tank.innerSizeM.x * scene.tank.innerSizeM.y * scene.tank.innerSizeM.z * 1000f : 0f;
             var water = context.Water;
-            var capacity = water != null ? water.capacity * Mathf.Max(0.05f, liters / ReferenceTankLiters) : 0f;
+            var inner = scene.tank.innerSizeM;
+            var capacity = water != null && tankOk
+                ? water.capacity * Aquarium.Tank.TankDimensions.CapacityScaleFor(new Vector3(inner.x + 0.016f, inner.y + 0.008f, inner.z + 0.016f))
+                : 0f;
             float LoadOf(FishProfile p) => water != null && capacity > 0f ? p.BodyLength * p.LoadFactor / water.referenceBodyLength / capacity : 0f;
 
             var totalLoad = 0f;

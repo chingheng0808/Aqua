@@ -44,6 +44,7 @@ namespace Aquarium.Reconstruction
         public const string UnsupportedVersion = "UNSUPPORTED_VERSION";
         public const string OutOfRange = "OUT_OF_RANGE";
         public const string ImplausibleUnit = "IMPLAUSIBLE_UNIT";
+        public const string TankSizeUnsupported = "TANK_SIZE_UNSUPPORTED";
         public const string UnknownCatalogId = "UNKNOWN_CATALOG_ID";
         public const string WrongKind = "WRONG_KIND";
         public const string DuplicateId = "DUPLICATE_ID";

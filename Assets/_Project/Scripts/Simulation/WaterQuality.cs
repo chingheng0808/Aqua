@@ -29,6 +29,8 @@ namespace Aquarium.Simulation
         [SerializeField] private PlantField plants;
         [Tooltip("沉木所在的造景根物件；留空時計算場景中所有的沉木")]
         [SerializeField] private Transform hardscapeRoot;
+        [Tooltip("缸體尺寸（AQ-160）：承載量依容積相對 90×45×45 cm 的比例縮放；留空時為原本的承載量")]
+        [SerializeField] private Aquarium.Tank.TankDimensions dimensions;
 
         [Header("設備（AQ-114 依安裝的設備設定）")]
         [Range(0f, 1f)] [SerializeField] private float filtration = 0.6f;
@@ -58,6 +60,12 @@ namespace Aquarium.Simulation
         public float Filtration { get => filtration; set => filtration = Mathf.Clamp01(value); }
         public float Aeration { get => aeration; set => aeration = Mathf.Clamp01(value); }
         public float LightScale { get => lightScale; set => lightScale = Mathf.Clamp(value, 0f, 2f); }
+
+        /// <summary>缸體尺寸（AQ-160）。</summary>
+        public void SetDimensions(Aquarium.Tank.TankDimensions tank) => dimensions = tank;
+
+        /// <summary>這座缸的承載量（標準魚條數）：WaterQualityProfile.capacity 依容積比例縮放（原本的缸為 capacity）。</summary>
+        public float Capacity => profile != null ? profile.capacity * (dimensions != null ? dimensions.CapacityScale : 1f) : 1f;
 
         /// <summary>目前的水質；設定時夾在 0～1（除錯、讀檔、Dev 預設用）。</summary>
         public WaterQualityState State
@@ -181,7 +189,7 @@ namespace Aquarium.Simulation
         /// <summary>一條魚的生物負荷（體長相對於標準魚，已除以承載量）。</summary>
         private float LoadOf(FishHealth health) =>
             health.TryGetComponent<FishMotor>(out var motor) && motor.Profile != null
-                ? motor.BodyLength / profile.referenceBodyLength / profile.capacity
+                ? motor.BodyLength / profile.referenceBodyLength / Capacity
                 : 0f;
 
         /// <summary>水質被動作（餵食、換水、耗材、刷玻璃）改變時觸發（AQ-115）。</summary>
@@ -260,7 +268,7 @@ namespace Aquarium.Simulation
                         // 每條魚的實際體長（AQ-146 個體差異）。
                         load += motor.BodyLength * motor.Profile.LoadFactor / profile.referenceBodyLength;
                 }
-                inputs.FishLoad = load / profile.capacity;
+                inputs.FishLoad = load / Capacity;
             }
             if (plants != null) inputs.PlantCover = Mathf.Clamp01(plants.Count / profile.plantCapacity);
             var wood = 0f;

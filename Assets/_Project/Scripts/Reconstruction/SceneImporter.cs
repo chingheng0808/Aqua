@@ -4,6 +4,7 @@ using System.IO;
 using System.Text;
 using Aquarium.Fish;
 using Aquarium.Shop;
+using Aquarium.Tank;
 using UnityEngine;
 
 namespace Aquarium.Reconstruction
@@ -75,8 +76,8 @@ namespace Aquarium.Reconstruction
             SceneDescriptionValidator.ValidateJson(json, context, out description);
 
         /// <summary>
-        /// ② 預覽：在目前魚缸的位置建構（缸底中心取自底床高度場）。缸體尺寸與描述差異超過 5% 時，
-        /// 暫以目前的缸體尺寸建構並發警告（可變缸體尺寸見 AQ-160）。不修改場景。
+        /// ② 預覽：在目前魚缸的位置以照片的缸體尺寸建構（AQ-160：套用時缸體換成這個尺寸，缸底中心不變）。
+        /// 場景沒有 TankDimensions 時，以目前的缸體尺寸建構並在差異超過 5% 時發警告。不修改場景。
         /// </summary>
         public static SceneImportPreview BuildPreview(AquariumSceneDescription description, GameSave save, SceneValidationReport report)
         {
@@ -84,7 +85,16 @@ namespace Aquarium.Reconstruction
             if (description == null || !preview.Report.CanApply) return preview;
             var context = ContextFor(save);
             var bottom = Vector3.zero;
-            if (save != null && save.Substrate != null)
+            if (save != null && save.Dimensions != null)
+            {
+                // 照片的缸體尺寸（已由驗證確認在支援範圍內）；換算成外部尺寸再取回內部尺寸，與套用後的缸完全一致。
+                var dimensions = save.Dimensions;
+                var outer = TankDimensions.ClampOuter(dimensions.OuterFromInner(description.tank.innerSizeM));
+                var g = dimensions.GlassThickness;
+                description.tank.innerSizeM = new Vector3(outer.x - g * 2f, outer.y - g, outer.z - g * 2f);
+                bottom = dimensions.BottomCenter;
+            }
+            else if (save != null && save.Substrate != null)
             {
                 bottom = save.Substrate.transform.position;
                 var area = save.Substrate.Size;
@@ -207,6 +217,12 @@ namespace Aquarium.Reconstruction
                 substrateUndulation = 0f,
                 layout = build.Layout,
             };
+            var dims = save.Dimensions;
+            if (dims != null)
+            {
+                tank.tankSize = TankDimensions.ClampOuter(dims.OuterFromInner(scene.tank.innerSizeM));
+                tank.waterLevel = scene.tank.waterLevel01;
+            }
             var cycle = save.DayCycle;
             if (cycle != null && cycle.Profile != null) tank.hour = cycle.Profile.PeakHour;
 

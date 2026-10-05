@@ -203,6 +203,10 @@ namespace Aquarium.Editor.Setup
             gameSave.SetAlbum(album);
             gameSave.SetEncyclopedia(encyclopedia);
             // 底床（AQ-159）：每座魚缸的底床素材與坡度一起存讀，照片重建的匯入以辨識目錄找底床素材。
+            // 缸體尺寸（AQ-160）：每座魚缸的尺寸與水位一起存讀，承載量依容積縮放。
+            var dimensions = Object.FindAnyObjectByType<Aquarium.Tank.TankDimensions>();
+            gameSave.SetDimensions(dimensions);
+            waterQuality.SetDimensions(dimensions);
             gameSave.SetSubstrate(Object.FindAnyObjectByType<Aquarium.Tank.SubstrateHeightfield>(),
                 AssetDatabase.LoadAssetAtPath<Aquarium.Recognition.RecognitionCatalog>(Recognition.BuildRecognitionCatalog.CatalogPath));
             // Esc 暫停選單（AQ-142）：繼續、設定、存檔、離開遊戲；先關閉開著的面板。

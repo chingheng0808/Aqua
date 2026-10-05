@@ -21,9 +21,10 @@ namespace Aquarium.Shop
         /// 7：多魚缸（AQ-139）：上層欄位是目前使用的魚缸，其他魚缸的魚缸層資料在 tanks 中；金錢、委託、相簿、圖鑑屬於整個存檔。
         /// 8：魚缸的燈光外觀（AQ-158，照片重建的色溫與亮度）；舊存檔為預設燈光。
         /// 9：魚缸的底床（AQ-159，照片重建的底床素材與坡度）；舊存檔為場景原本的底床。
+        /// 10：魚缸的尺寸與水位（AQ-160）；舊存檔為場景原本的 90×45×45 cm。
         /// 舊版存檔照常載入：委託與挑戰從頭開始，沒有 ID 的魚補發 ID，水草視為成株，只有一座「魚缸 1」。
         /// </summary>
-        public const int CurrentVersion = 9;
+        public const int CurrentVersion = 10;
 
         public int version = CurrentVersion;
         public string savedAt;
@@ -44,6 +45,9 @@ namespace Aquarium.Shop
         public float substrateBack;
         public float substrateExponent;
         public float substrateUndulation;
+        /// <summary>缸體外部尺寸與水位（版本 10，AQ-160）；tankSize 為零代表舊存檔（使用場景原本的缸）。</summary>
+        public Vector3 tankSize;
+        public float waterLevel;
         public AquascapeLayout layout;
         /// <summary>死亡紀錄（AQ-122）；舊存檔沒有這個欄位時為空。</summary>
         public List<AquariumGame.DeathRecord> deaths = new List<AquariumGame.DeathRecord>();
@@ -81,6 +85,8 @@ namespace Aquarium.Shop
             public float substrateBack;
             public float substrateExponent;
             public float substrateUndulation;
+            public Vector3 tankSize;
+            public float waterLevel;
             public AquascapeLayout layout;
             public List<AquariumGame.DeathRecord> deaths = new List<AquariumGame.DeathRecord>();
         }
@@ -108,6 +114,7 @@ namespace Aquarium.Shop
                 lampKelvin = copy.lampKelvin, lampBrightness = copy.lampBrightness,
                 substrateId = copy.substrateId, substrateFront = copy.substrateFront, substrateBack = copy.substrateBack,
                 substrateExponent = copy.substrateExponent, substrateUndulation = copy.substrateUndulation,
+                tankSize = copy.tankSize, waterLevel = copy.waterLevel,
             };
         }
 
@@ -129,6 +136,8 @@ namespace Aquarium.Shop
             substrateBack = copy.substrateBack;
             substrateExponent = copy.substrateExponent;
             substrateUndulation = copy.substrateUndulation;
+            tankSize = copy.tankSize;
+            waterLevel = copy.waterLevel;
             layout = copy.layout ?? new AquascapeLayout();
             deaths = copy.deaths ?? new List<AquariumGame.DeathRecord>();
         }
@@ -193,6 +202,8 @@ namespace Aquarium.Shop
         [SerializeField] private SubstrateHeightfield substrate;
         [Tooltip("辨識目錄（AQ-159）：以 catalogId 找底床素材")]
         [SerializeField] private RecognitionCatalog recognitionCatalog;
+        [Tooltip("缸體尺寸（AQ-160）：每座魚缸的尺寸與水位一起存讀；留空時不存")]
+        [SerializeField] private TankDimensions dimensions;
         [SerializeField] private string slot = DefaultSlot;
         [Tooltip("最後一次變動後等待多久才寫入（秒），合併連續操作")]
         [Min(0f)] [SerializeField] private float saveDelay = 1f;
@@ -216,6 +227,10 @@ namespace Aquarium.Shop
         public AquascapeOperations Operations => operations;
         public SubstrateHeightfield Substrate => substrate;
         public RecognitionCatalog RecognitionCatalog => recognitionCatalog;
+        public TankDimensions Dimensions => dimensions;
+
+        /// <summary>缸體尺寸（AQ-160）一起存讀。</summary>
+        public void SetDimensions(TankDimensions tank) => dimensions = tank;
 
         /// <summary>目前底床素材的 catalogId（空字串 = 場景原本的底床）。</summary>
         private string substrateId = string.Empty;
@@ -622,6 +637,11 @@ namespace Aquarium.Shop
                 data.lampKelvin = dayCycle.LampKelvin;
                 data.lampBrightness = dayCycle.LampBrightness;
             }
+            if (dimensions != null)
+            {
+                data.tankSize = dimensions.OuterSize;
+                data.waterLevel = dimensions.WaterLevel01;
+            }
             if (substrate != null)
             {
                 data.substrateId = substrateId;
@@ -654,7 +674,8 @@ namespace Aquarium.Shop
         public int Apply(GameSaveData data)
         {
             var skipped = 0;
-            // 底床先套用：造景與水草的位置是貼在這座缸的底床上（AQ-159）。
+            // 缸體尺寸與底床先套用：造景與水草的位置是貼在這座缸的底床上（AQ-159、AQ-160）。
+            ApplyTankSize(data);
             ApplySubstrate(data);
             if (data.layout != null && operations != null)
             {
@@ -743,6 +764,15 @@ namespace Aquarium.Shop
             if (current == null) tanks.Insert(0, new GameSaveData.TankRecord { id = tankId, name = string.IsNullOrEmpty(data.tankName) ? GameSaveData.DefaultTankName : data.tankName });
             else current.state = null;
             return skipped;
+        }
+
+        /// <summary>缸體尺寸（版本 10）：舊存檔（tankSize 為零）使用起始狀態（場景原本）的缸。</summary>
+        private void ApplyTankSize(GameSaveData data)
+        {
+            if (dimensions == null) return;
+            var source = data.tankSize.sqrMagnitude > 0f ? data : pristine != null && pristine.tankSize.sqrMagnitude > 0f ? pristine : null;
+            if (source == null) return;
+            dimensions.Resize(source.tankSize, source.waterLevel);
         }
 
         /// <summary>
