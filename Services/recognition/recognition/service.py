@@ -146,8 +146,11 @@ def create_app(settings: Settings | None = None, model: VisionModel | None = Non
             )
             meta["status"] = 200
             meta["items"] = len(draft.items)
-            return {"draft": draft.model_dump(mode="json", exclude_none=True),
-                    "rectifiedPreview": base64.b64encode(rectified_jpeg).decode("ascii")}
+            # 嘗試次數、token 與成本放在標頭（評估腳本 AQ-163 使用；不影響回應本體的格式）。
+            headers = {"X-Recognition-Attempts": str(attempts), "X-Recognition-Cost-Usd": f"{actual_cost or 0.0:.6f}",
+                       "X-Recognition-Tokens": f"{meta.get('inputTokens', 0)},{meta.get('outputTokens', 0)}"}
+            return JSONResponse(content={"draft": draft.model_dump(mode="json", exclude_none=True),
+                                         "rectifiedPreview": base64.b64encode(rectified_jpeg).decode("ascii")}, headers=headers)
         except ServiceError as error:
             meta["status"] = error.status
             meta["code"] = error.code

@@ -32,3 +32,17 @@
 - `tags` 用來統計涵蓋的情境：`glare`（反光）、`schooling`（群游重疊）、`lowLight`（低光）、`nano`／`large`（小缸／大缸）、`blur`、`occlusion`。
 
 目標：20–30 張，涵蓋反光、群游、低光與不同缸型。
+
+## 批次評估（AQ-163）
+
+```bash
+cd Services/recognition
+.venv/bin/python -m eval.run_eval                                   # mock 模型：檢查流程與報告格式
+GEMINI_API_KEY=... .venv/bin/python -m eval.run_eval --model gemini   # 基準值；--model-id、--prompt 可比較其他模型或提示版本
+```
+
+- 服務在同一個程序內呼叫（FastAPI TestClient），驗證、重試與成本計算與正式服務相同；只評估 `license.evaluationUse` 為 true 的照片。
+- Gemini 的回應快取在 `eval/cache/`（不進 git），同一張照片、模型與提示重跑不會再花費。
+- 報告在 `eval/reports/<日期>-<模型>-<提示>.md` 與 `.json`，只有數值與照片名稱：
+  物種 Top-3 準確率（另計以類群通用項目部分正確）、標註的配對率、邊界框平均 IoU（同種類依 IoU 總和最大配對）、魚的數量誤差、圖層／附生正確率、
+  燈光與水色的平均絕對誤差、JSON 一次通過率、approximate／unknown 比例、**不支援的物種被標為 identified 的次數（必須為 0）**、每張成本、延遲 p50／p95、最常見的誤判。
