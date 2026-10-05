@@ -39,6 +39,8 @@ namespace Aquarium.Aquascape
         [Header("放置")]
         [Tooltip("放置時埋進底砂的比例（佔網格高度），真實造景的石頭與沉木都會埋一部分")]
         [Range(0f, 0.6f)] [SerializeField] private float buryFraction = 0.15f;
+        [Tooltip("素材的實際尺寸（公尺，未縮放的網格包圍盒），由 Build Aquascape Assets 寫入；照片重建的 sizeScale 以此為基準（AQ-157）")]
+        [SerializeField] private Vector3 nominalSizeM;
         [Tooltip("等比縮放的允許範圍")]
         [SerializeField] private Vector2 scaleRange = new Vector2(0.5f, 2f);
         [Tooltip("最大傾斜角（度）")]
@@ -54,10 +56,10 @@ namespace Aquarium.Aquascape
         public HardscapeKind Kind => kind;
         public Mesh Mesh => mesh;
         /// <summary>
-        /// 素材的實際尺寸（公尺，未縮放的網格包圍盒）。照片重建的 sizeScale 是相對於這個尺寸的倍率（AQ-156）；
-        /// AQ-157 會改成在 Build Aquascape Assets 寫入的欄位。
+        /// 素材的實際尺寸（公尺，未縮放的網格包圍盒）。照片重建的 sizeScale 是相對於這個尺寸的倍率（AQ-156、AQ-157）。
+        /// 由 Build Aquascape Assets 寫入；舊資產沒有這個值時以網格包圍盒計算。
         /// </summary>
-        public Vector3 NominalSizeM => mesh != null ? mesh.bounds.size : Vector3.one * 0.1f;
+        public Vector3 NominalSizeM => nominalSizeM.sqrMagnitude > 0f ? nominalSizeM : mesh != null ? mesh.bounds.size : Vector3.one * 0.1f;
         public Material Material => material;
         public float BuryFraction => buryFraction;
         public Vector2 ScaleRange => scaleRange;

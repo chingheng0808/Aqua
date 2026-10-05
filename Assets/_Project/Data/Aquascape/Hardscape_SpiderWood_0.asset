@@ -22,6 +22,7 @@ MonoBehaviour:
     description: Light-brown driftwood with many thin twisting branches that spread upward and outward like roots (spider wood).
     layer: 2
   buryFraction: 0.1
+  nominalSizeM: {x: 0.07211484, y: 0.18048045, z: 0.110376395}
   scaleRange: {x: 0.5, y: 2}
   maxTilt: 35
   obstacleBoxes:

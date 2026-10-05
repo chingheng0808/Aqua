@@ -404,6 +404,8 @@ namespace Aquarium.Editor.Setup
             serialized.FindProperty("mesh").objectReferenceValue = mesh;
             serialized.FindProperty("material").objectReferenceValue = material;
             serialized.FindProperty("buryFraction").floatValue = bury;
+            // 照片重建的 sizeScale 以實際尺寸為基準（AQ-157）。
+            serialized.FindProperty("nominalSizeM").vector3Value = mesh != null ? mesh.bounds.size : Vector3.zero;
             serialized.FindProperty("scaleRange").vector2Value = new Vector2(0.5f, 2f);
             serialized.FindProperty("maxTilt").floatValue = 35f;
             var list = serialized.FindProperty("obstacleBoxes");

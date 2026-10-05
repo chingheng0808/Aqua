@@ -22,6 +22,7 @@ MonoBehaviour:
     description: Grey to blue-grey angular limestone rocks with sharp edges, rough faces and thin white veins (seiryu stone), often arranged in Iwagumi groups.
     layer: 2
   buryFraction: 0.15
+  nominalSizeM: {x: 0.06620687, y: 0.089712754, z: 0.0687522}
   scaleRange: {x: 0.5, y: 2}
   maxTilt: 35
   obstacleBoxes:

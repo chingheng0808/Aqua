@@ -81,6 +81,32 @@ namespace Aquarium.Tank
             Rebuild();
         }
 
+        /// <summary>
+        /// 照片重建（AQ-157）：設定坡度與起伏並立即重建。場景描述的底床是前後厚度的線性內插（指數 1、沒有起伏），
+        /// 與 <see cref="SurfaceHeight"/> 一致。
+        /// </summary>
+        public void ConfigureSlope(float front, float back, float exponent, float undulationAmplitude)
+        {
+            frontHeight = Mathf.Max(0.005f, front);
+            backHeight = Mathf.Max(0.005f, back);
+            slopeExponent = Mathf.Clamp(exponent, 0.5f, 4f);
+            undulation = Mathf.Clamp(undulationAmplitude, 0f, 0.03f);
+            Rebuild();
+        }
+
+        public float SlopeExponent => slopeExponent;
+        public float Undulation => undulation;
+
+        /// <summary>
+        /// 沒有起伏時的表面高度（相對原點，公尺）：z01 為前（0）到後（1）的比例。與 <see cref="EvaluateHeight"/> 的坡度部分相同，
+        /// 照片重建在建構純資料時使用（不需要場景中的底床）。
+        /// </summary>
+        public static float SurfaceHeight(float front, float back, float exponent, float z01)
+        {
+            var h = Mathf.Max(0.005f, front) + (Mathf.Max(0.005f, back) - Mathf.Max(0.005f, front)) * Mathf.Pow(Mathf.Clamp01(z01), Mathf.Clamp(exponent, 0.5f, 4f));
+            return Mathf.Max(h, MinimumHeight);
+        }
+
         private void OnEnable()
         {
             if (!active.Contains(this)) active.Add(this);
