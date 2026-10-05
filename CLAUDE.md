@@ -12,7 +12,7 @@
 
 ## 必須遵守
 - URP Renderer Feature 一律使用 Render Graph API（RecordRenderGraph），禁止使用舊的 Execute() 與 cmd.Blit 寫法
-- 使用 Unity 6 API（例如 FindFirstObjectByType、Rigidbody.linearVelocity），不使用已淘汰的舊 API
+- 使用 Unity 6 API（例如 FindAnyObjectByType、Rigidbody.linearVelocity），不使用已淘汰的舊 API（Unity 6.6 起 FindFirstObjectByType 也已淘汰）
 - Shader 一律手寫 URP 相容的 HLSL（.shader / .hlsl），不產生 .shadergraph
 - 程式放在 Assets/_Project/，依 Scripts、Shaders、Editor、Art、Scenes、Data 分類；Runtime 與 Editor 使用各自的 asmdef
 - 可調整數值用 [SerializeField] 或 ScriptableObject 公開，方便在 Inspector 調整
@@ -45,6 +45,7 @@
 - `Aquarium/Setup/Build Commissions` — 產生／覆寫 Data/Commissions/ 下的首批委託 CommissionDefinition（換水、清澈的水、健康的魚、燈科魚群、紅蝴蝶草叢、展示級水族箱）與 CommissionCatalog；委託 id 是存檔的對應鍵，發布後不要改；覆寫既有資產並保留 GUID
 - `Aquarium/Build/Build macOS App` — 把 AquariumGame 建置成 Builds/macOS/<產品名稱>.app（AQ-141）：場景清單直接傳給 BuildPipeline，不修改 Build Settings、PlayerSettings；建置前檢查場景、編譯錯誤與水中光學 Renderer Feature 的 shader 引用；建置時 URP 會改寫 Assets/SourceFiles/Settings 的設定資產（shader 預篩選旗標、全域設定清單、預設 Volume 的元件預設值），建置後自動還原，不產生 git diff；Console 輸出大小、耗時與最大的資產。建置版與 Editor 共用 persistentDataPath（公司／產品名稱決定），存檔互通
 - `Aquarium/Recognition/Import Scene Description...`（AQ-159）— AquariumGame 的 Play 中選擇場景描述 JSON：驗證 → 列出報告 → 預覽摘要 → 確認後取代目前魚缸的內容（SceneImporter：先在存檔資料夾寫 restore-時間.json 還原點，只保留最近一份；任何一步失敗都回復；成功後立即存檔；匯入的內容直接成為擁有的物品，設備為標準燈與圓桶過濾器）；`Aquarium/Recognition/Restore Before Import` 以最近的還原點回到匯入前
+- `Aquarium/Recognition/Label Evaluation Photo`（AQ-155）— 評估照片的標註視窗：開啟 Services/recognition/eval/photos/ 的照片（不進 git），拖曳前玻璃四角與水位線、在透視校正預覽上拉出邊界框並選 catalogId、數量、圖層與附生，填使用許可與情境標籤，存成照片旁的 <名稱>.label.json（格式見 Services/recognition/eval/README.md）；`Aquarium/Validation/Validate Evaluation Set` 先以合成照片自我檢查，再列出缺少標註或許可、ID 或框不合法的照片並統計情境
 - `Aquarium/Game/Clear Saved Game` — 刪除目前使用中的存檔槽的存檔（槽保留），下次 Play 回到起始狀態（示範缸、5000 元、一盞標準燈）；`Aquarium/Game/Clear All Saved Games` 確認後刪除所有存檔槽、索引與損壞備份；Play 中都不可執行
 - `Aquarium/Aquascape/Clear Saved Layout` — 刪除造景存檔（persistentDataPath/Aquascape/layout.json），下次 Play 回到示範造景；Play 中不可執行
 - `Aquarium/Setup/Setup Stage 4 Atmosphere` — 在目前場景刪除並重建 Stage4_Atmosphere（流場、過濾器出水管、打氣石、氣泡、懸浮微粒、鼠魚翻土揚起的細砂），重套 Atmosphere_* 材質參數
@@ -58,7 +59,7 @@
 - `Aquarium/Setup/Build Plant Species` — 產生／覆寫 Data/Plants/ 下的水草 PlantProfile（規格表 Catalog：紅蝴蝶、苦草、牛毛氈、附生的莫絲、珍珠草）的所有欄位（含生長所需時數、光照與養分需求，以及修剪門檻、修剪後高度與繁殖方式：紅蝴蝶插枝、牛毛氈分株、苦草與莫絲只修剪），並建立共用材質 Art/Materials/Plant_Default.mat；自己調的數值請另存資產
 - `Aquarium/Setup/Import Fish Models` — 把 Art/Models/Fish/ 下的 FBX 轉成專案慣例的魚（主軸分析自動校正成頭 +Z、背 +Y，原點在包圍盒中心；推估魚鰭遮罩寫入 UV2.x；鏡像建模造成的反向繞向會自動翻正）：產生 Art/Meshes/Fish_<名稱>.asset、FishSwim 材質（頭尾範圍、同名貼圖）與 FishAppearance（已存在則保留）；重跑結果一致。每個模型可放同名的 <名稱>.fish.json 設定：finSubmeshes（直接標成魚鰭的子網格）、totalLength（全長，公尺）、headAxis／dorsalAxis（主軸分析判斷錯時指定來源座標的頭、背方向）、flipHead／flipDorsal；目前有 Corydoras（青銅鼠魚，由 GLB 以 Blender 轉成 FBX）
 - `Aquarium/Setup/Import Guppy Fish` — 以 Import Fish Models 的轉換處理 Art/Models/Guppy.fbx，產生 Guppy_Mesh 與 Guppy 材質、設定貼圖匯入，並把開啟中場景的 Fish_* 改用孔雀魚（不存檔）
-- `Aquarium/Validation/`（Validate Atmosphere、Fish Motor、Fish Navigation、Fish Responses、Fish Schooling、Neighbor Grid、Plant Sway、Plant Fish Interaction、Aquascape、Camera Modes、Day Cycle、Fish Skin、Fish Import、Shop、Fish Spawner、Water Quality、Game Save、Graphics Settings、Fish Feeding、Fish Death、Aquarium Rating、Commissions、Fish Inspection、Fish Identity、Plant Growth、Photo Mode、Photo Album、Stocking Advice、Plant Trimming、Audio Settings、Encyclopedia、Content Catalog、Save Slots、Tanks、Pause Menu、Fish Variation、Swim Style、Recognition Catalog、Scene Description、Scene Build、Scene Look、Scene Import、Tank Dimensions）與 `Aquarium/Setup/Validate Fish Flock`（10～200 魚各 60 秒的群游指標）— 停止 Play 後執行的固定步長驗證，結果輸出到 Console，不更動場景與資產
+- `Aquarium/Validation/`（Validate Atmosphere、Fish Motor、Fish Navigation、Fish Responses、Fish Schooling、Neighbor Grid、Plant Sway、Plant Fish Interaction、Aquascape、Camera Modes、Day Cycle、Fish Skin、Fish Import、Shop、Fish Spawner、Water Quality、Game Save、Graphics Settings、Fish Feeding、Fish Death、Aquarium Rating、Commissions、Fish Inspection、Fish Identity、Plant Growth、Photo Mode、Photo Album、Stocking Advice、Plant Trimming、Audio Settings、Encyclopedia、Content Catalog、Save Slots、Tanks、Pause Menu、Fish Variation、Swim Style、Recognition Catalog、Scene Description、Scene Build、Scene Look、Scene Import、Tank Dimensions、Evaluation Set）與 `Aquarium/Setup/Validate Fish Flock`（10～200 魚各 60 秒的群游指標）— 停止 Play 後執行的固定步長驗證，結果輸出到 Console，不更動場景與資產
 - `Aquarium/Capture Screenshot`（Cmd+Alt+S）— 擷取 Game 視窗，存到 Screenshots/ 並覆寫 latest.png
 - `Aquarium/Dev/Frame Limit/`（30 fps、60 fps、不限制）— 限制 Editor Play 模式的幀率，降低主機發熱；預設 60，存在 EditorPrefs（只在本機，不寫入 ProjectSettings），Play 中切換立即生效。量效能前先切到「不限制」（AquariumGame 中由遊戲內設定的幀率上限取代）
 

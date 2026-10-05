@@ -18,7 +18,7 @@ namespace Aquarium.Editor.Reconstruction
         [MenuItem(ImportPath)]
         private static void Import()
         {
-            var save = Object.FindFirstObjectByType<GameSave>();
+            var save = Object.FindAnyObjectByType<GameSave>();
             if (save == null)
             {
                 EditorUtility.DisplayDialog("匯入場景描述", "場景中沒有 GameSave；請在 AquariumGame 的 Play 中執行。", "確定");
@@ -47,7 +47,7 @@ namespace Aquarium.Editor.Reconstruction
         [MenuItem(RestorePath)]
         private static void RestoreLatest()
         {
-            var save = Object.FindFirstObjectByType<GameSave>();
+            var save = Object.FindAnyObjectByType<GameSave>();
             var restore = save != null ? SceneImporter.LatestRestorePoint(save) : null;
             if (restore == null)
             {

@@ -87,6 +87,108 @@ namespace Aquarium.Reconstruction
         };
 
         // ------------------------------------------------------------------
+        // 建構與寫出
+        // ------------------------------------------------------------------
+
+        public static JsonNode From(int value) => From((double)value);
+
+        public static JsonNode From(float value) => From((double)value);
+
+        /// <summary>陣列加入元素（回傳自己，方便串接）。</summary>
+        public JsonNode Add(JsonNode item)
+        {
+            Items.Add(item);
+            return this;
+        }
+
+        /// <summary>
+        /// 寫出 JSON：2 空白縮排、LF 換行；數字以 InvariantCulture 的最短往返格式（float 精度的值寫成 float 的 "R"，整數不帶小數點）。
+        /// 只有數字的短陣列（例如座標 [x, y]）寫在同一行。
+        /// </summary>
+        public string ToJson()
+        {
+            var builder = new StringBuilder();
+            Write(builder, 0);
+            return builder.Append('\n').ToString();
+        }
+
+        private void Write(StringBuilder builder, int depth)
+        {
+            switch (Kind)
+            {
+                case JsonKind.Null: builder.Append("null"); break;
+                case JsonKind.Bool: builder.Append(Bool ? "true" : "false"); break;
+                case JsonKind.Number: builder.Append(FormatNumber(Number)); break;
+                case JsonKind.String: WriteString(builder, String); break;
+                case JsonKind.Array:
+                    if (Items.Count == 0)
+                    {
+                        builder.Append("[]");
+                        break;
+                    }
+                    var inline = Items.Count <= 4 && Items.TrueForAll(i => i.Kind == JsonKind.Number);
+                    builder.Append('[');
+                    for (var i = 0; i < Items.Count; i++)
+                    {
+                        if (i > 0) builder.Append(inline ? ", " : ",");
+                        if (!inline) builder.Append('\n').Append(' ', (depth + 1) * 2);
+                        Items[i].Write(builder, depth + 1);
+                    }
+                    if (!inline) builder.Append('\n').Append(' ', depth * 2);
+                    builder.Append(']');
+                    break;
+                default:
+                    if (Members.Count == 0)
+                    {
+                        builder.Append("{}");
+                        break;
+                    }
+                    builder.Append('{');
+                    for (var i = 0; i < Members.Count; i++)
+                    {
+                        if (i > 0) builder.Append(',');
+                        builder.Append('\n').Append(' ', (depth + 1) * 2);
+                        WriteString(builder, Members[i].Key);
+                        builder.Append(": ");
+                        Members[i].Value.Write(builder, depth + 1);
+                    }
+                    builder.Append('\n').Append(' ', depth * 2).Append('}');
+                    break;
+            }
+        }
+
+        private static string FormatNumber(double value)
+        {
+            if (value == Math.Floor(value) && Math.Abs(value) < 1e15) return ((long)value).ToString(CultureInfo.InvariantCulture);
+            var single = (float)value;
+            // 原本就是 float 精度的值（Unity 端寫入的）以 float 的最短格式寫出，不出現 0.10000000149 這類尾數。
+            return single == value || Math.Abs(single - value) < 1e-9 * Math.Max(1.0, Math.Abs(value))
+                ? single.ToString("R", CultureInfo.InvariantCulture)
+                : value.ToString("R", CultureInfo.InvariantCulture);
+        }
+
+        private static void WriteString(StringBuilder builder, string value)
+        {
+            builder.Append('"');
+            foreach (var c in value ?? string.Empty)
+            {
+                switch (c)
+                {
+                    case '"': builder.Append("\\\""); break;
+                    case '\\': builder.Append("\\\\"); break;
+                    case '\n': builder.Append("\\n"); break;
+                    case '\r': builder.Append("\\r"); break;
+                    case '\t': builder.Append("\\t"); break;
+                    default:
+                        if (c < 0x20) builder.Append("\\u").Append(((int)c).ToString("x4"));
+                        else builder.Append(c);
+                        break;
+                }
+            }
+            builder.Append('"');
+        }
+
+        // ------------------------------------------------------------------
         // 解析
         // ------------------------------------------------------------------
 
