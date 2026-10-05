@@ -60,6 +60,8 @@ namespace Aquarium.Plants
         [Header("擺放")]
         [Tooltip("筆刷撒點時與其他水草根部的最小距離（公尺）")]
         [Min(0.001f)] [SerializeField] private float minSpacing = 0.02f;
+        [Tooltip("照片重建（AQ-166）：一平方公尺種幾叢；0 = 由 minSpacing 推算（叢距約 1.6 倍間距）")]
+        [Min(0f)] [SerializeField] private float clumpsPerSquareMeter;
 
         [Header("擺動")]
         [Tooltip("0 = 完全順著水流彎、1 = 幾乎不動")]
@@ -103,6 +105,8 @@ namespace Aquarium.Plants
         public Color TintA => tintA;
         public Color TintB => tintB;
         public float MinSpacing => minSpacing;
+        /// <summary>照片重建依框的面積換算叢數用的密度（叢／平方公尺）。</summary>
+        public float ClumpsPerSquareMeter => clumpsPerSquareMeter > 0f ? clumpsPerSquareMeter : 1f / Mathf.Pow(Mathf.Max(0.002f, minSpacing) * 1.6f, 2f);
         public float Stiffness => stiffness;
         public float MaxBendDegrees => maxBendDegrees;
         public float Flutter => flutter;

@@ -1,0 +1,68 @@
+{
+  "draftVersion": 1,
+  "revision": 0,
+  "pipeline": {
+    "serviceVersion": "0.1.0",
+    "visionModel": "gemini-3.8-flash",
+    "promptVersion": "recognize-v1",
+    "catalogVersion": "2026.10.1"
+  },
+  "input": {
+    "photoId": "local-7f3a2c",
+    "tankInnerSizeM": { "x": 0.9, "y": 0.45, "z": 0.45 },
+    "frontCornersPx": [[112, 80], [1820, 76], [1834, 990], [104, 996]],
+    "waterLevel01": 0.92
+  },
+  "items": [
+    {
+      "draftId": "f1",
+      "kind": "fish",
+      "match": "identified",
+      "candidates": [
+        { "catalogId": "fish.neon_tetra", "confidence": 0.62 },
+        { "catalogId": "fish.tetra.small.generic", "confidence": 0.31 }
+      ],
+      "countEstimate": { "min": 15, "max": 25, "suggested": 20 },
+      "box01": { "xMin": 0.18, "yMin": 0.42, "xMax": 0.86, "yMax": 0.8 }
+    },
+    {
+      "draftId": "h1",
+      "kind": "hardscape",
+      "match": "approximate",
+      "candidates": [{ "catalogId": "hardscape.wood.branch.generic", "confidence": 0.55 }],
+      "box01": { "xMin": 0.3, "yMin": 0.08, "xMax": 0.66, "yMax": 0.62 },
+      "layerHint": "mid"
+    },
+    {
+      "draftId": "p1",
+      "kind": "plant",
+      "match": "approximate",
+      "candidates": [{ "catalogId": "plant.epiphyte.generic", "confidence": 0.81 }],
+      "box01": { "xMin": 0.44, "yMin": 0.2, "xMax": 0.52, "yMax": 0.3 },
+      "attachedTo": "h1"
+    },
+    {
+      "draftId": "p2",
+      "kind": "plant",
+      "match": "identified",
+      "candidates": [{ "catalogId": "plant.vallisneria", "confidence": 0.7 }],
+      "box01": { "xMin": 0.05, "yMin": 0.08, "xMax": 0.25, "yMax": 0.7 }
+    },
+    {
+      "draftId": "u1",
+      "kind": "plant",
+      "match": "unknown",
+      "candidates": [],
+      "box01": { "xMin": 0.7, "yMin": 0.08, "xMax": 0.9, "yMax": 0.3 },
+      "layerHint": "front",
+      "review": { "status": "ignored" }
+    }
+  ],
+  "substrate": {
+    "candidates": [{ "catalogId": "substrate.aquasoil.dark", "confidence": 0.7 }],
+    "frontDepthM": 0.03,
+    "backDepthM": 0.08
+  },
+  "look": { "colorTempK": 7000, "intensity01": 0.75, "tannin01": 0.1, "turbidity01": 0.05 },
+  "warnings": [{ "code": "GLARE", "box01": { "xMin": 0.7, "yMin": 0.6, "xMax": 0.95, "yMax": 0.9 } }]
+}

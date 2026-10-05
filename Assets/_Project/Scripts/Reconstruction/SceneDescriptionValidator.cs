@@ -45,6 +45,7 @@ namespace Aquarium.Reconstruction
 
         public static void Validate(AquariumSceneDescription scene, SceneValidationContext context, SceneValidationReport report)
         {
+            substitutedReported = new HashSet<string>();
             var catalog = context?.Catalog;
             if (catalog == null)
             {
@@ -228,6 +229,9 @@ namespace Aquarium.Reconstruction
             }
         }
 
+        /// <summary>替代品只在第一次出現時列出（照片重建的水草一種可能有數百叢）。</summary>
+        [System.ThreadStatic] private static HashSet<string> substitutedReported;
+
         private static RecognitionCatalog.Entry Catalog(SceneValidationReport report, RecognitionCatalog catalog, string path, string id, RecognitionKind kind)
         {
             if (string.IsNullOrEmpty(id) || !catalog.TryGet(id, out var entry))
@@ -245,7 +249,7 @@ namespace Aquarium.Reconstruction
                 report.Error(SceneValidationReport.UnknownCatalogId, path, $"「{id}」的替代素材 {entry.standInId} 不存在");
                 return null;
             }
-            if (substituted)
+            if (substituted && (substitutedReported == null || substitutedReported.Add(id)))
                 report.Info(SceneValidationReport.Substituted, path, $"{entry.displayName}以「{concrete.displayName}」替代：{entry.standInReason}");
             return concrete;
         }
