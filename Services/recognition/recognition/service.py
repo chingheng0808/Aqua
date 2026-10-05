@@ -40,6 +40,8 @@ class ServiceError(Exception):
 def create_model(settings: Settings) -> VisionModel:
     if settings.visionModel == "mock":
         return MockVisionModel()
+    if settings.visionModel != "gemini":
+        raise ValueError(f"未知的 visionModel：{settings.visionModel}（mock 或 gemini）")
     # AQ-162：Gemini 模型（模型 ID 寫在設定檔）。
     from .models.gemini import GeminiVisionModel  # noqa: PLC0415
 

@@ -8,6 +8,9 @@ from .schemas import ModelOutput
 
 
 def validate_output(raw: dict, catalog: Catalog) -> tuple[ModelOutput | None, list[str]]:
+    # 模型層已判定格式錯誤（例如回應不是 JSON）：原因直接交給重試的提示。
+    if isinstance(raw, dict) and "_error" in raw:
+        return None, [str(raw["_error"])]
     try:
         output = ModelOutput.model_validate(raw)
     except ValidationError as error:

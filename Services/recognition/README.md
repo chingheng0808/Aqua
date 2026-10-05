@@ -52,6 +52,29 @@ curl -H "Authorization: Bearer dev-token" \
 4. 呼叫視覺模型（`config/service.json` 的 `visionModel`；`mock` 不連網、依照片雜湊回傳固定結果），以 Pydantic schema 與目錄 ID 驗證；不合格時附上錯誤重試一次。
 5. 回傳草稿與校正預覽圖。
 
+## Gemini（AQ-162）
+
+```bash
+export GEMINI_API_KEY=...            # 付費方案的金鑰；只放環境變數，不寫進 repo
+AQ_VISION_MODEL=gemini AQ_DEV_TOKENS=dev-token .venv/bin/uvicorn recognition.service:main --factory --port 8080
+```
+
+| 設定（config/service.json） | 說明 |
+| --- | --- |
+| `visionModel` | `mock`（不連網）或 `gemini`；環境變數 `AQ_VISION_MODEL` 可覆寫 |
+| `geminiModelId` | 模型 ID（預設 `gemini-3.8-flash`）；環境變數 `AQ_GEMINI_MODEL_ID` 可覆寫 |
+| `promptVersion` | 提示檔 `prompts/<版本>.md`，版本寫入 `pipeline.promptVersion` |
+| `inputUsdPerMTok`、`outputUsdPerMTok` | 價格（美元／百萬 token），以 Gemini API 價格頁為準；Gemini 3.8 Flash 自 2027-01-01 起調價為兩倍時更新 |
+| `estimatedCostUsd` | 每次呼叫預扣的成本，呼叫後以實際 token 數結算 |
+| `dailyLimitPerPlayer`、`dailyBudgetUsd` | 每位玩家每日次數、全域每日預算 |
+
+**一律使用付費方案**：免費方案的輸入會被用於改善 Google 的產品，不得用於玩家照片。
+
+模型以結構化輸出回傳 `box_2d`（`[ymin, xmin, ymax, xmax]`、0–1000、y 向下），服務轉成 `box01` 後做後處理：
+反光（GLARE）、模糊（BLUR）、遮擋（OCCLUSION）區域內的項目信心值 ×0.7；只有一個低信心（< 0.5）候選的 `identified` 與類群通用項目一律降為 `approximate`。
+輸出不合格（ID 不在目錄、種類不符、不是 JSON…）時把錯誤附在提示中重試一次，仍不合格回傳 502。
+測試以 `tests/replays/` 的錄製回應重播，不連網。
+
 ## 隱私
 
 - 照片只在記憶體中處理，回應後即丟棄；日誌只記錄中繼資料（大小、尺寸、是否有 EXIF、耗時、狀態碼、token 用量），測試確認日誌不含影像或權杖。

@@ -7,7 +7,8 @@ from pathlib import Path
 
 from pydantic import BaseModel, Field
 
-ROOT = Path(__file__).resolve().parent.parent
+# 服務的根目錄（config、catalog、prompts 所在處）：以套件安裝（容器）時由 AQ_ROOT 指定。
+ROOT = Path(os.environ.get("AQ_ROOT", Path(__file__).resolve().parent.parent))
 
 
 class Settings(BaseModel):
@@ -24,6 +25,10 @@ class Settings(BaseModel):
     maxLongEdgePx: int = 2048
     modelTimeoutSeconds: float = 60.0
     rectifiedLongEdgePx: int = 1600
+    # Gemini（AQ-162）：模型 ID 與價格（美元／百萬 token，以 Gemini API 價格頁為準）。金鑰只放環境變數 GEMINI_API_KEY。
+    geminiModelId: str = "gemini-3.8-flash"
+    inputUsdPerMTok: float = 0.5
+    outputUsdPerMTok: float = 3.0
 
     @property
     def catalog_file(self) -> Path:
@@ -39,6 +44,8 @@ def load_settings(path: Path | None = None) -> Settings:
         data["devTokens"] = [t.strip() for t in tokens.split(",") if t.strip()]
     if model := os.environ.get("AQ_VISION_MODEL"):
         data["visionModel"] = model
+    if model_id := os.environ.get("AQ_GEMINI_MODEL_ID"):
+        data["geminiModelId"] = model_id
     if limit := os.environ.get("AQ_DAILY_LIMIT"):
         data["dailyLimitPerPlayer"] = int(limit)
     if budget := os.environ.get("AQ_DAILY_BUDGET_USD"):

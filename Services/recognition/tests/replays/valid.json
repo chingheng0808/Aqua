@@ -1,0 +1,21 @@
+{
+  "items": [
+    {"draftId": "f1", "kind": "fish", "match": "identified",
+     "candidates": [{"catalogId": "fish.neon_tetra", "confidence": 0.62}, {"catalogId": "fish.tetra.small.generic", "confidence": 0.3}],
+     "countEstimate": {"min": 15, "max": 25, "suggested": 20}, "box_2d": [200, 180, 580, 860]},
+    {"draftId": "h1", "kind": "hardscape", "match": "approximate",
+     "candidates": [{"catalogId": "hardscape.wood.branch.generic", "confidence": 0.55}],
+     "box_2d": [380, 300, 920, 660], "layerHint": "mid"},
+    {"draftId": "p1", "kind": "plant", "match": "approximate",
+     "candidates": [{"catalogId": "plant.epiphyte.generic", "confidence": 0.81}],
+     "box_2d": [700, 440, 800, 520], "attachedTo": "h1"},
+    {"draftId": "p2", "kind": "plant", "match": "identified",
+     "candidates": [{"catalogId": "plant.rotala", "confidence": 0.4}],
+     "box_2d": [300, 60, 900, 250], "layerHint": "back"},
+    {"draftId": "u1", "kind": "fish", "match": "unknown", "candidates": [],
+     "countEstimate": {"min": 1, "max": 1, "suggested": 1}, "box_2d": [100, 600, 300, 800]}
+  ],
+  "substrate": {"candidates": [{"catalogId": "substrate.aquasoil.dark", "confidence": 0.7}], "frontDepthM": 0.03, "backDepthM": 0.08},
+  "look": {"colorTempK": 7000, "intensity01": 0.75, "tannin01": 0.1, "turbidity01": 0.05},
+  "warnings": [{"code": "GLARE", "box_2d": [100, 700, 400, 950]}]
+}

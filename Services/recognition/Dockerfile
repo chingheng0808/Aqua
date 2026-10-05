@@ -5,7 +5,8 @@ COPY pyproject.toml ./
 COPY recognition ./recognition
 COPY config ./config
 COPY catalog ./catalog
+COPY prompts ./prompts
 RUN pip install --no-cache-dir .
-ENV PYTHONUNBUFFERED=1
+ENV PYTHONUNBUFFERED=1 AQ_ROOT=/app
 EXPOSE 8080
 CMD ["uvicorn", "recognition.service:main", "--factory", "--host", "0.0.0.0", "--port", "8080"]
