@@ -29,6 +29,7 @@ MonoBehaviour:
   tintA: {r: 1, g: 1, b: 1, a: 1}
   tintB: {r: 0.88, g: 0.95, b: 0.8, a: 1}
   minSpacing: 0.025
+  clumpsPerSquareMeter: 0
   stiffness: 0.15
   maxBendDegrees: 70
   flutter: 0.35
