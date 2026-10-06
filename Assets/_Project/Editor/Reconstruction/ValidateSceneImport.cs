@@ -25,7 +25,7 @@ namespace Aquarium.Editor.Reconstruction
     /// </summary>
     public static class ValidateSceneImport
     {
-        private sealed class ImportRig : IDisposable
+        internal sealed class ImportRig : IDisposable
         {
             public readonly ValidateGameSave.Rig Rig;
             public readonly SubstrateHeightfield Substrate;

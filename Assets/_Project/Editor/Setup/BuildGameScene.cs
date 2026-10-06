@@ -216,9 +216,30 @@ namespace Aquarium.Editor.Setup
             shop.AddComponent<SaveSlotUI>().Configure(gameSave, shop.GetComponent<ShopUI>(), shop.GetComponent<EncyclopediaUI>(),
                 AssetDatabase.LoadAssetAtPath<InputActionAsset>(BuildAquascapeAssets.InputActionsPath), document);
 
+            // 照片重建（AQ-164～170）：左上角「照片重建」，服務設定預設為 mock（不連網，回傳範例草稿）。
+            shop.AddComponent<Aquarium.Reconstruction.UI.PhotoReconstructionUI>().Configure(gameSave, document.panelSettings, SaveReconstructionService(),
+                AssetDatabase.LoadAssetAtPath<InputActionAsset>(BuildAquascapeAssets.InputActionsPath));
+
             Debug.Log("[AQ-110] 水質模型已加入（" + WaterQualityProfilePath + "）。");
             Debug.Log("[AQ-108] Build Game Scene：遊戲狀態與商店 UI 已建立；Play 後按 B 開啟商店。");
             return root;
+        }
+
+        internal const string ReconstructionServicePath = "Assets/_Project/Data/Reconstruction/ReconstructionService.asset";
+
+        /// <summary>照片重建的服務設定：只在不存在時建立（網址與 mock 開關之後在 Inspector 調整，重建場景不覆蓋）。</summary>
+        private static Aquarium.Reconstruction.ReconstructionServiceSettings SaveReconstructionService()
+        {
+            var settings = AssetDatabase.LoadAssetAtPath<Aquarium.Reconstruction.ReconstructionServiceSettings>(ReconstructionServicePath);
+            if (settings != null) return settings;
+            System.IO.Directory.CreateDirectory(System.IO.Path.GetDirectoryName(ReconstructionServicePath));
+            settings = ScriptableObject.CreateInstance<Aquarium.Reconstruction.ReconstructionServiceSettings>();
+            var serialized = new SerializedObject(settings);
+            serialized.FindProperty("mockDraft").objectReferenceValue =
+                AssetDatabase.LoadAssetAtPath<TextAsset>("Assets/_Project/Data/SceneDescriptions/Examples/draft-example.json");
+            serialized.ApplyModifiedPropertiesWithoutUndo();
+            AssetDatabase.CreateAsset(settings, ReconstructionServicePath);
+            return settings;
         }
 
         /// <summary>水質參數（AQ-110）：每次重設成程式中的預設值，重跑結果一致；自己調的數值請另存資產。</summary>

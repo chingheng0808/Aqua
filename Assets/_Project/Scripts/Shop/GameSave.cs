@@ -220,6 +220,12 @@ namespace Aquarium.Shop
 
         public string FilePath => PathFor(slot);
 
+        /// <summary>
+        /// 暫停存檔（AQ-170 照片重建的預覽）：預覽在目前的缸上原地顯示，暫停期間自動存檔、定期存檔與結束時的存檔都略過，
+        /// 磁碟上的存檔維持預覽前的內容；結束預覽時還原或正式套用。
+        /// </summary>
+        public bool SavingSuspended { get; set; }
+
         // 照片重建（AQ-159）在這些系統上套用匯入的魚缸。
         public AquariumGame Game => game;
         public WaterQuality Quality => quality;
@@ -332,7 +338,7 @@ namespace Aquarium.Shop
 
         private void OnQuitting()
         {
-            if (Application.isPlaying && isActiveAndEnabled) SaveNow();
+            if (Application.isPlaying && isActiveAndEnabled && !SavingSuspended) SaveNow();
         }
 
         private void Start()
@@ -568,6 +574,7 @@ namespace Aquarium.Shop
 
         public void SaveNow()
         {
+            if (SavingSuspended) return;
             dirty = false;
             lastSave = Time.unscaledTime;
             try

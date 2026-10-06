@@ -198,7 +198,7 @@ namespace Aquarium.Reconstruction
         }
 
         /// <summary>匯入的魚缸層資料：設備、魚、成熟的水質、燈光、底床與造景；活體與造景的庫存在套用後依缸中內容同步。</summary>
-        private static GameSaveData.TankState TankStateFor(SceneImportPreview preview, GameSave save, GameSaveData current)
+        internal static GameSaveData.TankState TankStateFor(SceneImportPreview preview, GameSave save, GameSaveData current)
         {
             var scene = preview.Description;
             var build = preview.Build;
