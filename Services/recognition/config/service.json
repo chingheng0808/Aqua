@@ -2,7 +2,7 @@
   "serviceVersion": "0.1.0",
   "visionModel": "mock",
   "promptVersion": "recognize-v1",
-  "catalogPath": "catalog/catalog-2026.10.1.json",
+  "catalogPath": "catalog/catalog-2026.10.2.json",
   "devTokens": [
     "dev-token"
   ],

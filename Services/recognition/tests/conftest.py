@@ -67,7 +67,7 @@ def client(settings) -> TestClient:
     return build_client(settings)
 
 
-def post(client: TestClient, photo: bytes, tank: str | None = None, catalog_version: str = "2026.10.1", token: str | None = TOKEN):
+def post(client: TestClient, photo: bytes, tank: str | None = None, catalog_version: str = "2026.10.2", token: str | None = TOKEN):
     headers = {"Authorization": f"Bearer {token}"} if token else {}
     return client.post("/v1/recognize", headers=headers,
                        files={"photo": ("tank.jpg", photo, "image/jpeg")},

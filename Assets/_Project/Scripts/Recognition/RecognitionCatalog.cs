@@ -34,7 +34,7 @@ namespace Aquarium.Recognition
         }
 
         [Tooltip("目錄版本（YYYY.MM.序號）；辨識服務與 SceneDraft 以此確認雙方的目錄一致")]
-        [SerializeField] private string catalogVersion = "2026.10.1";
+        [SerializeField] private string catalogVersion = "2026.10.2";
         [SerializeField] private Entry[] entries = Array.Empty<Entry>();
 
         [NonSerialized] private Dictionary<string, Entry> lookup;

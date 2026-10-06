@@ -24,7 +24,7 @@ namespace Aquarium.Editor.Recognition
     public static class BuildRecognitionCatalog
     {
         /// <summary>目錄版本（YYYY.MM.序號）。</summary>
-        internal const string Version = "2026.10.1";
+        internal const string Version = "2026.10.2";
         internal const string CatalogPath = "Assets/_Project/Data/Recognition/RecognitionCatalog.asset";
         private const string SubstrateFolder = "Assets/_Project/Data/Substrates";
 

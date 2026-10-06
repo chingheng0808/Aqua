@@ -80,6 +80,9 @@ namespace Aquarium.Fish
         [Tooltip("每擺一次尾前進的體長數。真實小型魚多落在 0.5～0.8")]
         [SerializeField] private float strideLength = 0.7f;
 
+        [Tooltip("網格的繪製倍率（AQ-144）：沿用其他物種網格時把網格縮放成這個物種的大小，例如綠蓮燈以 0.8 倍沿用 3.5 cm 的燈科魚網格；只影響繪製，導航與游泳依體長")]
+        [Range(0.2f, 5f)] [SerializeField] private float meshScale = 1f;
+
         [Header("速度（公尺／秒）")]
         [Tooltip("滑行低於此速度便提前衝刺；設為 0 可讓魚持續減速直到下次衝刺")]
         [SerializeField] private float minSpeed = 0.02f;
@@ -221,6 +224,7 @@ namespace Aquarium.Fish
 
         public float BodyLength => Mathf.Max(bodyLength, 0.001f);
         public float StrideLength => Mathf.Max(strideLength, 0.01f);
+        public float MeshScale => Mathf.Clamp(meshScale, 0.2f, 5f);
 
         public float MinSpeed => Mathf.Clamp(minSpeed, 0f, CruiseSpeed);
         public float CruiseSpeed => Mathf.Clamp(cruiseSpeed, 0f, BurstSpeed);

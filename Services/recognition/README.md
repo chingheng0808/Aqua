@@ -15,7 +15,7 @@ AQ_DEV_TOKENS=dev-token .venv/bin/uvicorn recognition.service:main --factory --p
 ```bash
 curl -H "Authorization: Bearer dev-token" \
   -F photo=@tank.jpg -F 'tank={"innerSizeM":{"x":0.884,"y":0.437,"z":0.434},"frontCornersPx":[[144,80],[1080,112],[1032,704],[120,736]],"waterLevel01":0.92}' \
-  -F catalogVersion=2026.10.1 -F clientVersion=dev http://127.0.0.1:8080/v1/recognize
+  -F catalogVersion=2026.10.2 -F clientVersion=dev http://127.0.0.1:8080/v1/recognize
 ```
 
 容器：`docker build -t myaqua-recognition . && docker run -p 8080:8080 -e AQ_DEV_TOKENS=... myaqua-recognition`（不需要 GPU）。

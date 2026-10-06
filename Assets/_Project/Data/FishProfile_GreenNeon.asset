@@ -1,0 +1,84 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: d74719be693e54cb39e57a038321c6c8, type: 3}
+  m_Name: FishProfile_GreenNeon
+  m_EditorClassIdentifier: Aquarium.Runtime::Aquarium.Fish.FishProfile
+  bodyLength: 0.028
+  strideLength: 0.65
+  meshScale: 0.8
+  minSpeed: 0.0096
+  cruiseSpeed: 0.028
+  burstSpeed: 0.096
+  burstAcceleration: 0.56
+  burstDuration: 0.22
+  burstIntervalMin: 0.5
+  burstIntervalMax: 1.4
+  dragCoefficient: 1.4
+  maxTurnRate: 150
+  turnBendGain: 0.000027999999
+  maxTurnBend: 0.0028
+  turnBendDamping: 6
+  waveAmplitude: 0.0035
+  preferredDepthMin: 0.35
+  preferredDepthMax: 0.75
+  depthWeight: 1.4
+  neighborRadiusBodyLengths: 7
+  separationRadiusBodyLengths: 1.4
+  separationWeight: 1.6
+  alignmentWeight: 1.6
+  cohesionWeight: 0.95
+  schoolingTightness: 0.95
+  maxNeighbors: 12
+  fleeSpeedMultiplier: 2.7
+  startleDuration: 3
+  startleTightnessBoost: 0.5
+  bottomBehavior: 0
+  glideSeconds: {x: 5, y: 12}
+  glideSpeedFactor: 0.45
+  forageChance: 0.55
+  clingChance: 0.12
+  breatheChance: 0.02
+  forageSeconds: {x: 2.5, y: 6}
+  foragePitch: 35
+  clingSeconds: {x: 4, y: 12}
+  clingPitch: 60
+  bodyHalfHeight: 0
+  tailReach: 0
+  maxPitch: 0
+  rigidFront: 0
+  recognition:
+    catalogId: fish.green_neon
+    taxonGroup: fish.tetra.small
+    description: Very small slender tetra (about 2.5-3 cm) with a wide iridescent blue-green stripe running the full length from the eye to the base of the tail; red only on the lower rear belly; olive back; swims in very tight large schools.
+    layer: 0
+  variation:
+    size: 0.06
+    speed: 0.05
+    hue: 4
+    saturation: 0.06
+    value: 0.08
+    patternShift: 0.03
+    patternWidth: 0.08
+    fin: 0.05
+    clampSigmas: 2.5
+    individualSpots: 0
+  minGroupSize: 10
+  activityZone: 1
+  minTankLiters: 40
+  loadFactor: 1
+  temperament: 9
+  wanderYawRange: 0
+  wanderPitchRange: 0
+  wanderFrequency: 0.15
+  appearance: {fileID: 11400000, guid: a1f3b81c71547454bb7e060d8dc29fd8, type: 2}
+  mesh: {fileID: 4300000, guid: 14283573f95aa4b1085a7a8b7ef04eac, type: 2}
+  material: {fileID: 2100000, guid: 3acba9a5ad0d44de6aca496b3d335a48, type: 2}

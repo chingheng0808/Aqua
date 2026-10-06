@@ -237,7 +237,10 @@ namespace Aquarium.Fish
         {
             var values = Individual;
             block.SetVector(IndividualId, values.ShaderColor);
-            block.SetVector(Individual2Id, values.ShaderShape);
+            var shape = values.ShaderShape;
+            // 沿用其他物種的網格時，物種的網格倍率乘在個體的體長倍率上（AQ-144）。
+            if (profile != null) shape.z *= profile.MeshScale;
+            block.SetVector(Individual2Id, shape);
             block.SetFloat(FinRootZId, FinRootZ(mesh));
             // 游泳風格（AQ-149）：前段不擺動的比例。
             block.SetFloat(RigidFrontId, profile != null ? profile.RigidFront : 0f);

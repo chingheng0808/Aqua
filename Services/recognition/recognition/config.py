@@ -15,7 +15,7 @@ class Settings(BaseModel):
     serviceVersion: str = "0.1.0"
     visionModel: str = "mock"
     promptVersion: str = "recognize-v1"
-    catalogPath: str = "catalog/catalog-2026.10.1.json"
+    catalogPath: str = "catalog/catalog-2026.10.2.json"
     # 開發期的權杖清單；正式版改為平台帳號驗證（見 auth.py）。
     devTokens: list[str] = Field(default_factory=list)
     dailyLimitPerPlayer: int = 20

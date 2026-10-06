@@ -24,6 +24,8 @@ namespace Aquarium.Editor.Setup
             public string Summary;
 
             public float BodyLength;
+            // 網格的繪製倍率（AQ-144）：沿用其他物種的網格時縮放成這個物種的大小。
+            public float MeshScale = 1f;
             public float StrideLength;
             public float MinSpeed;
             public float CruiseSpeed;
@@ -232,6 +234,62 @@ namespace Aquarium.Editor.Setup
                     SpotRegion = new Vector4(0.15f, 1.3f, 0.85f, 0.12f), SpotSeed = 7,
                 },
             },
+            new Species
+            {
+                FileName = "FishProfile_GreenNeon",
+                Summary = "綠蓮燈：比燈科魚更小、群游更緊密，受驚反應快",
+                MinGroupSize = 10, Zone = FishZone.Middle, MinTankLiters = 40f, Temperament = FishTemperament.Peaceful | FishTemperament.Shy,
+                // 綠蓮燈：與燈科魚同屬，個體差異同樣小。
+                Variation = new FishVariation
+                {
+                    size = 0.06f, speed = 0.05f, hue = 4f, saturation = 0.06f, value = 0.08f,
+                    patternShift = 0.03f, patternWidth = 0.08f, fin = 0.05f, clampSigmas = 2.5f, individualSpots = false,
+                },
+                TaxonGroup = "fish.tetra.small",
+                RecognitionDescription = "Very small slender tetra (about 2.5-3 cm) with a wide iridescent blue-green stripe running the full length from the eye to the base of the tail; red only on the lower rear belly; olive back; swims in very tight large schools.",
+                ProductFile = "Product_GreenNeon", ProductId = "fish.green_neon", ProductName = "綠蓮燈", Price = 70, MaxOwned = 40,
+                ProductDescription = "比燈科魚更綠、更小，藍綠色帶一路延伸到尾柄；喜歡大群，10 條以上才安心。",
+                // 沿用燈科魚的程序化網格（全長 3.5 cm），繪製時縮成 0.8 倍 = 2.8 cm。
+                Model = "NeonTetra", MeshScale = 0.8f,
+                // 游泳參數由燈科魚以體長等比例縮小（體長／秒相同）；小魚轉向更靈活。
+                BodyLength = 0.028f, StrideLength = 0.65f,
+                MinSpeed = 0.0096f, CruiseSpeed = 0.028f, BurstSpeed = 0.096f, BurstAcceleration = 0.56f,
+                BurstDuration = 0.22f, BurstIntervalMin = 0.5f, BurstIntervalMax = 1.4f, DragCoefficient = 1.4f,
+                MaxTurnRate = 150f,
+                PreferredDepthMin = 0.35f, PreferredDepthMax = 0.75f, DepthWeight = 1.4f,
+                // 比燈科魚更緊密：鄰居多、間距小、對齊與聚集更強。
+                NeighborRadiusBodyLengths = 7f, SeparationRadiusBodyLengths = 1.4f,
+                SeparationWeight = 1.6f, AlignmentWeight = 1.6f, CohesionWeight = 0.95f,
+                SchoolingTightness = 0.95f, MaxNeighbors = 12,
+                // 受驚反應快：逃竄更快、更久，群體收得更緊。
+                FleeSpeedMultiplier = 2.7f, StartleDuration = 3f, StartleTightnessBoost = 0.5f,
+                // 銀白腹部、暗橄欖色背部；藍綠色帶比燈科魚更寬、更長（從眼睛一路到尾柄），紅色只在腹部後段的下緣。
+                // 膜厚 270～290 nm：常見的觀看角度（cos ≈ 0.85）下 G、B 都亮、R 暗 → 藍綠；正面看偏綠、斜看往藍紫偏
+                // （燈科魚 245～270 nm 偏藍）。
+                Look = new Look
+                {
+                    Tint = new Color(0.8f, 0.84f, 0.84f), Smoothness = 0.7f, Metallic = 0.25f,
+                    ScaleSize = 0.04f, ScaleNormal = 0.3f,
+                    Iridescence = 1.3f, Film = new Vector2(270f, 290f), Band = new Vector4(0.22f, 0.22f, 0.92f, 0.06f),
+                    FinColor = new Color(0.9f, 0.93f, 0.92f), FinOpacity = 0.3f, FinStrength = 1f,
+                    EyePosition = new Vector2(0.88f, 0.3f), EyeRadius = 0.05f, Iris = new Color(0.7f, 0.82f, 0.82f),
+                    Patterns = new[]
+                    {
+                        // 背部：色帶上方的暗橄欖色。側面看得到的身體高度約在 ±0.6 內，帶中心不能太高，否則只剩背脊一條線。
+                        new FishAppearance.PatternBand
+                        {
+                            color = new Color(0.22f, 0.24f, 0.13f), strength = 0.85f,
+                            band = new Vector4(0.62f, 0.36f, 1f, 0f), softness = 0.15f,
+                        },
+                        // 紅色：只在腹部後段的下緣，面積明顯比燈科魚小（燈科魚是中段到尾柄的整個下半身）。
+                        new FishAppearance.PatternBand
+                        {
+                            color = new Color(0.78f, 0.1f, 0.08f), strength = 0.9f,
+                            band = new Vector4(-0.4f, 0.36f, 0.5f, 0.1f), softness = 0.18f,
+                        },
+                    },
+                },
+            },
         };
 
         [MenuItem("Aquarium/Setup/Build Fish Species")]
@@ -346,10 +404,13 @@ namespace Aquarium.Editor.Setup
             serialized.FindProperty("dragCoefficient").floatValue = species.DragCoefficient;
             serialized.FindProperty("maxTurnRate").floatValue = species.MaxTurnRate;
 
+            serialized.FindProperty("meshScale").floatValue = species.MeshScale;
             // 變形量是公尺，必須隨體長縮放，否則小魚會扭得比身體還寬。
-            var bodyScale = species.BodyLength / 0.05f;
-            serialized.FindProperty("waveAmplitude").floatValue = 0.1f * species.BodyLength;
-            serialized.FindProperty("maxTurnBend").floatValue = 0.08f * species.BodyLength;
+            // 擺動在網格空間計算、繪製時才乘上網格倍率，所以以網格本身的長度換算。
+            var meshLength = species.BodyLength / species.MeshScale;
+            var bodyScale = meshLength / 0.05f;
+            serialized.FindProperty("waveAmplitude").floatValue = 0.1f * meshLength;
+            serialized.FindProperty("maxTurnBend").floatValue = 0.08f * meshLength;
             serialized.FindProperty("turnBendGain").floatValue = 0.00004f * bodyScale;
 
             serialized.FindProperty("preferredDepthMin").floatValue = species.PreferredDepthMin;

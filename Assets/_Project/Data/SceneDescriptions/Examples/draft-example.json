@@ -5,7 +5,7 @@
     "serviceVersion": "0.1.0",
     "visionModel": "gemini-3.8-flash",
     "promptVersion": "recognize-v1",
-    "catalogVersion": "2026.10.1"
+    "catalogVersion": "2026.10.2"
   },
   "input": {
     "photoId": "local-7f3a2c",

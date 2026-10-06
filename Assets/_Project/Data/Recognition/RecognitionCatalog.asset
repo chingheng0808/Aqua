@@ -12,7 +12,7 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 02cda66f06db04b81929f9b488738638, type: 3}
   m_Name: RecognitionCatalog
   m_EditorClassIdentifier: Aquarium.Runtime::Aquarium.Recognition.RecognitionCatalog
-  catalogVersion: 2026.10.1
+  catalogVersion: 2026.10.2
   entries:
   - catalogId: fish.catfish.bottom.generic
     kind: 0
@@ -35,6 +35,17 @@ MonoBehaviour:
     standInReason: 
     profiles:
     - {fileID: 11400000, guid: ff61b89fb1e5e481688e339bf2337d6e, type: 2}
+  - catalogId: fish.green_neon
+    kind: 0
+    displayName: "\u7DA0\u84EE\u71C8"
+    taxonGroup: fish.tetra.small
+    description: Very small slender tetra (about 2.5-3 cm) with a wide iridescent blue-green stripe running the full length from the eye to the base of the tail; red only on the lower rear belly; olive back; swims in very tight large schools.
+    layer: 0
+    generic: 0
+    standInId: 
+    standInReason: 
+    profiles:
+    - {fileID: 11400000, guid: bdbdb45a31501494c82485fdb034631f, type: 2}
   - catalogId: fish.guppy
     kind: 0
     displayName: "\u5B54\u96C0\u9B5A"

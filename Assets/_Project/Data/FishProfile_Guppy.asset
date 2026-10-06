@@ -14,6 +14,7 @@ MonoBehaviour:
   m_EditorClassIdentifier: Aquarium.Runtime::Aquarium.Fish.FishProfile
   bodyLength: 0.05
   strideLength: 0.7
+  meshScale: 1
   minSpeed: 0.02
   cruiseSpeed: 0.05
   burstSpeed: 0.16

@@ -1,4 +1,4 @@
-# 照片重建的支援範圍（辨識目錄 2026.10.1）
+# 照片重建的支援範圍（辨識目錄 2026.10.2）
 
 此檔由 Unity 選單 `Aquarium/Setup/Build Recognition Catalog`（或 Build Content）產生，請勿手動修改。
 `catalogId` 是 Unity 與辨識服務共用、發布後不可更改的識別碼。
@@ -8,6 +8,7 @@
 | catalogId | 名稱 | 類群 | 預設圖層 |
 | --- | --- | --- | --- |
 | `fish.corydoras` | 青銅鼠魚 | fish.catfish.bottom | — |
+| `fish.green_neon` | 綠蓮燈 | fish.tetra.small | — |
 | `fish.guppy` | 孔雀魚 | fish.livebearer | — |
 | `fish.neon_tetra` | 燈科魚 | fish.tetra.small | — |
 | `hardscape.seiryu_stone` | 青龍石 | hardscape.rock | midBack |
