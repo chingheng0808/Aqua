@@ -108,6 +108,19 @@ namespace Aquarium.Editor.Setup
                 Require(rebuilt.Find(GameSave.DefaultSlot) != null && rebuilt.Find(slotC.id) != null && rebuilt.slots.Count == 2 && rebuilt.active == GameSave.DefaultSlot,
                     "損壞的索引應由存檔重建");
 
+                // AQ-175：掃描排除還原點；舊索引誤收且正在使用備份時，安全回到正常槽。
+                const string restoreId = "restore-20261101-000000";
+                var restorePath = GameSave.PathFor(restoreId);
+                File.WriteAllText(restorePath, legacyText);
+                Require(SaveSlots.LoadIndex().Find(restoreId) == null, "還原備份不應被掃描成一般槽");
+                rebuilt.slots.Add(new SaveSlotInfo { id = restoreId, name = "誤收的備份" });
+                rebuilt.active = restoreId;
+                SaveSlots.WriteIndex(rebuilt);
+                var repaired = SaveSlots.LoadIndex();
+                Require(repaired.Find(restoreId) == null && repaired.Find(repaired.active) != null && repaired.slots.Count == 2,
+                    "誤收備份的索引沒有清理或 active 沒有回到正常槽");
+                Require(File.ReadAllText(restorePath) == legacyText, "修復索引不能改變還原備份檔");
+                Debug.Log("[AQ-175] 還原備份排除與舊索引修復通過，備份內容保留、active 回到有效槽");
                 Debug.Log("[AQ-138] 存檔槽驗證通過：舊版 game.json 遷移為「預設存檔」（內容不變、摘要 4,321 元／魚 2 條）；" +
                           $"兩個槽的金錢（{moneyA}／{moneyB}）、魚與造景往返切換 2 輪完全隔離，新槽從起始狀態開始；名稱清理；使用中的槽不能刪除，刪除其他槽移除檔案；" +
                           "損壞的存檔備份成 .corrupt 並回到起始狀態、切換後即恢復；損壞的索引由存檔重建");

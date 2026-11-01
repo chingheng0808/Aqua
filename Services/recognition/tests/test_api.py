@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import base64
+import copy
 import io
 import logging
 import time
@@ -147,6 +148,41 @@ def test_timeout_is_504(settings):
 
     fast = settings.model_copy(update={"modelTimeoutSeconds": 0.5})
     assert post(build_client(fast, model=Slow()), make_photo()).status_code == 504
+
+
+def test_duplicate_draft_id_retries_and_can_succeed(settings):
+    class DuplicateThenFixed(MockVisionModel):
+        seen = []
+
+        def recognize(self, request):
+            self.seen.append(list(request.previous_errors))
+            result = super().recognize(request)
+            if len(self.seen) == 1:
+                result.output["items"].append(copy.deepcopy(result.output["items"][0]))
+            return result
+
+    model = DuplicateThenFixed()
+    response = post(build_client(settings, model=model), make_photo())
+    assert response.status_code == 200
+    assert len(model.seen) == 2 and any("draftId" in error for error in model.seen[1])
+    SceneDraft.model_validate(response.json()["draft"])
+
+
+def test_duplicate_draft_id_twice_returns_502(settings):
+    class AlwaysDuplicate(MockVisionModel):
+        calls = 0
+
+        def recognize(self, request):
+            self.calls += 1
+            result = super().recognize(request)
+            result.output["items"].append(copy.deepcopy(result.output["items"][0]))
+            return result
+
+    model = AlwaysDuplicate()
+    response = post(build_client(settings, model=model), make_photo())
+    assert response.status_code == 502
+    assert response.json()["error"] == "INVALID_MODEL_OUTPUT"
+    assert "draftId" in response.json()["message"] and model.calls == 2
 
 
 def test_logs_contain_no_image_data(client, caplog):

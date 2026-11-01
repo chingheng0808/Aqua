@@ -18,6 +18,8 @@ def validate_output(raw: dict, catalog: Catalog) -> tuple[ModelOutput | None, li
 
     errors: list[str] = []
     ids = {item.draftId for item in output.items}
+    if len(ids) != len(output.items):
+        errors.append("items: draftId 重複，每個項目的 draftId 必須唯一")
     for index, item in enumerate(output.items):
         path = f"items[{index}]"
         total = 0.0

@@ -198,7 +198,24 @@ namespace Aquarium.Editor.Reconstruction
                 if (s == SceneImporter.StepRestorePoint) throw new InvalidOperationException("模擬的錯誤：還原點");
             });
             Require(!failedEarly && none == null && Normalize(save.Capture(), false) == before, "還原點建立失敗時不應改變目前的魚缸");
-            return "在建立還原點、套用、存檔時模擬錯誤，都回到套用前的狀態";
+            Require(save.TrySaveNow(out _), "I/O 驗證前存檔失敗");
+            var diskBefore = File.ReadAllText(save.FilePath);
+            var blockedPath = save.FilePath + ".tmp";
+            Directory.CreateDirectory(blockedPath);
+            try
+            {
+                Require(!Import(save, "example-complete", out var restore) && restore != null, "真實寫檔失敗不能回報匯入成功");
+                Require(Normalize(save.Capture(), false) == before, "寫檔失敗後記憶體魚缸沒有還原");
+                Require(File.ReadAllText(save.FilePath) == diskBefore, "寫檔失敗不應覆寫舊存檔");
+            }
+            finally
+            {
+                Directory.Delete(blockedPath);
+            }
+            Require(save.TrySaveNow(out _), "排除 I/O 障礙後應能重新存檔");
+            Require(Import(save, "example-complete", out var retryRestore), "排除 I/O 障礙後應能重試成功");
+            SceneImporter.Restore(retryRestore, save);
+            return "在建立還原點、套用、存檔時模擬錯誤，以及真實 I/O 寫檔失敗，都回到套用前的狀態並可重試（AQ-171）";
         }
 
         private static string ValidateApply(ImportRig rig, ProductDefinition neon, ProductDefinition cory, ProductDefinition basicFilter, ProductDefinition canister,

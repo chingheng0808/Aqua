@@ -112,7 +112,7 @@ namespace Aquarium.Reconstruction
         /// ③ 套用：保留還原點後取代目前魚缸的內容並存檔；失敗時以還原點回復並回傳 false（error 為原因）。
         /// stepHook 在每一步之前呼叫（驗證用來模擬錯誤）。
         /// </summary>
-        public static bool Apply(SceneImportPreview preview, GameSave save, out SceneRestorePoint restorePoint, out string error, Action<string> stepHook = null)
+        public static bool Apply(SceneImportPreview preview, GameSave save, out SceneRestorePoint restorePoint, out string error, Action<string> stepHook = null, string restoreJson = null)
         {
             restorePoint = null;
             error = null;
@@ -130,7 +130,7 @@ namespace Aquarium.Reconstruction
             try
             {
                 stepHook?.Invoke(StepRestorePoint);
-                restorePoint = CreateRestorePoint(save);
+                restorePoint = CreateRestorePoint(save, restoreJson);
             }
             catch (Exception exception)
             {
@@ -141,12 +141,13 @@ namespace Aquarium.Reconstruction
 
             try
             {
-                var data = JsonUtility.FromJson<GameSaveData>(restorePoint.Json);
+                // 新建魚缸時還原點是建缸前的完整存檔，但套用目標仍是目前的新魚缸。
+                var data = save.Capture();
                 data.InjectTank(TankStateFor(preview, save, data));
                 stepHook?.Invoke(StepApply);
                 save.ApplySynced(data, false);
                 stepHook?.Invoke(StepSave);
-                save.SaveNow();
+                if (!save.TrySaveNow(out var saveError)) throw new IOException(saveError);
                 return true;
             }
             catch (Exception exception)
@@ -169,7 +170,8 @@ namespace Aquarium.Reconstruction
         {
             if (restorePoint == null || save == null) return;
             var data = JsonUtility.FromJson<GameSaveData>(restorePoint.Json);
-            save.ApplySynced(data, true);
+            save.ApplySynced(data, false);
+            if (!save.TrySaveNow(out var error)) throw new IOException("還原資料已套回記憶體，但無法寫入存檔：" + error);
         }
 
         /// <summary>讀取存檔資料夾中最近的還原點（Editor 的「Restore Before Import」使用）。</summary>
@@ -184,10 +186,10 @@ namespace Aquarium.Reconstruction
             return new SceneRestorePoint { Json = File.ReadAllText(path), FilePath = path, CreatedAt = File.GetLastWriteTimeUtc(path) };
         }
 
-        private static SceneRestorePoint CreateRestorePoint(GameSave save)
+        private static SceneRestorePoint CreateRestorePoint(GameSave save, string restoreJson = null)
         {
             var data = save.Capture();
-            var point = new SceneRestorePoint { Json = JsonUtility.ToJson(data), CreatedAt = DateTime.UtcNow };
+            var point = new SceneRestorePoint { Json = restoreJson ?? JsonUtility.ToJson(data), CreatedAt = DateTime.UtcNow };
             var folder = Path.GetDirectoryName(save.FilePath);
             Directory.CreateDirectory(folder);
             // 只保留最近一份。

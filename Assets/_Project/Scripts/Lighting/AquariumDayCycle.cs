@@ -111,7 +111,7 @@ namespace Aquarium.Lighting
         [Tooltip("白天燈光的色溫（K）；0 = 使用日夜曲線原本的色溫")]
         [SerializeField] private float lampKelvin;
         [Tooltip("燈光強度倍率（照片重建依照片的亮度設定）；1 = 不變")]
-        [Range(0.1f, 2f)] [SerializeField] private float lampBrightness = 1f;
+        [Range(0f, 2f)] [SerializeField] private float lampBrightness = 1f;
 
         /// <summary>白天燈光的色溫；0 = 日夜曲線原本的色溫。</summary>
         public float LampKelvin => lampKelvin;
@@ -122,7 +122,7 @@ namespace Aquarium.Lighting
         public void SetLampLook(float kelvin, float brightness)
         {
             lampKelvin = kelvin > 0f ? Mathf.Clamp(kelvin, 1500f, 20000f) : 0f;
-            lampBrightness = Mathf.Clamp(brightness, 0.1f, 2f);
+            lampBrightness = Mathf.Clamp(brightness, 0f, 2f);
             Apply();
         }
 

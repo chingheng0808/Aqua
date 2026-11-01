@@ -235,9 +235,24 @@ namespace Aquarium.Editor.Reconstruction
                 // 建立為新的魚缸：目前的魚缸不變，新魚缸是重建結果。
                 var originalTank = save.TankId;
                 session.Show(DraftConverter.ConvertAndValidate(draft, context, out _), null);
-                Require(session.Commit(false, "照片重建", out _, out error), "建立新魚缸失敗：" + error);
+                var diskBeforeFailure = File.ReadAllText(save.FilePath);
+                var blockedPath = save.FilePath + ".tmp";
+                Directory.CreateDirectory(blockedPath);
+                try
+                {
+                    Require(!session.Commit(false, "不能留下的空缸", out _, out error), "AQ-171：新魚缸寫檔失敗不能回報成功");
+                    Require(save.TankId == originalTank && save.Tanks.Count == 1 && Normalize(save.Capture()) == before && !save.SavingSuspended,
+                        "AQ-171：新魚缸套用失敗後沒有完整回復");
+                    Require(File.ReadAllText(save.FilePath) == diskBeforeFailure, "AQ-171：新建失敗改變了舊存檔");
+                }
+                finally { Directory.Delete(blockedPath); }
+                session.Show(DraftConverter.ConvertAndValidate(draft, context, out _), null);
+                Require(session.Commit(false, "照片重建", out var newRestore, out error), "建立新魚缸失敗：" + error);
                 Require(save.TankId != originalTank && save.Tanks.Count == 2 && rig.Rig.School.Count == 20, "沒有建立新的魚缸");
                 Require(save.SwitchTank(originalTank) && rig.Rig.School.Count == 1, "原本的魚缸被改變了");
+                SceneImporter.Restore(newRestore, save);
+                Require(save.Tanks.Count == 1 && Normalize(save.Capture()) == before, "AQ-171：新建的還原點應回到建立前的完整存檔");
+                Debug.Log("[AQ-171] 取代與新建的真實寫檔失敗回報、完整還原與重試驗證通過");
 
                 // 評估紀錄。
                 var metrics = ReconstructionMetrics.FilePath;

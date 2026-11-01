@@ -49,6 +49,7 @@ namespace Aquarium.Editor.Setup
             {
                 if (root != null)
                 {
+                    foreach (var push in root.GetComponentsInChildren<PlantFishPush>(true)) push.ReleaseResources();
                     foreach (var school in root.GetComponentsInChildren<FishSchool>(true)) school.ReleaseBuffers();
                     Object.DestroyImmediate(root);
                 }
@@ -91,6 +92,12 @@ namespace Aquarium.Editor.Setup
             var recovered = math.length(Sample(Read(driver.Latest), driver.Latest, area, center + new Vector3(0f, 0f, 0.015f)));
             Require(recovered < initial * 0.1f, $"魚離開後推力沒有衰減（{initial:F3} → {recovered:F3}）");
             driver.enabled = false;
+            // 編輯模式元件未經 OnEnable 時，改 enabled 不會觸發 OnDisable；必須明確釋放。
+            driver.ReleaseResources();
+            driver.ReleaseResources();
+            Require(driver.Latest == null && typeof(PlantFishPush).GetField("positionBuffer", Flags).GetValue(driver) == null &&
+                    typeof(PlantFishPush).GetField("motionBuffer", Flags).GetValue(driver) == null,
+                "AQ-152：重複釋放後 GPU 緩衝仍存在");
             return $"擾動場：魚側 1.5 cm 推力 {initial:F2}（向外、順游動方向拖曳）、3 cm {math.length(farther):F2}、12 cm 為零，離開 1.5 秒後剩 {recovered / initial:P0}";
         }
 

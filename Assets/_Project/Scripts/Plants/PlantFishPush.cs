@@ -73,8 +73,10 @@ namespace Aquarium.Plants
         private void OnDisable()
         {
             Shader.SetGlobalVector(GlobalMinId, Vector4.zero);
-            Release();
+            ReleaseResources();
         }
+
+        private void OnDestroy() => ReleaseResources();
 
         private void LateUpdate()
         {
@@ -143,7 +145,7 @@ namespace Aquarium.Plants
             if (area.size.sqrMagnitude <= 0f) return false;
             if (previous == null || previous.width != resolution.x || previous.height != resolution.y || previous.volumeDepth != resolution.z)
             {
-                Release();
+                ReleaseResources();
                 previous = CreateVolume("FishPush_A");
                 current = CreateVolume("FishPush_B");
             }
@@ -181,7 +183,8 @@ namespace Aquarium.Plants
             return texture;
         }
 
-        private void Release()
+        /// <summary>釋放 GPU 與原生緩衝，可重複呼叫；編輯模式驗證需在 finally 明確釋放（AQ-152）。</summary>
+        internal void ReleaseResources()
         {
             if (previous != null) { previous.Release(); DestroyImmediate(previous); }
             if (current != null) { current.Release(); DestroyImmediate(current); }

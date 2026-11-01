@@ -74,7 +74,9 @@ namespace Aquarium.Shop
                 return index;
             }
             // 索引存在但缺少有檔案的槽（例如手動複製進來的存檔）：補上。
-            var changed = AddMissingFiles(index);
+            // AQ-175：舊版本可能把還原點誤收為一般槽；只清索引，備份檔仍保留。
+            var changed = index.slots.RemoveAll(s => IsRestorePoint(s.id)) > 0;
+            changed |= AddMissingFiles(index);
             if (index.slots.Count == 0)
             {
                 index.slots.Add(NewInfo(GameSave.DefaultSlot, "存檔 1"));
@@ -107,7 +109,7 @@ namespace Aquarium.Shop
             foreach (var file in files)
             {
                 var id = Path.GetFileNameWithoutExtension(file);
-                if (Path.GetFileName(file) == IndexFile || id.Contains(".corrupt") || index.Find(id) != null) continue;
+                if (Path.GetFileName(file) == IndexFile || id.Contains(".corrupt") || IsRestorePoint(id) || index.Find(id) != null) continue;
                 var info = NewInfo(id, id == GameSave.DefaultSlot ? "預設存檔" : id);
                 try
                 {
@@ -123,6 +125,8 @@ namespace Aquarium.Shop
             }
             return changed;
         }
+
+        private static bool IsRestorePoint(string id) => id != null && id.StartsWith("restore-", StringComparison.OrdinalIgnoreCase);
 
         private static SaveSlotInfo NewInfo(string id, string name) => new SaveSlotInfo
         {

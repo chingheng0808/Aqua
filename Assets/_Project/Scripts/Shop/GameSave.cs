@@ -130,7 +130,7 @@ namespace Aquarium.Shop
             timeScale = copy.timeScale;
             paused = copy.paused;
             lampKelvin = copy.lampKelvin;
-            lampBrightness = copy.lampBrightness > 0f ? copy.lampBrightness : 1f;
+            lampBrightness = copy.lampBrightness;
             substrateId = copy.substrateId;
             substrateFront = copy.substrateFront;
             substrateBack = copy.substrateBack;
@@ -574,9 +574,19 @@ namespace Aquarium.Shop
 
         public void SaveNow()
         {
-            if (SavingSuspended) return;
-            dirty = false;
-            lastSave = Time.unscaledTime;
+            if (!SavingSuspended && !TrySaveNow(out var error))
+                Debug.LogWarning($"[AQ-116] 遊戲存檔寫入失敗：{error}");
+        }
+
+        /// <summary>立即存檔並回報實際寫入結果；失敗時保留待存狀態，稍後可以重試（AQ-171）。</summary>
+        public bool TrySaveNow(out string error)
+        {
+            error = null;
+            if (SavingSuspended)
+            {
+                error = "預覽期間暫停存檔";
+                return false;
+            }
             try
             {
                 var data = Capture();
@@ -589,10 +599,16 @@ namespace Aquarium.Shop
                     info.corrupt = false;
                     SaveSlots.WriteIndex(Index);
                 }
+                dirty = false;
+                lastSave = Time.unscaledTime;
+                return true;
             }
             catch (Exception exception)
             {
-                Debug.LogWarning($"[AQ-116] 遊戲存檔寫入失敗：{exception.Message}");
+                dirty = true;
+                dirtySince = lastSave = Time.unscaledTime;
+                error = exception.Message;
+                return false;
             }
         }
 
@@ -739,7 +755,7 @@ namespace Aquarium.Shop
                 dayCycle.Paused = data.paused;
                 dayCycle.Hour = data.hour;
                 // 燈光外觀（版本 8）：舊存檔沒有欄位時為預設（0, 1）；SetLampLook 會一併套用。
-                dayCycle.SetLampLook(data.lampKelvin, data.lampBrightness > 0f ? data.lampBrightness : 1f);
+                dayCycle.SetLampLook(data.lampKelvin, data.version < 8 ? 1f : data.lampBrightness);
             }
 
             if (game != null)

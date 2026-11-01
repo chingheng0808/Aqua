@@ -69,7 +69,7 @@ namespace Aquarium.Reconstruction.UI
 
             var unresolved = UnresolvedCount(Draft);
             footer.Add(Text(unresolved > 0 ? $"還有 {unresolved} 個 unknown 需要選擇替代品或忽略" : "清單已確認", 12, 0.8f));
-            footer.Add(MakeButton("重新辨識", () => Go(ReconstructionState.Recognizing) ));
+            footer.Add(MakeButton("重新辨識", Recognize));
             footer.Add(MakeButton("回到照片", () => Go(ReconstructionState.Calibrating)));
             var next = MakeButton("下一步：位置", () =>
             {
@@ -80,7 +80,6 @@ namespace Aquarium.Reconstruction.UI
             }, true);
             next.SetEnabled(unresolved == 0);
             footer.Add(next);
-            if (flow.State == ReconstructionState.Recognizing) Recognize();
         }
 
         private VisualElement ItemRow(int index)
@@ -242,6 +241,11 @@ namespace Aquarium.Reconstruction.UI
 
         private void Update()
         {
+            if (!CanPreview)
+            {
+                pendingPreview = -1f;
+                return;
+            }
             if (pendingPreview > 0f && Time.realtimeSinceStartup >= pendingPreview)
             {
                 pendingPreview = -1f;
@@ -250,10 +254,15 @@ namespace Aquarium.Reconstruction.UI
         }
 
         /// <summary>修改後 0.3 秒更新預覽（連續拖曳滑桿時不重複重建）。</summary>
-        private void SchedulePreview() => pendingPreview = Time.realtimeSinceStartup + 0.3f;
+        private bool CanPreview => IsOpen && flow?.Draft != null &&
+            (flow.State == ReconstructionState.AwaitingPlacementReview ||
+             flow.State == ReconstructionState.AwaitingLookReview || flow.State == ReconstructionState.ReadyForPreview);
+
+        private void SchedulePreview() => pendingPreview = CanPreview ? Time.realtimeSinceStartup + 0.3f : -1f;
 
         private SceneValidationReport ShowPreview()
         {
+            if (!CanPreview) return new SceneValidationReport();
             var context = SceneImporter.ContextFor(save);
             var scene = DraftConverter.ConvertAndValidate(Draft, context, out var report);
             if (scene != null) preview.Show(scene, report);

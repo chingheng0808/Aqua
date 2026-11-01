@@ -88,6 +88,7 @@ namespace Aquarium.Reconstruction.UI
 
         private void OnDisable()
         {
+            pendingPreview = -1f;
             if (IsOpen) Close();
             if (document != null) Destroy(document.gameObject);
         }
@@ -117,8 +118,11 @@ namespace Aquarium.Reconstruction.UI
         /// <summary>關閉：取消辨識或預覽，目前的魚缸回到開啟前（已套用的除外）。</summary>
         private void Close()
         {
+            pendingPreview = -1f;
             if (!IsOpen) return;
+            IsOpen = false;
             cancelRequested = true;
+            recognitionGeneration++;
             if (preview != null && preview.Active) preview.Cancel();
             if (flow != null && flow.State != ReconstructionState.Applied)
             {
@@ -126,7 +130,6 @@ namespace Aquarium.Reconstruction.UI
                 ReconstructionMetrics.Log(sessionId, "abandon", flow.State.ToString());
                 flow.Cancel();
             }
-            IsOpen = false;
             overlay.style.display = DisplayStyle.None;
             ResumeShortcuts();
             ReleasePhoto();
@@ -201,7 +204,13 @@ namespace Aquarium.Reconstruction.UI
 
         private void Go(ReconstructionState to)
         {
-            if (flow.TryTransition(to)) Render();
+            if (!flow.TryTransition(to)) return;
+            if (!CanPreview)
+            {
+                pendingPreview = -1f;
+                preview?.Cancel();
+            }
+            Render();
         }
 
         private void EnterScreen(string name)

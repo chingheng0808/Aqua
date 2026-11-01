@@ -30,6 +30,9 @@ namespace Aquarium.Reconstruction.UI
         private Vector3 innerSizeCm = new Vector3(88.4f, 44.2f, 43.4f);
         private float waterLevel = 0.92f;
         private bool cancelRequested;
+        // 每次啟動或取消都更換代號，舊請求的回應不能影響新一輪辨識（AQ-173）。
+        private int recognitionGeneration;
+        internal IRecognitionTransport RecognitionTransportOverride { get; set; }
         private string photoMessage = string.Empty;
 
         private void ResetCalibration()
@@ -260,7 +263,7 @@ namespace Aquarium.Reconstruction.UI
 
         private async void Recognize()
         {
-            if (photo == null || save == null || service == null) return;
+            if (photo == null || save == null || (service == null && RecognitionTransportOverride == null)) return;
             var catalog = save.RecognitionCatalog;
             var request = new RecognitionRequest
             {
@@ -274,10 +277,13 @@ namespace Aquarium.Reconstruction.UI
             if (flow.State == ReconstructionState.Cancelled) flow.BackToCalibration();
             var retry = flow.State == ReconstructionState.Failed;
             if (!flow.BeginRecognition(retry)) return;
+            var generation = ++recognitionGeneration;
+            var requestFlow = flow;
             cancelRequested = false;
             Render();
-            var response = await service.CreateTransport().SendAsync(request, () => cancelRequested);
-            if (!IsOpen || flow.State != ReconstructionState.Recognizing) return;
+            var response = await (RecognitionTransportOverride ?? service.CreateTransport()).SendAsync(request,
+                () => cancelRequested || generation != recognitionGeneration);
+            if (!IsOpen || generation != recognitionGeneration || flow != requestFlow || flow.State != ReconstructionState.Recognizing) return;
             if (flow.Complete(response) && response.Succeeded)
             {
                 PrepareRectified(response.RectifiedPreviewJpeg);
@@ -315,6 +321,7 @@ namespace Aquarium.Reconstruction.UI
             footer.Add(MakeButton("取消", () =>
             {
                 cancelRequested = true;
+                recognitionGeneration++;
                 flow.Complete(new RecognitionResponse { Kind = RecognitionFailure.Cancelled });
                 flow.BackToCalibration();
                 Render();

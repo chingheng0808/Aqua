@@ -166,6 +166,39 @@ namespace Aquarium.Editor.Reconstruction
             Require(old.lampKelvin == 0f && Mathf.Approximately(old.lampBrightness, 1f), "舊存檔應為預設燈光");
             var oldTank = JsonUtility.FromJson<GameSaveData.TankState>("{\"hour\":12}");
             Require(Mathf.Approximately(oldTank.lampBrightness, 1f), "舊的魚缸資料應為預設燈光");
+            var zero = new GameSaveData { lampBrightness = 0f };
+            other.InjectTank(zero.ExtractTank());
+            Require(JsonUtility.FromJson<GameSaveData>(JsonUtility.ToJson(other)).lampBrightness == 0f, "AQ-174：零亮度在魚缸層與 JSON 往返後應保留");
+            var ambient = RenderSettings.ambientLight;
+            var probe = RenderSettings.ambientProbe;
+            var previousRoot = SaveSlots.RootOverride;
+            var root = Path.Combine(Path.GetTempPath(), "aq174-" + Guid.NewGuid().ToString("N"));
+            ValidateSceneImport.ImportRig rig = null;
+            try
+            {
+                SaveSlots.RootOverride = root;
+                rig = new ValidateSceneImport.ImportRig(new Vector3(2300f, 50f, 2300f));
+                rig.Rig.Save.CapturePristine();
+                zero = rig.Rig.Save.Capture();
+                zero.lampBrightness = 0f;
+                rig.Rig.Save.Apply(JsonUtility.FromJson<GameSaveData>(JsonUtility.ToJson(zero)));
+                Require(rig.Cycle.LampBrightness == 0f, "AQ-174：套用存檔後零亮度被改變");
+                var originalTank = rig.Rig.Save.TankId;
+                rig.Rig.Save.CreateTank("其他缸");
+                Require(rig.Rig.Save.SwitchTank(originalTank) && rig.Cycle.LampBrightness == 0f, "AQ-174：切缸後零亮度被改變");
+                zero.version = 7;
+                rig.Rig.Save.Apply(zero);
+                Require(rig.Cycle.LampBrightness == 1f, "AQ-174：版本 7 的舊存檔應使用預設亮度");
+                Debug.Log("[AQ-174] 零亮度的 JSON、魚缸層、實際套用與切缸保留，舊版預設亮度驗證通過");
+            }
+            finally
+            {
+                rig?.Dispose();
+                SaveSlots.RootOverride = previousRoot;
+                if (Directory.Exists(root)) Directory.Delete(root, true);
+                RenderSettings.ambientLight = ambient;
+                RenderSettings.ambientProbe = probe;
+            }
             return "存檔（版本 8 起）的燈光欄位在取出、放回、JSON 往返後都正確，舊存檔為預設燈光";
         }
 
