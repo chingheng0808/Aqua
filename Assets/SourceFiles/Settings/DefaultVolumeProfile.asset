@@ -468,6 +468,7 @@ MonoBehaviour:
   - {fileID: -6288072647309666549}
   - {fileID: 7518938298396184218}
   - {fileID: -1410297666881709256}
+  - {fileID: 5537410222896751995}
 --- !u!114 &853819529557874667
 MonoBehaviour:
   m_ObjectHideFlags: 3
@@ -856,6 +857,79 @@ MonoBehaviour:
   intensity:
     m_OverrideState: 1
     m_Value: 0
+--- !u!114 &5537410222896751995
+MonoBehaviour:
+  m_ObjectHideFlags: 3
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: fcdaa66f7109141d38d85d4c8a5ed578, type: 3}
+  m_Name: UnderwaterVolume
+  m_EditorClassIdentifier: Aquarium.Runtime::Aquarium.Water.UnderwaterVolume
+  active: 1
+  enable:
+    m_OverrideState: 1
+    m_Value: 0
+  absorption:
+    m_OverrideState: 1
+    m_Value: {x: 1.6, y: 0.5, z: 0.6}
+  density:
+    m_OverrideState: 1
+    m_Value: 1
+  scatterColor:
+    m_OverrideState: 1
+    m_Value: {r: 0.02, g: 0.07, b: 0.075, a: 1}
+  causticsIntensity:
+    m_OverrideState: 1
+    m_Value: 1
+  causticsScale:
+    m_OverrideState: 1
+    m_Value: 0.05
+  causticsSpeed:
+    m_OverrideState: 1
+    m_Value: 0.6
+  causticsDispersion:
+    m_OverrideState: 1
+    m_Value: 0.0015
+  causticsDepthFade:
+    m_OverrideState: 1
+    m_Value: 1.5
+  causticsWidth:
+    m_OverrideState: 1
+    m_Value: 0.35
+  causticsSharpness:
+    m_OverrideState: 1
+    m_Value: 2.5
+  volumetricIntensity:
+    m_OverrideState: 1
+    m_Value: 0.04
+  volumetricSteps:
+    m_OverrideState: 1
+    m_Value: 8
+  volumetricDepthFade:
+    m_OverrideState: 1
+    m_Value: 1.2
+  volumetricDepthWeight:
+    m_OverrideState: 1
+    m_Value: 12
+  volumetricRippleContrast:
+    m_OverrideState: 1
+    m_Value: 0.7
+  volumetricRippleScale:
+    m_OverrideState: 1
+    m_Value: 3
+  bounceColor:
+    m_OverrideState: 1
+    m_Value: {r: 0.16, g: 0.2, b: 0.14, a: 1}
+  bounceIntensity:
+    m_OverrideState: 1
+    m_Value: 0.3
+  bounceWrap:
+    m_OverrideState: 1
+    m_Value: 0.15
 --- !u!114 &6940869943325143175
 MonoBehaviour:
   m_ObjectHideFlags: 3
