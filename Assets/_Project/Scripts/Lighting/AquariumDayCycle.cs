@@ -124,6 +124,7 @@ namespace Aquarium.Lighting
             lampKelvin = kelvin > 0f ? Mathf.Clamp(kelvin, 1500f, 20000f) : 0f;
             lampBrightness = Mathf.Clamp(brightness, 0f, 2f);
             Apply();
+            Wallpaper.WallpaperChangeBus.Notify();
         }
 
         public void ConfigureBackdrop(AquariumBackdrop panel)

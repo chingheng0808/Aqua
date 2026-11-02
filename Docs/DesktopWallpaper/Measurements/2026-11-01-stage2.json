@@ -1,0 +1,80 @@
+{
+  "platform": "macOS-26.6.1-arm64-arm-64bit",
+  "fps": 30,
+  "outputResolution": [
+    1920,
+    1080
+  ],
+  "warmupSeconds": 5,
+  "sampleSeconds": 20,
+  "qualities": {
+    "low": {
+      "cpuPercentOneCore": 4.04003926459226,
+      "peakFootprintMB": 137.413424,
+      "footprintGrowthMB": -0.016384,
+      "renderer": [
+        {
+          "allocatedMetalBytes": 28311552,
+          "drawBatches": 16,
+          "failedFrames": 0,
+          "fpsLimit": 30,
+          "frames": 811,
+          "gpuCommandMillisecondsPerFrame": 0.7356334258110346,
+          "instances": 1045
+        }
+      ]
+    },
+    "medium": {
+      "cpuPercentOneCore": 4.017299923024758,
+      "peakFootprintMB": 156.615448,
+      "footprintGrowthMB": 0.622592,
+      "renderer": [
+        {
+          "allocatedMetalBytes": 36470784,
+          "drawBatches": 16,
+          "failedFrames": 0,
+          "fpsLimit": 30,
+          "frames": 811,
+          "gpuCommandMillisecondsPerFrame": 1.5422844739163075,
+          "instances": 1045
+        }
+      ]
+    },
+    "high": {
+      "cpuPercentOneCore": 4.089650518951007,
+      "peakFootprintMB": 178.832152,
+      "footprintGrowthMB": 0.180224,
+      "renderer": [
+        {
+          "allocatedMetalBytes": 47136768,
+          "drawBatches": 16,
+          "failedFrames": 0,
+          "fpsLimit": 30,
+          "frames": 811,
+          "gpuCommandMillisecondsPerFrame": 2.1881420057165824,
+          "instances": 1045
+        }
+      ]
+    },
+    "auto": {
+      "cpuPercentOneCore": 4.113162616002775,
+      "peakFootprintMB": 156.189512,
+      "footprintGrowthMB": 0.032768,
+      "renderer": [
+        {
+          "allocatedMetalBytes": 36470784,
+          "drawBatches": 16,
+          "failedFrames": 0,
+          "fpsLimit": 30,
+          "frames": 811,
+          "gpuCommandMillisecondsPerFrame": 1.1588577887658233,
+          "instances": 1045
+        }
+      ]
+    }
+  },
+  "gpuUtilizationPercent": null,
+  "limitations": "GPU command duration is not device utilization; other desktop apps remain running. Not an 8-hour leak test.",
+  "stage": "AQ-178 preliminary, not acceptance",
+  "cpuTargetPassed": false
+}

@@ -1,0 +1,155 @@
+{
+  "platform": "macOS-26.6.1-arm64-arm-64bit",
+  "fps": 30,
+  "outputResolution": [
+    1920,
+    1080
+  ],
+  "mode": "Fixed scene preview; auto policy is disabled, so auto here is a medium-tier comparison only.",
+  "warmupSeconds": 5,
+  "sampleSeconds": 20,
+  "qualities": {
+    "low": {
+      "cpuPercentOneCore": 3.9165600925639303,
+      "validMeasurement": true,
+      "actualFPSApproximate": 29.25925925925926,
+      "minuteTrace": "/Users/chingheng/Desktop/MyAqua/Native/macOS/MyAquaWallpaper/dist/performance-2026-11-02-initial-low.jsonl",
+      "peakFootprintMB": 137.610032,
+      "footprintGrowthMB": 0.065536,
+      "renderer": [
+        {
+          "allocatedMetalBytes": 28573696,
+          "audio": {
+            "decodeCount": 0,
+            "players": 0,
+            "running": false
+          },
+          "clickMonitoring": false,
+          "displayLink": false,
+          "drawBatches": 16,
+          "failedFrames": 0,
+          "fpsLimit": 30,
+          "frames": 790,
+          "gpuCommandMillisecondsPerFrame": 0.8486515822852785,
+          "gpuMovingMilliseconds": 0.9361397851613998,
+          "instances": 1045,
+          "running": true,
+          "systemPauseReasons": [],
+          "tapAudio": {
+            "buffers": 0,
+            "players": 0,
+            "running": false
+          },
+          "tapStatus": "off"
+        }
+      ]
+    },
+    "medium": {
+      "cpuPercentOneCore": 3.8567895245241917,
+      "validMeasurement": true,
+      "actualFPSApproximate": 29.25925925925926,
+      "minuteTrace": "/Users/chingheng/Desktop/MyAqua/Native/macOS/MyAquaWallpaper/dist/performance-2026-11-02-initial-medium.jsonl",
+      "peakFootprintMB": 156.877592,
+      "footprintGrowthMB": 0.376832,
+      "renderer": [
+        {
+          "allocatedMetalBytes": 36732928,
+          "audio": {
+            "decodeCount": 0,
+            "players": 0,
+            "running": false
+          },
+          "clickMonitoring": false,
+          "displayLink": false,
+          "drawBatches": 16,
+          "failedFrames": 0,
+          "fpsLimit": 30,
+          "frames": 790,
+          "gpuCommandMillisecondsPerFrame": 1.4726659283226156,
+          "gpuMovingMilliseconds": 1.3770507421977185,
+          "instances": 1045,
+          "running": true,
+          "systemPauseReasons": [],
+          "tapAudio": {
+            "buffers": 0,
+            "players": 0,
+            "running": false
+          },
+          "tapStatus": "off"
+        }
+      ]
+    },
+    "high": {
+      "cpuPercentOneCore": 4.113931181039502,
+      "validMeasurement": true,
+      "actualFPSApproximate": 29.25925925925926,
+      "minuteTrace": "/Users/chingheng/Desktop/MyAqua/Native/macOS/MyAquaWallpaper/dist/performance-2026-11-02-initial-high.jsonl",
+      "peakFootprintMB": 179.503896,
+      "footprintGrowthMB": 0.638976,
+      "renderer": [
+        {
+          "allocatedMetalBytes": 47398912,
+          "audio": {
+            "decodeCount": 0,
+            "players": 0,
+            "running": false
+          },
+          "clickMonitoring": false,
+          "displayLink": false,
+          "drawBatches": 16,
+          "failedFrames": 0,
+          "fpsLimit": 30,
+          "frames": 790,
+          "gpuCommandMillisecondsPerFrame": 1.9943445675127367,
+          "gpuMovingMilliseconds": 2.1686982248035607,
+          "instances": 1045,
+          "running": true,
+          "systemPauseReasons": [],
+          "tapAudio": {
+            "buffers": 0,
+            "players": 0,
+            "running": false
+          },
+          "tapStatus": "off"
+        }
+      ]
+    },
+    "auto": {
+      "cpuPercentOneCore": 3.841231326549435,
+      "validMeasurement": true,
+      "actualFPSApproximate": 29.25925925925926,
+      "minuteTrace": "/Users/chingheng/Desktop/MyAqua/Native/macOS/MyAquaWallpaper/dist/performance-2026-11-02-initial-auto.jsonl",
+      "peakFootprintMB": 156.893976,
+      "footprintGrowthMB": 0.049152,
+      "renderer": [
+        {
+          "allocatedMetalBytes": 36732928,
+          "audio": {
+            "decodeCount": 0,
+            "players": 0,
+            "running": false
+          },
+          "clickMonitoring": false,
+          "displayLink": false,
+          "drawBatches": 16,
+          "failedFrames": 0,
+          "fpsLimit": 30,
+          "frames": 790,
+          "gpuCommandMillisecondsPerFrame": 1.4478649262291352,
+          "gpuMovingMilliseconds": 1.3680339796661567,
+          "instances": 1045,
+          "running": true,
+          "systemPauseReasons": [],
+          "tapAudio": {
+            "buffers": 0,
+            "players": 0,
+            "running": false
+          },
+          "tapStatus": "off"
+        }
+      ]
+    }
+  },
+  "gpuUtilizationPercent": null,
+  "limitations": "GPU command duration is not device utilization; other desktop apps remain running. Not an 8-hour leak test. Early 5-second warmup / 20-second sample; no audio/tap; helper footprint only. Not final acceptance."
+}

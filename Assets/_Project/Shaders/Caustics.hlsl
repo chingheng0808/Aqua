@@ -33,6 +33,8 @@ float AquaCausticsLayer(float2 p, float time, float width, float sharpness, floa
     float2 f = frac(p);
     float f1 = 8.0;
     float f2 = 8.0;
+    // Metal 會分析停用週期分支中的除法，分母仍須保持非零。
+    float safePeriod = period > 0.0 ? period : 1.0;
     [unroll]
     for (int y = -1; y <= 1; y++)
     {
@@ -41,7 +43,7 @@ float AquaCausticsLayer(float2 p, float time, float width, float sharpness, floa
         {
             float2 g = float2(x, y);
             float2 id = cell + g;
-            if (period > 0.0) id -= period * floor(id / period);
+            if (period > 0.0) id -= period * floor(id / safePeriod);
             float2 h = AquaCausticsHash2(id);
             // 每個特徵點以各自的頻率與相位繞圈，細胞形狀才會持續扭動而非整片平移。
             float2 o = 0.5 + 0.45 * sin(time * (0.6 + 0.8 * h.yx) + 6.2831853 * h);

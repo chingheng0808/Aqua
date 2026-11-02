@@ -417,6 +417,7 @@ namespace Aquarium.Fish
             agent.Index = index;
             RefreshMaxNeighborRadius();
             unsettled.Add(agent);
+            Wallpaper.WallpaperChangeBus.Notify();
             return index;
         }
 
@@ -499,6 +500,7 @@ namespace Aquarium.Fish
             profiles[last] = null;
             agent.Index = -1;
             RefreshMaxNeighborRadius();
+            Wallpaper.WallpaperChangeBus.Notify();
         }
 
         private void OnEnable()

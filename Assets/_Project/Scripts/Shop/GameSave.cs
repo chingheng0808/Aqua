@@ -549,9 +549,9 @@ namespace Aquarium.Shop
 
         private void OnMoney(int money) => MarkDirty();
         private void OnInventory(string id, int count) => MarkDirty();
-        private void OnOperation(AquascapeOperation operation) => MarkDirty();
-        private void OnHistory(string description) => MarkDirty();
-        private void OnAction(string action) => MarkDirty();
+        private void OnOperation(AquascapeOperation operation) { MarkDirty(); Wallpaper.WallpaperChangeBus.Notify(); }
+        private void OnHistory(string description) { MarkDirty(); Wallpaper.WallpaperChangeBus.Notify(); }
+        private void OnAction(string action) { MarkDirty(); Wallpaper.WallpaperChangeBus.Notify(); }
         private void OnCommissions() => MarkDirty();
         private void OnNickname(FishAgent fish) => MarkDirty();
 
@@ -786,6 +786,7 @@ namespace Aquarium.Shop
             var current = tanks.Find(t => t.id == tankId);
             if (current == null) tanks.Insert(0, new GameSaveData.TankRecord { id = tankId, name = string.IsNullOrEmpty(data.tankName) ? GameSaveData.DefaultTankName : data.tankName });
             else current.state = null;
+            Wallpaper.WallpaperChangeBus.Notify();
             return skipped;
         }
 

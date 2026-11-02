@@ -38,6 +38,7 @@ namespace Aquarium.Audio
         private bool hasOverride;
         private int overrideFilterTier;
         private bool overrideAirStone;
+        private bool ambientMuted;
 
         /// <summary>最近一次播放的一次性音效（驗證用）。</summary>
         public AudioClip LastOneShot { get; private set; }
@@ -65,6 +66,7 @@ namespace Aquarium.Audio
         private void OnEnable()
         {
             Bind();
+            SetAmbientMuted(Wallpaper.WallpaperController.MuteMainAmbient);
             if (Application.isPlaying && FindAnyObjectByType<AudioListener>() == null && Camera.main != null)
                 Camera.main.gameObject.AddComponent<AudioListener>();
         }
@@ -132,6 +134,18 @@ namespace Aquarium.Audio
 
         private void Update() => Tick(Time.unscaledDeltaTime);
 
+        /// <summary>桌面播放權交接只影響環境循環，主視窗的 UI／維護音效保持獨立。</summary>
+        public void SetAmbientMuted(bool muted)
+        {
+            ambientMuted = muted;
+            if (!muted) return;
+            for (var i = 0; i < loops.Length; i++)
+            {
+                current[i] = 0;
+                if (loops[i] != null) { loops[i].volume = 0; loops[i].Stop(); }
+            }
+        }
+
         /// <summary>目前設備對應的目標音量（Room、Water、Filter、Bubbles）。</summary>
         public static void Targets(AquariumAudioProfile audio, int filterTier, bool airStone, float[] result)
         {
@@ -145,7 +159,7 @@ namespace Aquarium.Audio
         /// <summary>推進淡入淡出；驗證以固定步長直接呼叫。</summary>
         public void Tick(float deltaTime)
         {
-            if (profile == null || loops[0] == null) return;
+            if (profile == null || loops[0] == null || ambientMuted) return;
             var filterTier = hasOverride ? overrideFilterTier : equipment != null ? equipment.FilterTier : 0;
             var airStone = hasOverride ? overrideAirStone : equipment != null && equipment.HasAirStone;
             Targets(profile, filterTier, airStone, target);

@@ -9,9 +9,9 @@ MonoBehaviour:
   m_GameObject: {fileID: 0}
   m_Enabled: 1
   m_EditorHideFlags: 0
-  m_Script: {fileID: 0}
+  m_Script: {fileID: 11500000, guid: ef0f75d4ca94e4422b3523e0792eef89, type: 3}
   m_Name: ReconstructionService
-  m_EditorClassIdentifier: Aquarium.Runtime:Aquarium.Reconstruction:ReconstructionServiceSettings
+  m_EditorClassIdentifier: Aquarium.Runtime::Aquarium.Reconstruction.ReconstructionServiceSettings
   serviceUrl: http://127.0.0.1:8080
   useMock: 1
   timeoutSeconds: 90

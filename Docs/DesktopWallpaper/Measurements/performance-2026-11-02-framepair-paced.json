@@ -1,0 +1,64 @@
+{
+  "platform": "macOS-26.6.1-arm64-arm-64bit",
+  "fps": 30,
+  "outputResolution": [
+    1920,
+    1080
+  ],
+  "mode": "Fixed scene preview; auto policy is disabled, so auto here is a medium-tier comparison only.",
+  "warmupSeconds": 5,
+  "sampleSeconds": 20,
+  "qualities": {
+    "medium": {
+      "cpuPercentOneCore": 3.4319047297987764,
+      "validMeasurement": true,
+      "actualFPSApproximate": 29.40740740740741,
+      "minuteTrace": "/Users/chingheng/Desktop/MyAqua/Native/macOS/MyAquaWallpaper/dist/performance-2026-11-02-framepair-paced-medium.jsonl",
+      "expectedDrawableSize": [
+        1440,
+        810
+      ],
+      "peakFootprintMB": 162.464536,
+      "footprintGrowthMB": -0.049152,
+      "renderer": [
+        {
+          "allocatedMetalBytes": 41467904,
+          "audio": {
+            "decodeCount": 0,
+            "players": 0,
+            "running": false
+          },
+          "clickMonitoring": false,
+          "displayLink": false,
+          "drawableHeight": 810,
+          "drawableWidth": 1440,
+          "drawBatches": 16,
+          "failedFrames": 0,
+          "fpsLimit": 30,
+          "frames": 794,
+          "framesPerSubmission": 2,
+          "gpuCommandMillisecondsPerFrame": 1.2146121956517915,
+          "gpuMovingMilliseconds": 1.185589338983063,
+          "instances": 1045,
+          "irregularPresentationIntervals": 0,
+          "maximumPresentationInterval": 0.05000008333081496,
+          "minimumPresentationInterval": 0.033333249997667735,
+          "pauseTransitions": 0,
+          "presentedFPS": 29.385450326857924,
+          "presentedFrames": 790,
+          "recentPresentationIntervals": 63,
+          "running": true,
+          "systemPauseReasons": [],
+          "tapAudio": {
+            "buffers": 0,
+            "players": 0,
+            "running": false
+          },
+          "tapStatus": "off"
+        }
+      ]
+    }
+  },
+  "gpuUtilizationPercent": null,
+  "limitations": "GPU command duration is not device utilization; other desktop apps remain running. Not an 8-hour leak test."
+}

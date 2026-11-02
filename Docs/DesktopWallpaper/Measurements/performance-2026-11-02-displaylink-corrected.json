@@ -1,0 +1,57 @@
+{
+  "platform": "macOS-26.6.1-arm64-arm-64bit",
+  "fps": 30,
+  "outputResolution": [
+    1920,
+    1080
+  ],
+  "mode": "Fixed scene preview; auto policy is disabled, so auto here is a medium-tier comparison only.",
+  "warmupSeconds": 5,
+  "sampleSeconds": 20,
+  "qualities": {
+    "medium": {
+      "cpuPercentOneCore": 3.8928720203610925,
+      "validMeasurement": true,
+      "actualFPSApproximate": 29.962962962962962,
+      "minuteTrace": "/Users/chingheng/Desktop/MyAqua/Native/macOS/MyAquaWallpaper/dist/performance-2026-11-02-displaylink-corrected-medium.jsonl",
+      "expectedDrawableSize": [
+        1440,
+        810
+      ],
+      "peakFootprintMB": 157.139736,
+      "footprintGrowthMB": 0.507904,
+      "renderer": [
+        {
+          "allocatedMetalBytes": 36732928,
+          "audio": {
+            "decodeCount": 0,
+            "players": 0,
+            "running": false
+          },
+          "clickMonitoring": false,
+          "displayLink": true,
+          "drawableHeight": 810,
+          "drawableWidth": 1440,
+          "drawBatches": 16,
+          "failedFrames": 0,
+          "fpsLimit": 30,
+          "frames": 809,
+          "gpuCommandMillisecondsPerFrame": 1.5540197775354196,
+          "gpuMovingMilliseconds": 1.5841291259202097,
+          "instances": 1045,
+          "pauseTransitions": 0,
+          "running": true,
+          "systemPauseReasons": [],
+          "tapAudio": {
+            "buffers": 0,
+            "players": 0,
+            "running": false
+          },
+          "tapStatus": "off"
+        }
+      ]
+    }
+  },
+  "gpuUtilizationPercent": null,
+  "limitations": "GPU command duration is not device utilization; other desktop apps remain running. Not an 8-hour leak test. Early 5-second warmup / 20-second sample; no audio/tap; helper footprint only. Not final acceptance."
+}

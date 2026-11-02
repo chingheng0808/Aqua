@@ -165,7 +165,11 @@ namespace Aquarium.Plants
             var changed = GrowthStage(instance.immaturity) != GrowthStage(value);
             instance.immaturity = value;
             instances[index] = instance;
-            if (changed) growthDirty = true;
+            if (changed)
+            {
+                growthDirty = true;
+                Wallpaper.WallpaperChangeBus.Notify();
+            }
         }
 
         /// <summary>物種的褪色程度（0～1，AQ-131）：光照或養分不足時由生長元件設定。</summary>

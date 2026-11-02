@@ -129,7 +129,25 @@ namespace Aquarium.Settings
                 }
             }
             BuildAudioUI(root);
+            Aquarium.Wallpaper.WallpaperSettingsUI.Build(panel);
+            ConstrainSettingsPanel();
             Refresh();
+        }
+
+        private void ConstrainSettingsPanel()
+        {
+            if (panel == null) return;
+            panel.style.maxHeight = new Length(82, LengthUnit.Percent);
+            var body = panel.Q<ScrollView>("settings-scroll");
+            if (body == null)
+            {
+                body = new ScrollView { name = "settings-scroll" };
+                body.style.flexShrink = 1;
+                body.style.minHeight = 0;
+                panel.Add(body);
+            }
+            foreach (var child in new List<VisualElement>(panel.Children()))
+                if (child != body && !child.ClassListContains("shop-header")) body.Add(child);
         }
 
         /// <summary>音量（AQ-135）：四組音量滑桿（數值顯示在標籤上）與靜音。</summary>
