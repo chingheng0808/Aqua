@@ -118,3 +118,7 @@ InitTestScene*.unity*
 
 # macOS Finder 產生的檔案
 .DS_Store
+
+# 本機編輯器設定與 Claude 專案指引
+/.vscode/
+/CLAUDE.md
