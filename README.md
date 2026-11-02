@@ -47,7 +47,17 @@ macOS 動態桌布可將魚缸呈現在桌面圖示下方，搭配環境音、�
 
 ## 🎮 開始你的第一缸
 
-專案目前為開發中版本，主要開發環境為 macOS Apple Silicon。從原始碼體驗時，請以 **Unity 6000.6.3f1** 開啟專案，載入 `Assets/_Project/Scenes/AquariumGame.unity`，按下 **Play**。
+### Quick Start · macOS
+
+1. **第一次建置**：以 **Unity 6000.6.3f1** 開啟專案，離開 Play Mode，執行 `Aquarium → Build → Build and Open macOS App`。
+2. **之後直接玩**：在 Finder 雙擊 `Builds/macOS/MyAqua.app`，不必先開啟 Unity。更新程式後，重新執行上一步建置即可。
+3. **試試照片重建**：點左上角「照片重建」，選擇照片、輸入缸體尺寸並調整四角與水位，再依畫面確認清單、位置和外觀。
+
+支援 **`.jpg`、`.jpeg`、`.png`、`.heic`、`.heif`、`.tif`、`.tiff`**（副檔名不分大小寫）。macOS 會依實際影像內容讀取，自動旋正、縮至長邊 2048 像素並移除 EXIF，原照片保持不變。
+
+> 照片重建預設為 **mock 示範模式**，使用範例結果。要辨識自己的照片，請依[辨識服務說明](Services/recognition/README.md)啟動真實 AI 服務，並在 Unity 的 `Assets/_Project/Data/Reconstruction/ReconstructionService.asset` 關閉 `Use Mock`、設定服務網址與權杖，再重新建置應用。
+
+專案目前為開發中版本，主要開發環境為 macOS Apple Silicon；`.app` 為本機建置，不包含在 Git 儲存庫中。也可直接在 Unity 載入 `Assets/_Project/Scenes/AquariumGame.unity`，按下 **Play** 體驗。
 
 先逛逛商店、種幾株水草，再餵小魚吃一餐；喜歡眼前的風景，就拍張照吧。
 

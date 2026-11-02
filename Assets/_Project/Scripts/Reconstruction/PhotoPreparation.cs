@@ -5,7 +5,7 @@ namespace Aquarium.Reconstruction
 {
     /// <summary>
     /// 上傳前的照片處理（AQ-164）：依 EXIF 方向旋正、長邊縮到 2048 px、重新編碼成 JPEG（品質 90）。
-    /// 重新編碼的 JPEG 只有影像資料，不含任何 EXIF（GPS、拍攝時間、相機型號）。Texture2D.LoadImage 不會套用 EXIF 方向，所以先自己讀。
+    /// 重新編碼的 JPEG 不含任何 EXIF（GPS、拍攝時間、相機型號）；macOS 由 ImageIO 旋正，其他平台自行讀取 JPEG 方向。
     /// </summary>
     public static class PhotoPreparation
     {
@@ -21,18 +21,27 @@ namespace Aquarium.Reconstruction
             public bool HadExif;
         }
 
-        /// <summary>處理照片；讀不了時回傳 null（HEIC 等格式請先轉成 JPEG）。</summary>
+        /// <summary>依內容處理照片；macOS 以 ImageIO 支援 HEIC/HEIF、TIFF、PNG、JPEG，不依賴副檔名。</summary>
         public static Result Prepare(byte[] original)
         {
             if (original == null || original.Length < 4) return null;
+            var decoded = original;
+#if UNITY_EDITOR_OSX || UNITY_STANDALONE_OSX
+            decoded = MacPhotoDecoder.Decode(original, MaxLongEdge, out var orientation, out var hadExif);
+            if (decoded == null) return null;
+#else
+            var orientation = ReadOrientation(original, out var hadExif);
+#endif
             var texture = new Texture2D(2, 2, TextureFormat.RGBA32, false);
             try
             {
-                if (!texture.LoadImage(original, false)) return null;
-                var result = new Result { Orientation = ReadOrientation(original, out var hadExif), HadExif = hadExif };
+                if (!texture.LoadImage(decoded, false)) return null;
+                var result = new Result { Orientation = orientation, HadExif = hadExif };
                 var pixels = texture.GetPixels32();
                 int width = texture.width, height = texture.height;
+#if !(UNITY_EDITOR_OSX || UNITY_STANDALONE_OSX)
                 pixels = Orient(pixels, ref width, ref height, result.Orientation);
+#endif
                 var scale = Mathf.Min(1f, (float)MaxLongEdge / Mathf.Max(width, height));
                 var outWidth = Mathf.Max(1, Mathf.RoundToInt(width * scale));
                 var outHeight = Mathf.Max(1, Mathf.RoundToInt(height * scale));

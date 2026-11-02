@@ -60,7 +60,7 @@ namespace Aquarium.Reconstruction.UI
             body.Add(right);
 
             if (photoTexture == null)
-                left.Add(Text("選擇一張魚缸的正面照片（JPEG 或 PNG；HEIC 請先轉成 JPEG）。", 15));
+                left.Add(Text("選擇一張魚缸的正面照片（JPG、JPEG、PNG、HEIC、HEIF、TIF 或 TIFF），會自動處理方向與格式。", 15));
             else
             {
                 FittedImage(photoTexture, left, out var content);
@@ -211,14 +211,14 @@ namespace Aquarium.Reconstruction.UI
             {
                 photo = PhotoPreparation.Prepare(File.ReadAllBytes(path));
             }
-            catch (IOException exception)
+            catch (System.Exception exception) when (exception is IOException || exception is System.UnauthorizedAccessException)
             {
                 photoMessage = "無法讀取照片：" + exception.Message;
                 return false;
             }
             if (photo == null)
             {
-                photoMessage = "無法讀取這張照片；HEIC 請先轉成 JPEG";
+                photoMessage = "無法解碼這張照片。請確認檔案完整，並使用 JPG、JPEG、PNG、HEIC、HEIF、TIF 或 TIFF 格式。";
                 return false;
             }
             photoTexture = new Texture2D(2, 2);
@@ -235,16 +235,18 @@ namespace Aquarium.Reconstruction.UI
         private static string OpenFileDialog()
         {
 #if UNITY_EDITOR
-            return UnityEditor.EditorUtility.OpenFilePanel("選擇魚缸照片", System.Environment.GetFolderPath(System.Environment.SpecialFolder.MyPictures), "jpg,jpeg,png");
+            return UnityEditor.EditorUtility.OpenFilePanelWithFilters("選擇魚缸照片", System.Environment.GetFolderPath(System.Environment.SpecialFolder.MyPictures),
+                new[] { "照片", "jpg,jpeg,png,heic,heif,tif,tiff", "所有檔案", "*" });
 #else
             // macOS 建置版：以系統的選檔視窗（osascript），不需要額外套件。
             try
             {
-                var start = new ProcessStartInfo("/usr/bin/osascript",
-                    "-e \"POSIX path of (choose file of type {\\\"public.jpeg\\\", \\\"public.png\\\", \\\"public.heic\\\"} with prompt \\\"選擇魚缸照片\\\")\"")
+                var start = new ProcessStartInfo("/usr/bin/osascript")
                 {
                     RedirectStandardOutput = true, UseShellExecute = false, CreateNoWindow = true,
                 };
+                start.ArgumentList.Add("-e");
+                start.ArgumentList.Add("POSIX path of (choose file of type {\"public.image\"} with prompt \"選擇魚缸照片（JPG、PNG、HEIC、TIFF）\")");
                 using var process = Process.Start(start);
                 var output = process?.StandardOutput.ReadToEnd().Trim();
                 process?.WaitForExit();
