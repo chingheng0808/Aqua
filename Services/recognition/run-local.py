@@ -35,14 +35,23 @@ def load_credentials(path: Path) -> None:
 
 
 def validate_api_key(key: str, model_id: str, client_factory=None) -> None:
-    """啟動前以不產生內容的模型查詢檢查金鑰，避免遊戲只收到 MODEL_ERROR。"""
+    """啟動前做一次最小推論；唯讀模型查詢成功不代表金鑰能呼叫推論。"""
+    validation_config = None
     if client_factory is None:
         from google import genai
+        from google.genai import types
 
         client_factory = genai.Client
+        validation_config = types.GenerateContentConfig(
+            max_output_tokens=1,
+            automatic_function_calling=types.AutomaticFunctionCallingConfig(disable=True),
+        )
     client = client_factory(api_key=key)
     try:
-        client.models.get(model=model_id)
+        options = {"model": model_id, "contents": "Reply with OK."}
+        if validation_config is not None:
+            options["config"] = validation_config
+        client.models.generate_content(**options)
     except Exception as error:  # noqa: BLE001 — SDK 依狀態碼使用不同錯誤類型
         from recognition.models.gemini import _model_error_message
 

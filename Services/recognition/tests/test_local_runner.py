@@ -44,8 +44,8 @@ def test_api_key_is_checked_before_service_starts():
     calls = []
 
     class Models:
-        def get(self, *, model):
-            calls.append(model)
+        def generate_content(self, *, model, contents):
+            calls.append((model, contents))
 
     class Client:
         models = Models()
@@ -54,7 +54,7 @@ def test_api_key_is_checked_before_service_starts():
             calls.append("closed")
 
     runner.validate_api_key("secret", "gemini-test", lambda **kwargs: Client())
-    assert calls == ["gemini-test", "closed"]
+    assert calls == [("gemini-test", "Reply with OK."), "closed"]
 
 
 def test_api_key_validation_reports_actionable_error_without_secret():
@@ -62,7 +62,7 @@ def test_api_key_validation_reports_actionable_error_without_secret():
         code, status, message = 400, "INVALID_ARGUMENT", "API key not valid: secret-value"
 
     class Models:
-        def get(self, **kwargs):
+        def generate_content(self, **kwargs):
             raise InvalidKey()
 
     class Client:
