@@ -13,8 +13,8 @@ namespace Aquarium.Reconstruction
     [CreateAssetMenu(menuName = "Aquarium/Reconstruction Service Settings", fileName = "ReconstructionService")]
     public sealed class ReconstructionServiceSettings : ScriptableObject
     {
-        [SerializeField] private string serviceUrl = "http://127.0.0.1:8080";
-        [SerializeField] private bool useMock = true;
+        [SerializeField] private string serviceUrl = "http://127.0.0.1:8081";
+        [SerializeField] private bool useMock = false;
         [Range(10, 180)] [SerializeField] private int timeoutSeconds = 90;
         [Tooltip("mock 模式回傳的範例草稿")]
         [SerializeField] private TextAsset mockDraft;

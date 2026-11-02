@@ -13,7 +13,7 @@ ROOT = Path(os.environ.get("AQ_ROOT", Path(__file__).resolve().parent.parent))
 
 class Settings(BaseModel):
     serviceVersion: str = "0.1.0"
-    visionModel: str = "mock"
+    visionModel: str = "gemini"
     promptVersion: str = "recognize-v1"
     catalogPath: str = "catalog/catalog-2026.10.2.json"
     # 開發期的權杖清單；正式版改為平台帳號驗證（見 auth.py）。

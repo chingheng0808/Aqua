@@ -12,7 +12,7 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: ef0f75d4ca94e4422b3523e0792eef89, type: 3}
   m_Name: ReconstructionService
   m_EditorClassIdentifier: Aquarium.Runtime::Aquarium.Reconstruction.ReconstructionServiceSettings
-  serviceUrl: http://127.0.0.1:8080
-  useMock: 1
+  serviceUrl: http://127.0.0.1:8081
+  useMock: 0
   timeoutSeconds: 90
   mockDraft: {fileID: 4900000, guid: 6a771bbb37c3844e5be19f1245557bc0, type: 3}

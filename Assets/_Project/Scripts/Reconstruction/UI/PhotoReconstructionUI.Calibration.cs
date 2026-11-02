@@ -53,7 +53,7 @@ namespace Aquarium.Reconstruction.UI
 
         private void RenderCalibration()
         {
-            title.text = "照片重建";
+            title.text = service != null && service.UseMock ? "照片重建 · 範例預覽" : "照片重建 · AI 辨識";
             var left = Column(64f);
             var right = Column(36f);
             body.Add(left);
@@ -68,6 +68,8 @@ namespace Aquarium.Reconstruction.UI
             }
 
             right.Add(MakeButton(photoTexture == null ? "選擇照片…" : "換一張照片…", PickPhoto, photoTexture == null));
+            if (service != null && service.UseMock)
+                right.Add(Text("目前是範例預覽，不會分析你的照片；後續內容來自固定範例。", 14));
             right.Add(Text("拍攝引導：" + GuideText, 12, 0.75f));
             right.Add(Text("缸體內部尺寸（cm）", 14));
             var presetNames = new List<string> { "自訂" };
@@ -318,7 +320,9 @@ namespace Aquarium.Reconstruction.UI
             column.style.justifyContent = Justify.Center;
             body.Add(column);
             // 不顯示虛假的百分比，只說明目前的步驟。
-            column.Add(Text("已上傳照片，等待辨識服務校正透視、辨識魚與造景、估計燈光水色並驗證結果…", 16));
+            column.Add(Text(service != null && service.UseMock
+                ? "正在載入範例結果，這個模式不會分析照片。"
+                : "已上傳照片，等待 AI 辨識魚與造景、估計燈光水色並驗證結果…", 16));
             column.Add(Text("通常需要 10–60 秒。", 13, 0.7f));
             footer.Add(MakeButton("取消", () =>
             {

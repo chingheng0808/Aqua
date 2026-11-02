@@ -1,6 +1,6 @@
 {
   "serviceVersion": "0.1.0",
-  "visionModel": "mock",
+  "visionModel": "gemini",
   "promptVersion": "recognize-v1",
   "catalogPath": "catalog/catalog-2026.10.2.json",
   "devTokens": [

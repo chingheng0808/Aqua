@@ -122,3 +122,6 @@ InitTestScene*.unity*
 # 本機編輯器設定與 Claude 專案指引
 /.vscode/
 /CLAUDE.md
+
+# 本機 API 金鑰與憑證
+/api/

@@ -2,6 +2,8 @@
 __pycache__/
 *.pyc
 .pytest_cache/
+.env
+.env.*
 # 評估集的照片與模型回應快取不進 git（隱私與使用許可）
 eval/photos/
 eval/cache/

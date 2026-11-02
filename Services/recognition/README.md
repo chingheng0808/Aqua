@@ -4,18 +4,37 @@
 
 ## 本機執行
 
+遊戲預設連到 `http://127.0.0.1:8081`，使用真正的 Gemini 辨識。
+
+完成下方環境安裝後，把付費方案金鑰設定在環境變數 `GEMINI_API_KEY`，或放在專案外的 `~/.config/MyAqua/recognition.env`（設定檔權限建議 `600`）：
+
+```dotenv
+GEMINI_API_KEY=你的金鑰
+```
+
+雙擊本目錄的 **Start AI Recognition.command** 啟動，保持終端機開啟。也可以指定既有設定檔：
+
+```bash
+cd Services/recognition
+.venv/bin/python run-local.py --env-file /你的/設定檔.env
+```
+
+啟動器僅監聽本機，自動產生本機驗證權杖並寫到遊戲的 `Reconstruction/token.txt`（目前預設為 `~/Library/Application Support/DefaultCompany/My project/Reconstruction/token.txt`），不必把 Gemini 金鑰放進 Unity 或 `.app`。檢查 `http://127.0.0.1:8081/healthz` 應看到 `visionModel: gemini-3.8-flash`；按 Ctrl+C 停止。
+
+### 安裝環境與直接啟動
+
 ```bash
 cd Services/recognition
 uv venv .venv --python 3.12
 uv pip install --python .venv/bin/python -e ".[dev]"
 .venv/bin/python -m pytest            # 全部測試
-AQ_DEV_TOKENS=dev-token .venv/bin/uvicorn recognition.service:main --factory --port 8080
+.venv/bin/python run-local.py
 ```
 
 ```bash
-curl -H "Authorization: Bearer dev-token" \
+curl -H "Authorization: Bearer <啟動器產生的本機權杖，或直接啟動時的 AQ_DEV_TOKENS>" \
   -F photo=@tank.jpg -F 'tank={"innerSizeM":{"x":0.884,"y":0.437,"z":0.434},"frontCornersPx":[[144,80],[1080,112],[1032,704],[120,736]],"waterLevel01":0.92}' \
-  -F catalogVersion=2026.10.2 -F clientVersion=dev http://127.0.0.1:8080/v1/recognize
+  -F catalogVersion=2026.10.2 -F clientVersion=dev http://127.0.0.1:8081/v1/recognize
 ```
 
 容器：`docker build -t myaqua-recognition . && docker run -p 8080:8080 -e AQ_DEV_TOKENS=... myaqua-recognition`（不需要 GPU）。
@@ -56,12 +75,12 @@ curl -H "Authorization: Bearer dev-token" \
 
 ```bash
 export GEMINI_API_KEY=...            # 付費方案的金鑰；只放環境變數，不寫進 repo
-AQ_VISION_MODEL=gemini AQ_DEV_TOKENS=dev-token .venv/bin/uvicorn recognition.service:main --factory --port 8080
+AQ_VISION_MODEL=gemini AQ_DEV_TOKENS=dev-token .venv/bin/uvicorn recognition.service:main --factory --host 127.0.0.1 --port 8081
 ```
 
 | 設定（config/service.json） | 說明 |
 | --- | --- |
-| `visionModel` | `mock`（不連網）或 `gemini`；環境變數 `AQ_VISION_MODEL` 可覆寫 |
+| `visionModel` | 預設 `gemini`；`mock` 僅供明確指定的離線測試，環境變數 `AQ_VISION_MODEL` 可覆寫 |
 | `geminiModelId` | 模型 ID（預設 `gemini-3.8-flash`）；環境變數 `AQ_GEMINI_MODEL_ID` 可覆寫 |
 | `promptVersion` | 提示檔 `prompts/<版本>.md`，版本寫入 `pipeline.promptVersion` |
 | `inputUsdPerMTok`、`outputUsdPerMTok` | 價格（美元／百萬 token），以 Gemini API 價格頁為準；Gemini 3.8 Flash 自 2027-01-01 起調價為兩倍時更新 |

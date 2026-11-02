@@ -55,7 +55,7 @@ macOS 動態桌布可將魚缸呈現在桌面圖示下方，搭配環境音、�
 
 支援 **`.jpg`、`.jpeg`、`.png`、`.heic`、`.heif`、`.tif`、`.tiff`**（副檔名不分大小寫）。macOS 會依實際影像內容讀取，自動旋正、縮至長邊 2048 像素並移除 EXIF，原照片保持不變。
 
-> 照片重建預設為 **mock 示範模式**，使用範例結果。要辨識自己的照片，請依[辨識服務說明](Services/recognition/README.md)啟動真實 AI 服務，並在 Unity 的 `Assets/_Project/Data/Reconstruction/ReconstructionService.asset` 關閉 `Use Mock`、設定服務網址與權杖，再重新建置應用。
+> 照片重建使用 **Gemini AI 辨識**。先依[辨識服務說明](Services/recognition/README.md)設定付費方案的 API 金鑰，再雙擊 `Services/recognition/Start AI Recognition.command`，保持服務執行即可。照片會傳送至 Gemini API 處理，使用前會顯示同意說明；服務未啟動時會回報連線失敗，不會改用範例結果。
 
 專案目前為開發中版本，主要開發環境為 macOS Apple Silicon；`.app` 為本機建置，不包含在 Git 儲存庫中。也可直接在 Unity 載入 `Assets/_Project/Scenes/AquariumGame.unity`，按下 **Play** 體驗。
 
