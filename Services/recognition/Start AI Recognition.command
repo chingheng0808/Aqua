@@ -6,4 +6,8 @@ if [[ ! -x .venv/bin/python ]]; then
     read '?按 Enter 關閉…'
     exit 1
 fi
-exec .venv/bin/python run-local.py "$@"
+if ! .venv/bin/python run-local.py "$@"; then
+    print
+    read '?AI 辨識服務啟動失敗，請依上方訊息修正後按 Enter 關閉…'
+    exit 1
+fi

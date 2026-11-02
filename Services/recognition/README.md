@@ -12,7 +12,7 @@
 GEMINI_API_KEY=你的金鑰
 ```
 
-雙擊本目錄的 **Start AI Recognition.command** 啟動，保持終端機開啟。也可以指定既有設定檔：
+雙擊本目錄的 **Start AI Recognition.command** 啟動，保持終端機開啟。啟動器會先檢查金鑰與模型存取權；若金鑰無效、API 未啟用或配額不足，終端機會直接顯示可處理的原因，而不是等到 App 只出現 `MODEL_ERROR`。也可以指定既有設定檔：
 
 ```bash
 cd Services/recognition

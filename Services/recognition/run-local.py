@@ -34,6 +34,25 @@ def load_credentials(path: Path) -> None:
         os.environ.setdefault(name, parts[0])
 
 
+def validate_api_key(key: str, model_id: str, client_factory=None) -> None:
+    """啟動前以不產生內容的模型查詢檢查金鑰，避免遊戲只收到 MODEL_ERROR。"""
+    if client_factory is None:
+        from google import genai
+
+        client_factory = genai.Client
+    client = client_factory(api_key=key)
+    try:
+        client.models.get(model=model_id)
+    except Exception as error:  # noqa: BLE001 — SDK 依狀態碼使用不同錯誤類型
+        from recognition.models.gemini import _model_error_message
+
+        raise SystemExit(_model_error_message(error)) from None
+    finally:
+        close = getattr(client, "close", None)
+        if close:
+            close()
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description="MyAqua 本機 Gemini 照片辨識服務")
     parser.add_argument("--env-file", type=Path, default=DEFAULT_ENV, help="外部 .env 設定檔；不會寫入專案")
@@ -49,6 +68,8 @@ def main() -> None:
     os.environ["GEMINI_API_KEY"] = key
     # 本入口只提供真正的 AI，不允許設定檔意外退回 mock。
     os.environ["AQ_VISION_MODEL"] = "gemini"
+    model_id = os.environ.get("AQ_GEMINI_MODEL_ID", "gemini-3.8-flash")
+    validate_api_key(key, model_id)
     token_file = args.token_file.expanduser()
     token_file.parent.mkdir(parents=True, exist_ok=True)
     token = os.environ.get("AQ_RECOGNITION_TOKEN", "").strip()

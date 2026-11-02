@@ -38,3 +38,39 @@ def test_malformed_credentials_do_not_leak_in_errors(tmp_path):
     with pytest.raises(SystemExit) as error:
         runner.load_credentials(path)
     assert "secret-test-value" not in str(error.value)
+
+
+def test_api_key_is_checked_before_service_starts():
+    calls = []
+
+    class Models:
+        def get(self, *, model):
+            calls.append(model)
+
+    class Client:
+        models = Models()
+
+        def close(self):
+            calls.append("closed")
+
+    runner.validate_api_key("secret", "gemini-test", lambda **kwargs: Client())
+    assert calls == ["gemini-test", "closed"]
+
+
+def test_api_key_validation_reports_actionable_error_without_secret():
+    class InvalidKey(Exception):
+        code, status, message = 400, "INVALID_ARGUMENT", "API key not valid: secret-value"
+
+    class Models:
+        def get(self, **kwargs):
+            raise InvalidKey()
+
+    class Client:
+        models = Models()
+
+        def close(self):
+            pass
+
+    with pytest.raises(SystemExit) as error:
+        runner.validate_api_key("secret-value", "gemini-test", lambda **kwargs: Client())
+    assert "金鑰無效" in str(error.value) and "secret-value" not in str(error.value)

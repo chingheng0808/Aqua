@@ -7,7 +7,7 @@ from pathlib import Path
 import pytest
 
 from recognition.models.base import ModelError, ModelRequest
-from recognition.models.gemini import GeminiVisionModel
+from recognition.models.gemini import GeminiVisionModel, _model_error_message
 from recognition.prompt import build_prompt
 from recognition.schemas import SceneDraft, TankInput
 from recognition.validation import validate_output
@@ -130,3 +130,19 @@ def test_missing_key_is_model_error(settings, catalog, monkeypatch):
         model.recognize(ModelRequest(make_photo(), (100, 50), tank(), catalog))
     response = post(build_client(gemini_settings(settings), model=model), make_photo())
     assert response.status_code == 502 and response.json()["error"] == "MODEL_ERROR"
+
+
+@pytest.mark.parametrize(("code", "status", "message", "expected"), [
+    (400, "INVALID_ARGUMENT", "API key not valid", "金鑰無效"),
+    (403, "PERMISSION_DENIED", "forbidden", "拒絕存取"),
+    (429, "RESOURCE_EXHAUSTED", "quota", "配額"),
+    (503, "UNAVAILABLE", "upstream", "暫時無法使用"),
+])
+def test_sdk_errors_are_actionable_without_echoing_details(code, status, message, expected):
+    class SdkError(Exception):
+        pass
+
+    error = SdkError("must-not-be-returned")
+    error.code, error.status, error.message = code, status, message
+    text = _model_error_message(error)
+    assert expected in text and "must-not-be-returned" not in text and message not in text

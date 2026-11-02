@@ -77,6 +77,22 @@ class RawOutput(BaseModel):
 Generate = Callable[[bytes, str], tuple[str, int, int]]
 
 
+def _model_error_message(error: Exception) -> str:
+    """把 SDK 錯誤轉成可操作且不含金鑰、請求內容的訊息。"""
+    code = getattr(error, "code", None)
+    status = str(getattr(error, "status", "") or "")
+    message = str(getattr(error, "message", "") or "").lower()
+    if code in (400, 401) and ("api key" in message or "key not valid" in message):
+        return "Gemini API 金鑰無效或已撤銷，請更新金鑰並重新啟動 AI 辨識服務"
+    if code == 403 or status == "PERMISSION_DENIED":
+        return "Gemini API 拒絕存取，請確認金鑰所屬專案已啟用 Gemini API 與付費方案"
+    if code == 429 or status == "RESOURCE_EXHAUSTED":
+        return "Gemini API 配額已用完或請求過於頻繁，請檢查配額後稍後再試"
+    if isinstance(code, int) and code >= 500:
+        return "Gemini API 暫時無法使用，請稍後再試"
+    return f"Gemini API 呼叫失敗（{type(error).__name__}）"
+
+
 class GeminiVisionModel:
     def __init__(self, settings: Settings, generate: Generate | None = None):
         self.settings = settings
@@ -103,8 +119,8 @@ class GeminiVisionModel:
                     temperature=0.2,
                 ),
             )
-        except Exception as error:  # noqa: BLE001 — SDK 的錯誤種類很多，一律視為模型服務錯誤
-            raise ModelError(type(error).__name__) from None
+        except Exception as error:  # noqa: BLE001 — SDK 的錯誤種類很多，統一轉成不洩漏請求的訊息
+            raise ModelError(_model_error_message(error)) from None
         usage = response.usage_metadata
         return response.text or "", int(usage.prompt_token_count or 0), int(usage.candidates_token_count or 0)
 

@@ -75,7 +75,7 @@ namespace Aquarium.Reconstruction
             RecognitionFailure.Unauthorized => "無法驗證你的身分，請確認已登入或重新啟動遊戲。",
             RecognitionFailure.TooLarge => "照片太大，請改用較小的照片（長邊 2048 像素以內）。",
             RecognitionFailure.RateLimited => $"{Message}。",
-            RecognitionFailure.ModelError => "辨識服務暫時發生錯誤，可以再試一次。",
+            RecognitionFailure.ModelError => string.IsNullOrEmpty(Message) ? "辨識服務暫時發生錯誤，可以再試一次。" : Message,
             RecognitionFailure.Timeout => "辨識花了太久的時間，可以再試一次。",
             RecognitionFailure.Network => "無法連線到辨識服務，請確認網路後再試。",
             RecognitionFailure.Cancelled => "已取消。",
