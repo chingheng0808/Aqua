@@ -31,7 +31,7 @@ namespace Aquarium.CustomFish
         private static readonly Dictionary<string, string> StatusText = new Dictionary<string, string>
         {
             ["queued"] = "排隊中", ["running"] = "生成中", ["ready"] = "完成", ["failed"] = "失敗",
-            ["over_budget"] = "超過費用上限", ["interrupted"] = "已中斷",
+            ["over_budget"] = "超過費用上限", ["interrupted"] = "已中斷", ["needs_confirmation"] = "待確認學名",
         };
         private static readonly Dictionary<string, string> StepText = new Dictionary<string, string>
         {
@@ -49,6 +49,11 @@ namespace Aquarium.CustomFish
         private readonly List<(byte[] jpeg, Texture2D thumb)> photos = new List<(byte[], Texture2D)>();
         private readonly Dictionary<string, Texture2D> previews = new Dictionary<string, Texture2D>();
         private readonly HashSet<string> importing = new HashSet<string>();
+        private readonly Dictionary<string, string> typedNames = new Dictionary<string, string>();
+        private readonly Dictionary<string, Texture2D> candidates = new Dictionary<string, Texture2D>();
+        private string lastJobsJson;
+        private string pendingDelete;
+        private float pendingDeleteUntil;
         private FishStudioClient client;
         private bool searchModeActive, busy, connected, stale, refreshing, refreshAgain;
         private int pollGeneration;
@@ -115,6 +120,8 @@ namespace Aquarium.CustomFish
             ClearPhotos();
             foreach (var texture in previews.Values) Destroy(texture);
             previews.Clear();
+            foreach (var texture in candidates.Values) Destroy(texture);
+            candidates.Clear();
             if (document != null) Destroy(document.gameObject);
             document = null;
         }
@@ -313,12 +320,22 @@ namespace Aquarium.CustomFish
                 if (!health.Ok) return;
             }
             var jobs = await client.Jobs();
-            if (jobs.Ok) RenderJobs(jobs.Json());
+            if (jobs.Ok)
+            {
+                // 資料沒變就不重畫：避免清掉玩家正在輸入的學名與「確定刪除？」狀態。
+                var json = jobs.Text;
+                if (json != lastJobsJson || (pendingDelete != null && Time.unscaledTime > pendingDeleteUntil))
+                {
+                    if (pendingDelete != null && Time.unscaledTime > pendingDeleteUntil) pendingDelete = null;
+                    lastJobsJson = json;
+                    await RenderJobs(jobs.Json());
+                }
+            }
             var packages = await client.Packages();
             if (packages.Ok) await RenderPackages(packages.Json());
         }
 
-        private void RenderJobs(JsonNode list)
+        private async Awaitable RenderJobs(JsonNode list)
         {
             jobsList.Clear();
             if (list == null || list.Kind != JsonKind.Array || list.Items.Count == 0)
@@ -334,6 +351,7 @@ namespace Aquarium.CustomFish
                 var info = new VisualElement().WithClass("fs-card-info");
                 info.Add(new Label(Str(job, "folder")).WithClass("fs-card-name"));
                 var failed = status == "failed" || status == "over_budget" || status == "interrupted";
+                var confirming = status == "needs_confirmation";
                 var statusLabel = new Label(StatusText.TryGetValue(status, out var s) ? s : status).WithClass("fs-status");
                 statusLabel.EnableInClassList("fs-error", failed);
                 info.Add(statusLabel);
@@ -342,18 +360,107 @@ namespace Aquarium.CustomFish
                 if (status == "running" && StepText.TryGetValue(step, out var stepText)) detail = stepText + " · " + detail;
                 info.Add(new Label(detail).WithClass("fs-card-detail"));
                 var error = Str(job, "error");
-                if (!string.IsNullOrEmpty(error)) info.Add(new Label(error).WithClass("fs-card-error"));
+                var id = Str(job, "id");
+                if (!string.IsNullOrEmpty(error)) info.Add(new Label(error).WithClass(confirming ? "fs-card-question" : "fs-card-error"));
+                if (confirming) AddCandidate(info, id, job["confirmation"]);
                 AddWarnings(info, job["warnings"], 2);
-                card.Add(info);
-                if (status == "failed" || status == "interrupted")
+                // 「只輸入魚名」找不到魚或待確認時，可直接填寫學名再試（服務會檢查是否適用）。
+                if (confirming || (status == "failed" && error.Contains("學名")))
                 {
-                    var actions = new VisualElement().WithClass("fs-card-actions");
-                    var id = Str(job, "id");
-                    actions.Add(new Button(() => _ = Resume(id)) { text = "續跑" }.WithClass("fs-button"));
-                    card.Add(actions);
+                    var row = new VisualElement().WithClass("fs-name-row");
+                    var field = new TextField { value = typedNames.TryGetValue(id, out var typed) ? typed : string.Empty, maxLength = 120 }.WithClass("fs-name-input");
+                    field.textEdition.placeholder = "學名，例如 Oryzias woworae";
+                    field.RegisterValueChangedCallback(e => typedNames[id] = e.newValue);
+                    row.Add(field);
+                    row.Add(new Button(() => _ = Confirm(id, field.value, true)) { text = confirming ? "改用這個學名" : "用這個學名重試" }.WithClass("fs-button"));
+                    info.Add(row);
                 }
+                card.Add(info);
+                var actions = new VisualElement().WithClass("fs-card-actions");
+                if (confirming)
+                    actions.Add(new Button(() => _ = Confirm(id, null, false)) { text = "是這種魚，繼續" }.WithClass("fs-button").WithClass("fs-primary"));
+                if (status == "failed" || status == "interrupted")
+                    actions.Add(new Button(() => _ = Resume(id)) { text = "續跑" }.WithClass("fs-button"));
+                if (status != "queued" && status != "running")
+                {
+                    var deleting = pendingDelete == id;
+                    var delete = new Button(() => _ = Delete(id)) { text = deleting ? "確定刪除？" : "刪除" }.WithClass("fs-button").WithClass("fs-danger");
+                    if (deleting) delete.AddToClassList("fs-danger-armed");
+                    actions.Add(delete);
+                }
+                if (actions.childCount > 0) card.Add(actions);
                 jobsList.Add(card);
+                if (confirming) await LoadCandidate(id);
             }
+        }
+
+        /// <summary>待確認卡片：AI 推定的學名、維基百科對照與照片（授權）。</summary>
+        private void AddCandidate(VisualElement info, string id, JsonNode confirmation)
+        {
+            if (confirmation == null || confirmation.Kind != JsonKind.Object) return;
+            var english = Str(confirmation, "englishName");
+            info.Add(new Label($"AI 推定學名：{Str(confirmation, "scientificName")}{(string.IsNullOrEmpty(english) ? "" : $"（{english}）")}・信心 {Num(confirmation, "confidence"):0%}").WithClass("fs-card-name"));
+            var articles = confirmation["articles"];
+            var titles = new List<string>();
+            if (articles != null && articles.Kind == JsonKind.Array)
+                foreach (var a in articles.Items) titles.Add(Str(a, "title"));
+            info.Add(new Label(titles.Count > 0 ? "維基百科條目：" + string.Join("、", titles) : "維基百科沒有此物種條目；繼續的話資料將由 AI 依物種知識整理（未經查證）").WithClass("fs-card-detail"));
+            var image = confirmation["image"];
+            if (image != null && image.Kind == JsonKind.Object)
+            {
+                var picture = new Image { name = "fs-candidate-" + id, scaleMode = ScaleMode.ScaleToFit }.WithClass("fs-card-candidate");
+                if (candidates.TryGetValue(id, out var cached)) picture.image = cached;
+                info.Add(picture);
+                info.Add(new Label($"照片：維基共享資源（{Str(image, "license")}）{Str(image, "author")}").WithClass("fs-card-detail"));
+            }
+            else info.Add(new Label(confirmation["imageUnavailable"]?.Bool == true
+                ? "維基共享資源的照片暫時無法下載（限流），可先依學名確認"
+                : "找不到授權明確的照片可供比對").WithClass("fs-card-detail"));
+        }
+
+        private async Awaitable LoadCandidate(string id)
+        {
+            if (candidates.ContainsKey(id)) return;
+            var file = await client.Candidate(id);
+            if (!file.Ok || file.Data == null) return;
+            var texture = new Texture2D(2, 2);
+            if (!texture.LoadImage(file.Data, true)) { Destroy(texture); return; }
+            candidates[id] = texture;
+            var picture = jobsList.Q<Image>("fs-candidate-" + id);
+            if (picture != null) picture.image = texture;
+        }
+
+        private async Awaitable Confirm(string id, string typedName, bool requireName)
+        {
+            if (requireName && string.IsNullOrWhiteSpace(typedName)) { ShowMessage("請先填寫學名。", true); return; }
+            var response = await client.Confirm(id, requireName ? typedName : null);
+            ShowMessage(response.Ok ? "已確認學名，繼續整理資料與生成。" : response.Message, !response.Ok);
+            if (response.Ok) typedNames.Remove(id);
+            await RefreshAll(false);
+        }
+
+        /// <summary>刪除要按兩次：第一次變成「確定刪除？」，3 秒內再按才刪。</summary>
+        private async Awaitable Delete(string id)
+        {
+            if (pendingDelete != id || Time.unscaledTime > pendingDeleteUntil)
+            {
+                pendingDelete = id;
+                pendingDeleteUntil = Time.unscaledTime + 3f;
+                lastJobsJson = null; // 重畫以顯示確認狀態
+                await RefreshAll(false);
+                return;
+            }
+            pendingDelete = null;
+            var response = await client.Delete(id);
+            if (!response.Ok) ShowMessage(response.Message, true);
+            else
+            {
+                var removed = response.Json()?["removedFolder"]?.Bool == true;
+                ShowMessage(removed ? "已刪除紀錄與未完成的草稿資料夾，名稱可以重新使用。" : "已刪除紀錄（魚種資料夾保留）。", false);
+                typedNames.Remove(id);
+                if (candidates.TryGetValue(id, out var texture)) { Destroy(texture); candidates.Remove(id); }
+            }
+            await RefreshAll(false);
         }
 
         private async Awaitable Resume(string id)

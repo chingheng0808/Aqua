@@ -7,6 +7,8 @@ from contextlib import asynccontextmanager
 
 import hashlib
 import json
+import re
+import shutil
 import threading
 from pathlib import Path
 
@@ -19,7 +21,7 @@ from .build import BuildError, find_blender
 from .config import Settings, load_settings
 from .jobs import JobRecord, JobStore, Runner, Step
 from .ledger import Ledger
-from .prepare import CreateRequest, create_draft
+from .prepare import REQUEST_FILE, CreateRequest, create_draft
 from .species import sha256_file
 from .steps import default_steps
 
@@ -41,6 +43,14 @@ def code_fingerprint() -> str:
 
 class JobRequest(BaseModel):
     folder: str
+
+
+class ConfirmRequest(BaseModel):
+    # 省略時採用 AI 推定的學名；填寫時以玩家輸入為準。
+    scientificName: str | None = None
+
+
+SCIENTIFIC_NAME = re.compile(r"^[A-Z][a-z]+(?: [a-z][a-z.\-]*){0,3}(?: (?:sp|cf|aff|var)\.? ?[A-Za-z0-9\-']*)?$")
 
 
 def error(status: int, code: str, message: str) -> HTTPException:
@@ -130,6 +140,78 @@ def create_app(settings: Settings, steps: list[Step] | None = None, services: di
             raise error(404, "JOB_NOT_FOUND", "找不到工作") from None
         except ValueError as exc:
             raise error(409, "JOB_NOT_RESUMABLE", str(exc)) from None
+
+    def job_or_404(job_id: str):
+        try:
+            return store.get(job_id)
+        except KeyError:
+            raise error(404, "JOB_NOT_FOUND", "找不到工作") from None
+
+    def draft_folder(folder: str):
+        """App 建立、尚未產生可匯入模型的資料夾（有 work/request.json、沒有 model/manifest.json）；手動樣本與完成的模型不算。"""
+        path = settings.my_fish_root / folder
+        if "/" in folder or folder.startswith(".") or not path.is_dir():
+            return None
+        if not (path / "work" / REQUEST_FILE).is_file() or (path / "model" / "manifest.json").exists():
+            return None
+        return path
+
+    @app.post("/v1/jobs/{job_id}/confirm", status_code=202, dependencies=[Depends(authorize)])
+    def confirm_job(job_id: str, request: ConfirmRequest) -> dict:
+        """確認 AI 推定的學名（或改填學名）後繼續；只適用於 App 建立、尚未整理成 species.md 的「只輸入魚名」草稿。"""
+        job = job_or_404(job_id)
+        if job.status not in ("needs_confirmation", "failed", "interrupted", "over_budget"):
+            raise error(409, "JOB_NOT_CONFIRMABLE", "這個工作不需要確認學名")
+        folder = draft_folder(job.folder)
+        if folder is None or (folder / "species.md").exists():
+            raise error(409, "JOB_NOT_CONFIRMABLE", "這隻魚的資料已整理完成，無法再改學名")
+        draft = CreateRequest.model_validate_json((folder / "work" / REQUEST_FILE).read_text(encoding="utf-8"))
+        if draft.mode != "search":
+            raise error(409, "JOB_NOT_CONFIRMABLE", "只有「只輸入魚名」的工作可以改學名")
+        typed = (request.scientificName or "").strip()
+        if typed:
+            typed = " ".join(typed.split())
+            if not SCIENTIFIC_NAME.match(typed):
+                raise error(400, "INVALID_SCIENTIFIC_NAME", "學名格式不正確，例如 Oryzias woworae")
+            name, source = typed, "user"
+        elif job.confirmation and job.confirmation.get("scientificName"):
+            name, source = job.confirmation["scientificName"], "ai"
+        else:
+            raise error(400, "INVALID_SCIENTIFIC_NAME", "請填寫學名")
+        draft = draft.model_copy(update={"scientificName": name, "scientificSource": source})
+        (folder / "work" / REQUEST_FILE).write_text(draft.model_dump_json(indent=2), encoding="utf-8")
+        candidate = folder / "work" / "candidate.jpg"
+        if candidate.exists():
+            candidate.unlink()
+        try:
+            return public(runner.resume(job.id, allow_confirmation=True))
+        except ValueError as exc:
+            raise error(409, "JOB_NOT_RESUMABLE", str(exc)) from None
+
+    @app.get("/v1/jobs/{job_id}/candidate", dependencies=[Depends(authorize)])
+    def candidate_image(job_id: str):
+        job = job_or_404(job_id)
+        path = settings.my_fish_root / job.folder / "work" / "candidate.jpg"
+        if job.status != "needs_confirmation" or not path.is_file():
+            raise error(404, "NO_CANDIDATE", "沒有待確認的照片")
+        return FileResponse(path, media_type="image/jpeg")
+
+    @app.delete("/v1/jobs/{job_id}", dependencies=[Depends(authorize)])
+    def delete_job(job_id: str) -> dict:
+        """刪除工作紀錄；若是 App 建立且尚未產生模型的草稿，連同資料夾一起移除（名稱可重新使用）。"""
+        job = job_or_404(job_id)
+        if job.status in ("queued", "running"):
+            raise error(409, "JOB_ACTIVE", "工作進行中，無法刪除")
+        folder = draft_folder(job.folder)
+        siblings = [j for j in store.all() if j.folder == job.folder and j.id != job.id]
+        if folder is not None and any(j.status in ("queued", "running") for j in siblings):
+            folder = None  # 同一隻魚還有進行中的工作：只刪紀錄
+        store.delete(job.id)
+        if folder is not None:
+            for other in siblings:
+                store.delete(other.id)
+            shutil.rmtree(folder)
+        return {"deleted": job.id, "removedFolder": folder is not None, "folder": job.folder}
 
     MAX_UPLOAD = 12 * 1024 * 1024
 

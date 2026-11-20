@@ -71,6 +71,29 @@ namespace Aquarium.CustomFish
         public Awaitable<Response> Manifest(string folder) => Send(UnityWebRequest.Get($"{baseUrl}/v1/packages/{Segment(folder)}/manifest"));
         public Awaitable<Response> DownloadFile(string folder, string name) => Send(UnityWebRequest.Get($"{baseUrl}/v1/packages/{Segment(folder)}/files/{Segment(name)}"));
 
+        public Awaitable<Response> Candidate(string jobId) => Send(UnityWebRequest.Get($"{baseUrl}/v1/jobs/{Segment(jobId)}/candidate"));
+
+        /// <summary>確認 AI 推定的學名；scientificName 不為空時改用玩家輸入的學名。</summary>
+        public Awaitable<Response> Confirm(string jobId, string scientificName)
+        {
+            var body = JsonNode.NewObject();
+            if (!string.IsNullOrWhiteSpace(scientificName)) body.Set("scientificName", JsonNode.From(scientificName.Trim()));
+            var web = new UnityWebRequest($"{baseUrl}/v1/jobs/{Segment(jobId)}/confirm", "POST")
+            {
+                uploadHandler = new UploadHandlerRaw(Encoding.UTF8.GetBytes(body.ToJson())),
+                downloadHandler = new DownloadHandlerBuffer(),
+            };
+            web.SetRequestHeader("Content-Type", "application/json");
+            return Send(web);
+        }
+
+        public Awaitable<Response> Delete(string jobId)
+        {
+            var web = UnityWebRequest.Delete($"{baseUrl}/v1/jobs/{Segment(jobId)}");
+            web.downloadHandler = new DownloadHandlerBuffer();
+            return Send(web);
+        }
+
         public Awaitable<Response> Restart()
         {
             var web = new UnityWebRequest(baseUrl + "/v1/restart", "POST") { downloadHandler = new DownloadHandlerBuffer() };

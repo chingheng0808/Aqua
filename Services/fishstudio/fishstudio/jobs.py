@@ -19,7 +19,7 @@ from pydantic import BaseModel, Field
 
 from .ledger import TAIPEI, Ledger, OverBudget
 
-Status = Literal["queued", "running", "ready", "failed", "over_budget", "interrupted"]
+Status = Literal["queued", "running", "ready", "failed", "over_budget", "interrupted", "needs_confirmation"]
 ACTIVE = {"queued", "running"}
 
 
@@ -33,12 +33,21 @@ class JobRecord(BaseModel):
     warnings: list[str] = Field(default_factory=list)
     costUsd: float = 0.0
     budgetKey: str | None = None  # 費用上限的計算單位：同一隻魚（資料夾）的所有工作共用
+    confirmation: dict | None = None  # needs_confirmation 時給玩家確認的內容（AI 推定的學名與佐證）
     createdAt: str
     updatedAt: str
 
 
 class StepFailed(Exception):
     """可預期的失敗（輸入或模型輸出不合格）；訊息會顯示給玩家。"""
+
+
+class NeedsConfirmation(Exception):
+    """需要玩家確認後才能繼續（例如 AI 推定的學名）；在任何付費圖片之前暫停。"""
+
+    def __init__(self, message: str, payload: dict):
+        super().__init__(message)
+        self.payload = payload
 
 
 @dataclass
@@ -115,6 +124,12 @@ class JobStore:
         jobs = [JobRecord.model_validate_json(p.read_text(encoding="utf-8")) for p in self.directory.glob("*.json")]
         return sorted(jobs, key=lambda j: j.createdAt)
 
+    def delete(self, job_id: str) -> None:
+        path = self._path(job_id)
+        with self._lock:
+            if path.exists():
+                path.unlink()
+
     def create(self, folder: str) -> JobRecord:
         with self._lock:
             if any(j.folder == folder and j.status in ACTIVE for j in self.all()):
@@ -161,13 +176,15 @@ class Runner:
         self._queue.put(job.id)
         return job
 
-    def resume(self, job_id: str) -> JobRecord:
+    def resume(self, job_id: str, allow_confirmation: bool = False) -> JobRecord:
         job = self.store.get(job_id)
         if job.status in ACTIVE or job.status == "ready":
             raise ValueError("此工作不需要續跑")
+        if job.status == "needs_confirmation" and not allow_confirmation:
+            raise ValueError("請先確認學名，或改填學名")
         if any(j.folder == job.folder and j.status in ACTIVE for j in self.store.all()):
             raise ValueError(f"「{job.folder}」已有進行中的生成工作")
-        job.status, job.error = "queued", None
+        job.status, job.error, job.confirmation = "queued", None, None
         self.store.save(job)
         self._queue.put(job.id)
         return job
@@ -192,6 +209,8 @@ class Runner:
             job.status, job.step = "ready", None
         except OverBudget as error:
             job.status, job.error = "over_budget", str(error)
+        except NeedsConfirmation as error:
+            job.status, job.error, job.confirmation = "needs_confirmation", str(error), error.payload
         except StepFailed as error:
             job.status, job.error = "failed", str(error)
         except Exception as error:  # noqa: BLE001 — 未預期錯誤也要落地成工作狀態

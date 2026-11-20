@@ -21,7 +21,7 @@ from pydantic import BaseModel, Field, ValidationError
 
 from .gemini import Gemini, GeminiError, Request
 from .imaging import normalized_jpeg
-from .jobs import StepContext, StepFailed
+from .jobs import NeedsConfirmation, StepContext, StepFailed
 from .ledger import TAIPEI
 from .species import (LONG_EDGE_PX, MAX_IMAGES, SPECIES_FILE, SourceEntry, SpeciesMeta, render_species, sha256_file,
                       write_sources)
@@ -37,6 +37,8 @@ class CreateRequest(BaseModel):
     description: str = Field(default="", max_length=4000)
     scientificName: str | None = Field(default=None, max_length=120)
     lengthCm: float | None = Field(default=None, ge=0.8, le=60)
+    # 學名的來源：user（玩家輸入）或 ai（AI 推定後經玩家確認）
+    scientificSource: Literal["user", "ai"] = "user"
 
 
 class NameGuess(BaseModel):
@@ -123,19 +125,20 @@ def create_draft(root: Path, request: CreateRequest, uploads: list[bytes]) -> Pa
 # ---------------- 維基百科／Commons ----------------
 
 _last_request = [0.0]
-MIN_INTERVAL_SECONDS = 0.5
-MAX_RETRY_WAIT_SECONDS = 10.0
+MIN_INTERVAL_SECONDS = 1.0
+MAX_RETRY_WAIT_SECONDS = 30.0
+RETRIES = 4  # 429 時依序等待 5、10、15、20 秒（或 Retry-After，較長者），整理資料是背景工作，可以等
 
 
 def http_fetch(url: str, contact: str = "", sleep=None, clock=None) -> bytes:
     """Wikimedia 依 User-Agent 決定配額；有聯絡方式（設定檔 wikimediaContact）時配額較高。
-    請求之間至少間隔 0.5 秒；遇到 429 依 Retry-After（最多 10 秒）等待後重試，最多 2 次。"""
+    請求之間至少間隔 1 秒；遇到 429（Wikimedia 對短時間大量請求的限流）逐次加長等待後重試，最多 4 次。"""
     import time  # noqa: PLC0415
 
     sleep = sleep or time.sleep
     clock = clock or time.monotonic
     agent = f"MyAquaFishStudio/0.1 ({contact})" if contact else USER_AGENT
-    for attempt in range(3):
+    for attempt in range(RETRIES + 1):
         wait = MIN_INTERVAL_SECONDS - (clock() - _last_request[0])
         if wait > 0:
             sleep(wait)
@@ -145,14 +148,35 @@ def http_fetch(url: str, contact: str = "", sleep=None, clock=None) -> bytes:
             with urllib.request.urlopen(request, timeout=30) as response:  # noqa: S310 — 僅限固定的 https 網域
                 return response.read(20 * 1024 * 1024)
         except urllib.error.HTTPError as error:
-            if error.code != 429 or attempt == 2:
+            if error.code != 429 or attempt == RETRIES:
                 raise
             try:
-                retry = float(error.headers.get("Retry-After", "2")) if error.headers else 2.0
+                retry = float(error.headers.get("Retry-After", "0")) if error.headers else 0.0
             except ValueError:
-                retry = 2.0
-            sleep(min(MAX_RETRY_WAIT_SECONDS, max(1.0, retry)) * (attempt + 1))
+                retry = 0.0
+            sleep(min(MAX_RETRY_WAIT_SECONDS, max(retry, 5.0 * (attempt + 1))))
     raise RuntimeError("unreachable")
+
+
+def cached_fetch(fetch: Fetch, path: Path) -> Fetch:
+    """同一隻魚的維基百科 API 回應存在 work/wiki_cache.json：確認學名後繼續時不必重查，減少被限流的機會。圖片不快取。"""
+    cache: dict[str, str] = {}
+    if path.is_file():
+        try:
+            cache = json.loads(path.read_text(encoding="utf-8"))
+        except json.JSONDecodeError:
+            cache = {}
+
+    def wrapped(url: str) -> bytes:
+        if "/w/api.php?" not in url:
+            return fetch(url)
+        if url not in cache:
+            cache[url] = fetch(url).decode("utf-8")
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_text(json.dumps(cache, ensure_ascii=False), encoding="utf-8")
+        return cache[url].encode("utf-8")
+
+    return wrapped
 
 
 def _api(fetch: Fetch, host: str, params: dict) -> dict:
@@ -171,64 +195,82 @@ def _zh_page(fetch: Fetch, title: str) -> dict | None:
     return pages[0] if pages and pages[0].get("extract", "").strip() else None
 
 
-def wiki_research(name: str, scientific: str | None, fetch: Fetch, resolve: Callable[[str], str | None] | None = None) -> dict:
-    """回傳 {articles, images, resolvedScientific}；找不到條目時拋出 StepFailed。
-    中文名查不到條目且沒有學名時，以 resolve（Gemini 推定學名）再用學名查一次。"""
-    articles = []
-    resolved = None
-    page = _zh_page(fetch, scientific or name)
-    if page is None and not scientific and resolve is not None:
-        resolved = resolve(name)
-        if resolved:
-            scientific = resolved
-            page = _zh_page(fetch, resolved)
-    pages = [page] if page else []
-    en_title = scientific
-    if pages:
-        page = pages[0]
-        articles.append(dict(lang="zh", title=page["title"], url=f"https://zh.wikipedia.org/zh-tw/{urllib.parse.quote(page['title'])}",
-                             extract=page.get("extract", "")))
-        links = page.get("langlinks") or []
-        en_title = links[0]["title"] if links else en_title
-    if en_title:
-        en = _api(fetch, "en.wikipedia.org", dict(action="query", titles=en_title, redirects=1, prop="extracts|pageimages|images",
-                                                 explaintext=1, exchars=8000, piprop="name", imlimit=40))
-        en_pages = [p for p in en.get("query", {}).get("pages", []) if not p.get("missing")]
-        if en_pages:
-            page = en_pages[0]
-            articles.append(dict(lang="en", title=page["title"], url=f"https://en.wikipedia.org/wiki/{urllib.parse.quote(page['title'].replace(' ', '_'))}",
-                                 extract=page.get("extract", ""), pageimage=page.get("pageimage"),
-                                 images=[i["title"] for i in page.get("images", [])]))
-    if not articles or not any(a["extract"].strip() for a in articles):
-        hint = f"（AI 推定學名 {resolved} 也查不到）" if resolved else ""
-        raise StepFailed(f"維基百科找不到「{name}」的條目{hint}；請提供學名，或改用「上傳照片與描述」")
+def _en_page(fetch: Fetch, title: str) -> dict | None:
+    en = _api(fetch, "en.wikipedia.org", dict(action="query", titles=title, redirects=1, prop="extracts|pageimages|images",
+                                             explaintext=1, exchars=8000, piprop="name", imlimit=40))
+    pages = [p for p in en.get("query", {}).get("pages", []) if not p.get("missing")]
+    return pages[0] if pages and pages[0].get("extract", "").strip() else None
+
+
+IMAGE_FILE = re.compile(r"\.(jpe?g|png)$", re.I)
+NOT_A_PHOTO = re.compile(r"map|range|distribution|icon|logo|drawing|illustration|skeleton", re.I)
+
+
+def _commons_search(fetch: Fetch, scientific: str) -> list[str]:
+    """維基共享資源的檔案搜尋（沒有物種條目的魚常仍有照片）。"""
+    result = _api(fetch, "commons.wikimedia.org", dict(action="query", list="search", srsearch=f'"{scientific}"', srnamespace=6, srlimit=10))
+    return [item["title"] for item in result.get("query", {}).get("search", [])]
+
+
+def _licensed_images(fetch: Fetch, file_titles: list[str], limit: int) -> list[dict]:
+    candidates = [t for t in dict.fromkeys(file_titles) if IMAGE_FILE.search(t) and not NOT_A_PHOTO.search(t)]
+    if not candidates:
+        return []
+    # 960 px 是 Wikimedia 的標準縮圖寬度，較容易直接由 CDN 快取供應，不會打到被限流的原始伺服器。
+    info = _api(fetch, "commons.wikimedia.org", dict(action="query", titles="|".join(candidates[:10]), prop="imageinfo",
+                                                     iiprop="url|extmetadata", iiurlwidth=960))
     images = []
-    en_article = next((a for a in articles if a["lang"] == "en"), None)
-    if en_article:
-        candidates = ([f"File:{en_article['pageimage']}"] if en_article.get("pageimage") else []) + en_article.get("images", [])
-        candidates = [c for c in dict.fromkeys(candidates) if re.search(r"\.(jpe?g|png)$", c, re.I) and not re.search(r"map|range|distribution|icon|logo", c, re.I)]
-        if candidates:
-            info = _api(fetch, "commons.wikimedia.org", dict(action="query", titles="|".join(candidates[:10]), prop="imageinfo",
-                                                             iiprop="url|extmetadata", iiurlwidth=1600))
-            for page in info.get("query", {}).get("pages", []):
-                ii = (page.get("imageinfo") or [{}])[0]
-                meta = ii.get("extmetadata", {})
-                license_name = _strip_html(meta.get("LicenseShortName", {}).get("value", ""))
-                if not ii.get("thumburl") or not license_name:
-                    continue  # 授權不明的圖不下載
-                images.append(dict(url=ii["thumburl"], page=ii.get("descriptionurl"), license=license_name,
-                                   author=_strip_html(meta.get("Artist", {}).get("value", ""))[:200]))
-                if len(images) >= 3:
-                    break
-    for image in images:
-        image["data"] = fetch(image["url"])
-    return dict(articles=articles, images=images, resolvedScientific=resolved)
+    for page in info.get("query", {}).get("pages", []):
+        ii = (page.get("imageinfo") or [{}])[0]
+        meta = ii.get("extmetadata", {})
+        license_name = _strip_html(meta.get("LicenseShortName", {}).get("value", ""))
+        if not ii.get("thumburl") or not license_name:
+            continue  # 授權不明的圖不下載
+        images.append(dict(url=ii["thumburl"], page=ii.get("descriptionurl"), license=license_name,
+                           author=_strip_html(meta.get("Artist", {}).get("value", ""))[:200]))
+        if len(images) >= limit:
+            break
+    return images
+
+
+def wiki_research(name: str, scientific: str | None, fetch: Fetch, image_limit: int = 3) -> dict:
+    """依中文名（或學名）查中英文維基百科條目；英文條目沒有照片或沒有條目時，從維基共享資源搜尋授權明確的照片。
+    回傳 {articles, images}；條目可能為空（只有照片），兩者都沒有才由呼叫端判斷失敗。"""
+    articles = []
+    zh = _zh_page(fetch, scientific or name)
+    en_title = scientific
+    if zh is not None:
+        articles.append(dict(lang="zh", title=zh["title"], url=f"https://zh.wikipedia.org/zh-tw/{urllib.parse.quote(zh['title'])}",
+                             extract=zh.get("extract", "")))
+        links = zh.get("langlinks") or []
+        en_title = links[0]["title"] if links else en_title
+    en = _en_page(fetch, en_title) if en_title else None
+    files: list[str] = []
+    if en is not None:
+        articles.append(dict(lang="en", title=en["title"], url=f"https://en.wikipedia.org/wiki/{urllib.parse.quote(en['title'].replace(' ', '_'))}",
+                             extract=en.get("extract", "")))
+        files = ([f"File:{en['pageimage']}"] if en.get("pageimage") else []) + [i["title"] for i in en.get("images", [])]
+    # 多取幾張候選：某張下載被限流（429）或失敗時換下一張。
+    candidates = _licensed_images(fetch, files, image_limit + 3)
+    if not candidates and scientific:
+        candidates = _licensed_images(fetch, _commons_search(fetch, scientific), image_limit + 3)
+    images, download_errors = [], []
+    for image in candidates:
+        if len(images) >= image_limit:
+            break
+        try:
+            image["data"] = fetch(image["url"])
+            images.append(image)
+        except urllib.error.HTTPError as error:
+            download_errors.append(error.code)
+        except (urllib.error.URLError, TimeoutError) as error:
+            download_errors.append(type(error).__name__)
+    return dict(articles=articles, images=images, candidateCount=len(candidates), downloadErrors=download_errors)
 
 
 # ---------------- prepare 步驟 ----------------
 
-def _draft_prompt(request: CreateRequest, sources_text: str, user_mode: bool) -> str:
-    basis = ("the user's own description and attached photos ONLY" if user_mode else "the Wikipedia extracts below ONLY")
+def _draft_prompt(request: CreateRequest, sources_text: str, basis: str) -> str:
     return (f"You are preparing a species data sheet for an aquarium simulation, for the fish called 「{request.nameZh}」"
             + (f" (scientific name given by the user: {request.scientificName})" if request.scientificName else "")
             + (f", adult total length given by the user: {request.lengthCm} cm" if request.lengthCm else "")
@@ -247,7 +289,8 @@ def _body(request: CreateRequest, draft: SpeciesDraft, citations: list[tuple[str
             ("建議水溫", draft.temperature), ("建議 pH 值", draft.ph), ("建議硬度", draft.hardness), ("建議魚缸大小", draft.tank)]
     table = "\n".join(f"| **{k}** | {v}{cite if v != '資料不足' else ''} |" for k, v in rows)
     images = "\n".join(f"  * [{title}]({url})（授權：{license}）" for title, url, license in image_links) or "  * 使用者提供的照片"
-    refs = "\n".join(f"  * [{label}]({url})" for label, url in citations) or "  * 使用者提供的描述（未經外部來源查證）"
+    fallback = "  * 使用者提供的描述（未經外部來源查證）" if request.mode == "upload" else "  * 維基百科沒有此物種的條目；由 AI 依物種知識整理（未經外部來源查證）"
+    refs = "\n".join(f"  * [{label}]({url})" for label, url in citations) or fallback
     return (f"# {request.nameZh}（*{draft.scientificName}*）物種資料\n\n## 基本規格與水質建議\n\n| 項目 | 參考數值／資訊 |\n| :--- | :--- |\n{table}\n\n"
             f"## 外觀特徵與辨識要點\n\n{draft.appearanceZh}\n\n## 習性、食性與飼養注意\n\n* **習性**：{draft.behaviorZh}\n* **食性**：{draft.dietZh}\n"
             f"* **飼養注意**：{draft.notesZh}\n\n## 網路圖片與資料來源連結\n\n* **圖片連結**：\n{images}\n* **參考資料來源**：\n{refs}\n")
@@ -272,35 +315,69 @@ def prepare_step(context: StepContext) -> None:
         sources_text = f"User description (may be empty):\n{request.description or '（無）'}"
         images_for_model = [(normalized_jpeg(p, 768), "image/jpeg") for p in sorted((folder / "images").glob("*.jpg"))[:3]]
     else:
-        fetch = context.services.get("fetch") or (lambda url: http_fetch(url, settings.wikimediaContact))
+        fetch = cached_fetch(context.services.get("fetch") or (lambda url: http_fetch(url, settings.wikimediaContact)),
+                             context.work / "wiki_cache.json")
 
-        def resolve(name: str) -> str | None:
+        def guess_name(name: str) -> NameGuess | None:
             """中文商品名常不是維基百科條目名稱：請 Gemini 推定學名（不連網搜尋），信心不足就放棄。"""
             try:
                 guess = gemini.json(context, "resolve_name", Request(
-                model=settings.models.text, images=[], max_output_tokens=200,
-                prompt=(f"「{name}」is a Traditional Chinese (Taiwan) aquarium trade name for a fish. Give the most likely scientific "
-                        "name (binomial; genus only if it is a variety or hybrid) and English common name. confidence: 0-1; use a low "
-                        "value if the name is ambiguous or you do not know it. Do not invent species.")), NameGuess)
+                    model=settings.models.text, images=[], max_output_tokens=200,
+                    prompt=(f"「{name}」is a Traditional Chinese (Taiwan) aquarium trade name for a fish. Give the most likely scientific "
+                            "name (binomial; genus only if it is a variety or hybrid) and English common name. confidence: 0-1; use a low "
+                            "value if the name is ambiguous or you do not know it. Do not invent species.")), NameGuess)
             except GeminiError as error:
                 if "JSON" not in str(error):
                     raise  # 連線、金鑰等錯誤照常回報
                 return None  # 回應格式不合格：視為推定失敗（費用已記帳）
-            if guess.confidence < 0.5 or len(guess.scientificName.split()) == 0:
+            if guess.confidence < 0.5 or not guess.scientificName.strip():
                 return None
-            context.warn(f"學名由 AI 推定為 {guess.scientificName}（信心 {guess.confidence:.0%}），請確認是否為同一種魚")
-            return guess.scientificName.strip()
+            return guess
 
         try:
-            research = wiki_research(request.nameZh, request.scientificName, fetch, resolve)
+            scientific = request.scientificName
+            if not scientific and _zh_page(fetch, request.nameZh) is None:
+                guess = guess_name(request.nameZh)
+                if guess is None:
+                    raise StepFailed(f"維基百科找不到「{request.nameZh}」的條目，AI 也無法確定是哪一種魚；請填寫學名後重試，或改用「上傳照片與描述」")
+                # AI 推定的學名要玩家確認後才繼續（在任何付費圖片之前暫停）。
+                evidence = wiki_research(request.nameZh, guess.scientificName.strip(), fetch, image_limit=1)
+                payload = dict(scientificName=guess.scientificName.strip(), englishName=guess.englishName.strip(),
+                               confidence=round(guess.confidence, 2),
+                               articles=[dict(title=a["title"], url=a["url"]) for a in evidence["articles"]],
+                               image=None)
+                if evidence["images"]:
+                    image = evidence["images"][0]
+                    save_image(image["data"], context.work, "candidate")
+                    payload["image"] = dict(page=image.get("page") or image["url"], license=image["license"], author=image.get("author", ""))
+                elif evidence["downloadErrors"]:
+                    # 照片下載被限流不影響確認：仍請玩家確認學名，只是沒有照片可比對。
+                    payload["imageUnavailable"] = True
+                where = ("維基百科有條目：" + "、".join(a["title"] for a in evidence["articles"])) if evidence["articles"] else "維基百科沒有此物種條目"
+                raise NeedsConfirmation(f"AI 推定「{request.nameZh}」是 {payload['scientificName']}（信心 {guess.confidence:.0%}；{where}），請確認", payload)
+            research = wiki_research(request.nameZh, scientific, fetch)
         except urllib.error.HTTPError as exc:
             if exc.code == 429:
-                raise StepFailed("維基百科暫時限制連線次數（429），請稍後再試，或改用「上傳照片與描述」；尚未產生費用") from None
-            raise StepFailed(f"維基百科回應錯誤 {exc.code}；尚未產生費用") from None
+                raise StepFailed("維基百科暫時限制連線次數（429），請稍後再按「續跑」，或改用「上傳照片與描述」；尚未產生圖片費用") from None
+            raise StepFailed(f"維基百科回應錯誤 {exc.code}；尚未產生圖片費用") from None
         except (urllib.error.URLError, TimeoutError, json.JSONDecodeError) as exc:
-            raise StepFailed(f"無法連線維基百科（{type(exc).__name__}）；尚未產生費用") from None
+            raise StepFailed(f"無法連線維基百科（{type(exc).__name__}）；尚未產生圖片費用") from None
+        if not research["images"] and research.get("downloadErrors"):
+            raise StepFailed("維基共享資源的照片暫時無法下載（限流），請稍後按「續跑」；已查到的資料已保存，不會重複查詢")
+        if not research["articles"] and not research["images"]:
+            target = scientific or request.nameZh
+            raise StepFailed(f"維基百科與維基共享資源都找不到「{target}」；請確認學名，或改用「上傳照片與描述」")
         citations = [(f"維基百科（{'中文' if a['lang'] == 'zh' else '英文'}）", a["url"]) for a in research["articles"]]
-        sources_text = "\n\n".join(f"Wikipedia ({a['lang']}) — {a['title']}:\n{a['extract'][:7000]}" for a in research["articles"])
+        if research["articles"]:
+            basis = "the Wikipedia extracts below ONLY"
+            sources_text = "\n\n".join(f"Wikipedia ({a['lang']}) — {a['title']}:\n{a['extract'][:7000]}" for a in research["articles"])
+        else:
+            basis = (f"your own knowledge of the species {scientific} and the attached licensed photos; no Wikipedia article exists, "
+                     "so be conservative and write 資料不足 whenever you are not sure")
+            sources_text = "No Wikipedia article is available for this species."
+            context.warn("維基百科沒有此物種條目，資料由 AI 依物種知識整理，未經外部來源查證")
+        if request.scientificSource == "ai":
+            context.warn(f"學名 {scientific} 由 AI 推定，已經玩家確認")
         if request.description:
             sources_text += f"\n\nUser notes:\n{request.description}"
         if not research["images"]:
@@ -313,11 +390,13 @@ def prepare_step(context: StepContext) -> None:
             image_links.append((image.get("author") or path.name, image.get("page") or image["url"], image["license"]))
         write_sources(folder, sources)
         images_for_model = [(normalized_jpeg(folder / "images" / s.file, 768), "image/jpeg") for s in sources]
-    draft = gemini.json(context, "prepare", Request(model=settings.models.text, prompt=_draft_prompt(request, sources_text, request.mode == "upload"),
+    if request.mode == "upload":
+        basis = "the user's own description and attached photos ONLY"
+    draft = gemini.json(context, "prepare", Request(model=settings.models.text, prompt=_draft_prompt(request, sources_text, basis),
                                                     images=images_for_model, max_output_tokens=3000), SpeciesDraft)
     try:
         meta = SpeciesMeta(id=draft.id, nameZh=folder.name,
-                           scientificName=request.scientificName or (research.get("resolvedScientific") if request.mode == "search" else None) or draft.scientificName,
+                           scientificName=request.scientificName or draft.scientificName,
                            aliases=draft.aliases[:8], lengthCm=request.lengthCm or draft.lengthCm, bodyShape=draft.bodyShape,
                            background=draft.background, appearancePrompt=draft.appearancePrompt, temperament=draft.temperament,
                            zone=draft.zone, minGroupSize=max(1, min(50, draft.minGroupSize)),

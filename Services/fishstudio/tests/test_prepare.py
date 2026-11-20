@@ -207,14 +207,110 @@ def run_with(tmp_path, settings, folder, fake, fetch):
     return runner.run_job(runner.submit(folder.name).id)
 
 
-def test_trade_name_is_resolved_to_scientific_name(tmp_path, settings):
-    folder = create_draft(settings.my_fish_root, CreateRequest(mode="search", nameZh="霓虹剛果燈"), [])
+def run_service(tmp_path, settings, fake, fetch):
+    """以真實 API 跑 prepare＋validate（不啟動背景執行緒，手動執行工作）。"""
+    from fishstudio.service import create_app
+
+    services = {"gemini": Gemini(settings, fake), "fetch": fetch}
+    app = create_app(settings, steps=[Step("prepare", prepare_step), Step("validate", validate_step)], services=services, start_runner=False)
+    return app, TestClient(app)
+
+
+def test_ai_guess_pauses_for_confirmation_before_any_paid_image(tmp_path, settings):
     fake = FakeResolver({"scientificName": "Phenacogrammus interruptus", "englishName": "Congo tetra", "confidence": 0.8})
-    job = run_with(tmp_path, settings, folder, fake, resolving_fetch())
-    assert job.status == "ready", job.error
+    app, client = run_service(tmp_path, settings, fake, resolving_fetch())
+    job = client.post("/v1/species", data={"mode": "search", "nameZh": "霓虹剛果燈"}, headers=AUTH).json()
+    paused = app.state.runner.run_job(job["id"])
+    assert paused.status == "needs_confirmation"
+    assert paused.confirmation["scientificName"] == "Phenacogrammus interruptus"
+    assert paused.confirmation["confidence"] == 0.8 and paused.confirmation["articles"]
+    assert paused.confirmation["image"]["license"] == "CC BY-SA 4.0"
+    assert client.get(f"/v1/jobs/{job['id']}/candidate", headers=AUTH).status_code == 200
+    assert len(fake.prompts) == 1  # 只推定學名，還沒整理資料
+    assert client.post(f"/v1/jobs/{job['id']}/resume", headers=AUTH).status_code == 409  # 必須先確認
+    # 玩家確認 AI 推定的學名
+    assert client.post(f"/v1/jobs/{job['id']}/confirm", json={}, headers=AUTH).status_code == 202
+    done = app.state.runner.run_job(job["id"])
+    assert done.status == "ready", done.error
+    folder = settings.my_fish_root / "霓虹剛果燈"
     assert load_folder(folder).meta.scientificName == "Phenacogrammus interruptus"
-    assert any("AI 推定" in w for w in job.warnings)
-    assert job.costUsd > 0  # 推定學名與整理都計入同一隻魚
+    assert any("已經玩家確認" in w for w in done.warnings)
+    assert sum("trade name" in p for p in fake.prompts) == 1  # 續跑不再重新推定（不重複付費）
+    assert not (folder / "work" / "candidate.jpg").exists()
+
+
+def test_player_can_type_the_correct_scientific_name(tmp_path, settings):
+    fake = FakeResolver({"scientificName": "Wrongus fishus", "confidence": 0.9})
+    app, client = run_service(tmp_path, settings, fake, resolving_fetch())
+    job = client.post("/v1/species", data={"mode": "search", "nameZh": "霓虹剛果燈"}, headers=AUTH).json()
+    assert app.state.runner.run_job(job["id"]).status == "needs_confirmation"
+    assert client.post(f"/v1/jobs/{job['id']}/confirm", json={"scientificName": "not a name!"}, headers=AUTH).status_code == 400
+    assert client.post(f"/v1/jobs/{job['id']}/confirm", json={"scientificName": "Phenacogrammus  interruptus"}, headers=AUTH).status_code == 202
+    done = app.state.runner.run_job(job["id"])
+    assert done.status == "ready", done.error
+    assert load_folder(settings.my_fish_root / "霓虹剛果燈").meta.scientificName == "Phenacogrammus interruptus"
+    assert not any("AI 推定" in w for w in done.warnings)
+
+
+def commons_only_fetch():
+    """沒有任何維基百科條目，只有維基共享資源的照片（例如 Oryzias woworae）。"""
+    base = wiki_fetch()
+
+    def fetch(url: str) -> bytes:
+        if "wikipedia.org" in url:
+            return json.dumps({"query": {"pages": [{"missing": True}]}}).encode()
+        if "commons.wikimedia.org" in url and "list=search" in url:
+            return json.dumps({"query": {"search": [{"title": "File:Oryzias woworae.jpg"}, {"title": "File:Range map.png"}]}}).encode()
+        return base(url)
+    return fetch
+
+
+def test_species_without_article_uses_commons_photos_and_is_marked_unverified(tmp_path, settings):
+    fake = FakeResolver({"scientificName": "Oryzias woworae", "englishName": "Daisy's ricefish", "confidence": 0.9})
+    app, client = run_service(tmp_path, settings, fake, commons_only_fetch())
+    job = client.post("/v1/species", data={"mode": "search", "nameZh": "七彩稻田魚"}, headers=AUTH).json()
+    paused = app.state.runner.run_job(job["id"])
+    assert paused.status == "needs_confirmation" and paused.confirmation["articles"] == []
+    assert "維基百科沒有此物種條目" in paused.error and paused.confirmation["image"] is not None
+    client.post(f"/v1/jobs/{job['id']}/confirm", json={}, headers=AUTH)
+    done = app.state.runner.run_job(job["id"])
+    assert done.status == "ready", done.error
+    assert any("未經外部來源查證" in w for w in done.warnings)
+    folder = settings.my_fish_root / "七彩稻田魚"
+    assert "由 AI 依物種知識整理" in (folder / "species.md").read_text()
+    assert load_folder(folder).sources[0].license == "CC BY-SA 4.0"
+    assert any("your own knowledge of the species Oryzias woworae" in p for p in fake.prompts)
+
+
+def test_failed_search_can_be_retried_with_typed_name(tmp_path, settings):
+    fake = FakeResolver({"scientificName": "Foo bar", "confidence": 0.1})
+    app, client = run_service(tmp_path, settings, fake, resolving_fetch())
+    job = client.post("/v1/species", data={"mode": "search", "nameZh": "怪名字"}, headers=AUTH).json()
+    assert app.state.runner.run_job(job["id"]).status == "failed"
+    assert client.post(f"/v1/jobs/{job['id']}/confirm", json={"scientificName": "Phenacogrammus interruptus"}, headers=AUTH).status_code == 202
+    assert app.state.runner.run_job(job["id"]).status == "ready"
+
+
+def test_delete_removes_record_and_only_app_drafts(tmp_path, settings):
+    fake = FakeResolver({"scientificName": "Foo bar", "confidence": 0.1})
+    app, client = run_service(tmp_path, settings, fake, resolving_fetch())
+    failed = client.post("/v1/species", data={"mode": "search", "nameZh": "怪名字"}, headers=AUTH).json()
+    app.state.runner.run_job(failed["id"])
+    queued = client.post("/v1/species", data={"mode": "search", "nameZh": "排隊魚"}, headers=AUTH).json()
+    assert client.delete(f"/v1/jobs/{queued['id']}", headers=AUTH).status_code == 409  # 進行中不能刪
+    result = client.delete(f"/v1/jobs/{failed['id']}", headers=AUTH).json()
+    assert result["removedFolder"] is True and not (settings.my_fish_root / "怪名字").exists()
+    assert client.get(f"/v1/jobs/{failed['id']}", headers=AUTH).status_code == 404
+    # 名稱可重新使用
+    assert client.post("/v1/species", data={"mode": "search", "nameZh": "怪名字"}, headers=AUTH).status_code == 202
+    # 手動樣本（沒有 request.json）只刪紀錄，資料夾保留
+    from tests.test_species import make_folder
+    make_folder(settings.my_fish_root)
+    manual = app.state.runner.submit("測試魚")
+    manual.status = "failed"
+    app.state.store.save(manual)
+    assert client.delete(f"/v1/jobs/{manual.id}", headers=AUTH).json()["removedFolder"] is False
+    assert (settings.my_fish_root / "測試魚" / "species.md").exists()
 
 
 def test_low_confidence_guess_is_not_used(tmp_path, settings):
@@ -246,12 +342,13 @@ def test_http_fetch_retries_429_then_succeeds(monkeypatch):
     def fake_open(request, timeout):
         calls.append(request.full_url)
         if len(calls) < 3:
-            raise urllib.error.HTTPError(request.full_url, 429, "Too many", {"Retry-After": "3"}, None)
+            raise urllib.error.HTTPError(request.full_url, 429, "Too many", {"Retry-After": "3"}, None)  # 比退避短：取較長者
         return Response()
 
     monkeypatch.setattr(urllib.request, "urlopen", fake_open)
     assert prepare.http_fetch("https://zh.wikipedia.org/x", sleep=sleeps.append, clock=lambda: 1000.0) == b"ok"
-    assert len(calls) == 3 and 3.0 in sleeps and 6.0 in sleeps  # 依 Retry-After 退避
+    # 1.0 是請求之間的固定間隔；429 後依序等 5、10 秒（Retry-After 3 秒較短，取退避值）。
+    assert len(calls) == 3 and [w for w in sleeps if w != 1.0] == [5.0, 10.0]
 
     calls.clear()
     def always_429(request, timeout):
@@ -260,4 +357,69 @@ def test_http_fetch_retries_429_then_succeeds(monkeypatch):
     monkeypatch.setattr(urllib.request, "urlopen", always_429)
     with pytest.raises(urllib.error.HTTPError):
         prepare.http_fetch("https://zh.wikipedia.org/x", sleep=lambda s: None, clock=lambda: 1000.0)
-    assert len(calls) == 3
+    assert len(calls) == 5  # 1 次 + 重試 4 次
+
+
+def test_wiki_responses_are_cached_per_fish(tmp_path):
+    from fishstudio.prepare import cached_fetch
+
+    calls = []
+
+    def fetch(url):
+        calls.append(url)
+        return b'{"ok": 1}'
+
+    wrapped = cached_fetch(fetch, tmp_path / "wiki_cache.json")
+    wrapped("https://zh.wikipedia.org/w/api.php?a=1")
+    wrapped("https://zh.wikipedia.org/w/api.php?a=1")
+    again = cached_fetch(fetch, tmp_path / "wiki_cache.json")  # 續跑時重新載入
+    assert again("https://zh.wikipedia.org/w/api.php?a=1") == b'{"ok": 1}'
+    wrapped("https://upload.wikimedia.org/x.jpg")
+    wrapped("https://upload.wikimedia.org/x.jpg")  # 圖片不快取
+    assert calls == ["https://zh.wikipedia.org/w/api.php?a=1", "https://upload.wikimedia.org/x.jpg", "https://upload.wikimedia.org/x.jpg"]
+
+
+def throttled_images_fetch(fail_first_only: bool):
+    """維基共享資源的圖片下載被限流（429）：fail_first_only 時只有第一張失敗，否則全部失敗。"""
+    import urllib.error
+
+    base = commons_only_fetch()
+    calls = {"images": 0}
+
+    def fetch(url: str) -> bytes:
+        if url.startswith("https://upload.wikimedia.org/"):
+            calls["images"] += 1
+            if not fail_first_only or calls["images"] == 1:
+                raise urllib.error.HTTPError(url, 429, "Too many requests", {}, None)
+        if "prop=imageinfo" in url:
+            # 兩張候選照片
+            page = {"thumburl": "https://upload.wikimedia.org/c.jpg", "descriptionurl": "https://commons.wikimedia.org/wiki/File:A.jpg",
+                    "extmetadata": {"LicenseShortName": {"value": "CC BY 4.0"}}}
+            second = dict(page, thumburl="https://upload.wikimedia.org/d.jpg")
+            return json.dumps({"query": {"pages": [{"imageinfo": [page]}, {"imageinfo": [second]}]}}).encode()
+        if url == "https://upload.wikimedia.org/d.jpg":
+            return jpeg()
+        return base(url)
+    return fetch
+
+
+def test_confirmation_still_asked_when_photo_download_is_throttled(tmp_path, settings):
+    fake = FakeResolver({"scientificName": "Oryzias woworae", "confidence": 0.9})
+    app, client = run_service(tmp_path, settings, fake, throttled_images_fetch(fail_first_only=False))
+    job = client.post("/v1/species", data={"mode": "search", "nameZh": "七彩稻田魚"}, headers=AUTH).json()
+    paused = app.state.runner.run_job(job["id"])
+    assert paused.status == "needs_confirmation"
+    assert paused.confirmation["image"] is None and paused.confirmation["imageUnavailable"] is True
+    client.post(f"/v1/jobs/{job['id']}/confirm", json={}, headers=AUTH)
+    failed = app.state.runner.run_job(job["id"])
+    assert failed.status == "failed" and "暫時無法下載" in failed.error  # 照片都下載不到：停下來，稍後續跑
+
+
+def test_throttled_photo_falls_back_to_next_candidate(tmp_path, settings):
+    fake = FakeResolver({"scientificName": "Oryzias woworae", "confidence": 0.9})
+    app, client = run_service(tmp_path, settings, fake, throttled_images_fetch(fail_first_only=True))
+    job = client.post("/v1/species", data={"mode": "search", "nameZh": "七彩稻田魚"}, headers=AUTH).json()
+    paused = app.state.runner.run_job(job["id"])
+    assert paused.status == "needs_confirmation" and paused.confirmation["image"] is not None  # 第一張失敗，用第二張
+    client.post(f"/v1/jobs/{job['id']}/confirm", json={}, headers=AUTH)
+    assert app.state.runner.run_job(job["id"]).status == "ready"

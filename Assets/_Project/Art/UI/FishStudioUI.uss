@@ -267,3 +267,51 @@
     margin: 8px 0;
 }
 
+
+.fs-card-question {
+    font-size: 13px;
+    color: rgb(240, 222, 160);
+    white-space: normal;
+    margin-bottom: 4px;
+}
+
+.fs-card-candidate {
+    width: 200px;
+    height: 120px;
+    margin-top: 6px;
+    margin-bottom: 4px;
+    border-radius: 6px;
+    background-color: rgba(0, 0, 0, 0.35);
+}
+
+.fs-name-row {
+    flex-direction: row;
+    align-items: center;
+    margin-top: 6px;
+}
+
+.fs-name-input {
+    flex-grow: 1;
+    margin-right: 6px;
+}
+
+.fs-name-input > .unity-base-field__input {
+    color: rgb(235, 240, 238);
+    background-color: rgba(0, 0, 0, 0.35);
+    border-color: rgba(255, 255, 255, 0.18);
+    border-radius: 4px;
+}
+
+.fs-card-actions > .fs-button {
+    margin-bottom: 6px;
+}
+
+.fs-danger {
+    color: rgb(240, 170, 160);
+}
+
+.fs-danger-armed {
+    background-color: rgba(150, 50, 40, 0.9);
+    border-color: rgba(240, 150, 130, 0.7);
+    color: rgb(255, 235, 230);
+}
