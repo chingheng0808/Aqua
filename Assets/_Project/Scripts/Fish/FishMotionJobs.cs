@@ -114,7 +114,7 @@ namespace Aquarium.Fish
             if (HasSteering) state.Speed = math.min(state.Speed, SpeedLimits[index]);
             var step = state.Speed * DeltaTime;
             var position = (float3)transform.position + FishMotion.Forward(rotation) * step;
-            FishMotion.TickPhase(ref state, motorParams, DeltaTime);
+            FishMotion.TickTailBeat(ref state, motorParams, DeltaTime);
 
             var clamped = 0;
             if (HasSteering)

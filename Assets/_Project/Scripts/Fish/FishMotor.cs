@@ -228,7 +228,8 @@ namespace Aquarium.Fish
             }
             if (profile != null)
             {
-                PushToShader(state.Phase, profile.WaveAmplitude, state.TurnBend);
+                PushToShader(state.Phase, profile.WaveAmplitude, state.TurnBend,
+                    tailBeatScale: profile.CoastWaveAmplitudeScale);
             }
         }
 
@@ -334,10 +335,10 @@ namespace Aquarium.Fish
             FishMotion.TickHeading(ref state, ref rotation, desiredForward, motorParams, 0f, deltaTime);
             transform.rotation = rotation;
             transform.position += transform.forward * (state.Speed * deltaTime);
-            FishMotion.TickPhase(ref state, motorParams, deltaTime);
+            FishMotion.TickTailBeat(ref state, motorParams, deltaTime);
             TickCurrent(deltaTime);
 
-            PushToShader(state.Phase, motorParams.WaveAmplitude, state.TurnBend);
+            PushSwimToShader(state, motorParams);
         }
 
         /// <summary>
@@ -350,6 +351,12 @@ namespace Aquarium.Fish
             FishCurrentResponse.Tick(ref current, transform.InverseTransformDirection(velocity), FlowParams, deltaTime);
         }
 
+        internal void PushSwimToShader(in FishMotorState swimState, in FishMotorParams parameters, float health = 1f)
+        {
+            var tailBeatScale = Mathf.Lerp(parameters.CoastWaveAmplitudeScale, 1f, swimState.TailBeatDrive);
+            PushToShader(swimState.Phase, parameters.WaveAmplitude, swimState.TurnBend, health, tailBeatScale);
+        }
+
         /// <summary>
         /// 用 MaterialPropertyBlock 寫入逐實例參數。
         /// 直接改 sharedMaterial 會讓所有魚同步；改 material 則會產生材質實例，
@@ -357,7 +364,8 @@ namespace Aquarium.Fish
         /// 先 Get 再 Set，保留其他系統寫在同一個 Renderer 上的逐魚參數。
         /// </summary>
         /// <param name="health">健康（AQ-113）：越低體色越淡、虹彩越弱；單魚模式為 1。</param>
-        internal void PushToShader(float phase, float amplitude, float turnBend, float health = 1f)
+        /// <param name="tailBeatScale">自主擺尾的振幅比例，水流反應以原始振幅計算。</param>
+        internal void PushToShader(float phase, float amplitude, float turnBend, float health = 1f, float tailBeatScale = 1f)
         {
             EnsureInitialized();
             cachedRenderer.GetPropertyBlock(propertyBlock);
@@ -370,7 +378,7 @@ namespace Aquarium.Fish
             }
             var pose = current.Pose;
             propertyBlock.SetFloat(PhaseId, Mathf.Repeat(phase + current.Phase, TwoPi));
-            propertyBlock.SetFloat(AmplitudeId, amplitude * (1f + pose.x * currentAmplitudeGain));
+            propertyBlock.SetFloat(AmplitudeId, amplitude * (tailBeatScale + pose.x * currentAmplitudeGain));
             propertyBlock.SetFloat(TurnBendId, turnBend + pose.z * amplitude * currentBendGain);
             propertyBlock.SetVector(CurrentPoseId, new Vector4(pose.y, pose.z, 0f, 0f));
             propertyBlock.SetFloat(HealthId, health);

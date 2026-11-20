@@ -124,6 +124,9 @@ namespace Aquarium.Editor.Setup
                     typeof(FishMotor).GetMethod("Awake", Flags).Invoke(motors[i], null);
                     Require(school.Register(agents[i]) == i, "註冊槽位與預期不符");
                     renderers[i].GetPropertyBlock(block);
+                    var initialAmplitude = block.GetFloat("_Amplitude");
+                    Require(initialAmplitude > 0f && initialAmplitude < profiles[i].WaveAmplitude * 0.3f,
+                        "舊有物種資料未套用滑行預設振幅");
                     phase[i] = block.GetFloat("_Phase");
                     coverage[i] = new Bounds(fish.transform.position, Vector3.zero);
                 }
@@ -155,7 +158,10 @@ namespace Aquarium.Editor.Setup
                         Require(Vector3.Angle(previousForwards[i], motors[i].transform.forward) <= profiles[i].MaxTurnRate * dt + 0.05f, "轉向瞬間反彈");
                         Require(renderers[i].sharedMaterial == material, "產生獨立材質");
                         renderers[i].GetPropertyBlock(block);
-                        Require(Mathf.Abs(block.GetFloat("_Amplitude") - profiles[i].WaveAmplitude) < 0.00001f, "逐魚振幅參數遭覆寫");
+                        Require(school.TryGetMotorState(i, out var motorState), "取不到群游振幅狀態");
+                        var amplitudeScale = Mathf.Lerp(profiles[i].CoastWaveAmplitudeScale, 1f, motorState.TailBeatDrive);
+                        Require(Mathf.Abs(block.GetFloat("_Amplitude") - profiles[i].WaveAmplitude * amplitudeScale) < 0.00001f,
+                            "逐魚振幅未配合群游的衝刺與滑行");
                         distance[i] += Vector3.Distance(current, previousPositions[i]);
                         coverage[i].Encapsulate(current);
                     }

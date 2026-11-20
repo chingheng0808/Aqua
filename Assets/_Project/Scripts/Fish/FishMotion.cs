@@ -24,6 +24,7 @@ namespace Aquarium.Fish
         public readonly float TurnBendDamping;
         public readonly float StrideDistance;
         public readonly float WaveAmplitude;
+        public readonly float CoastWaveAmplitudeScale;
 
         // 讀 FishProfile（managed），只在主執行緒呼叫。
         /// <param name="sizeScale">個體體長倍率（AQ-146）：速度以體長／秒思考，大魚游得快、步幅大、擺幅大。</param>
@@ -47,6 +48,7 @@ namespace Aquarium.Fish
             StrideDistance = profile.StrideDistance * sizeScale;
             // shader 在擺動之後才乘上體長倍率（_Individual2.z），擺幅以網格空間計，不再重複縮放。
             WaveAmplitude = profile.WaveAmplitude;
+            CoastWaveAmplitudeScale = profile.CoastWaveAmplitudeScale;
         }
     }
 
@@ -58,6 +60,8 @@ namespace Aquarium.Fish
     {
         /// <summary>擺尾相位（弧度，0～2π）。</summary>
         public float Phase;
+        /// <summary>平滑後的擺尾出力，0 為穩定滑行、1 為全力。</summary>
+        public float TailBeatDrive;
         /// <summary>目前速度（公尺／秒）。</summary>
         public float Speed;
         /// <summary>阻尼後的 C 形彎曲量，推給 shader 的 _TurnBend。</summary>
@@ -87,6 +91,8 @@ namespace Aquarium.Fish
 
         /// <summary>受驚程度高於此值時強制進入衝刺。</summary>
         private const float ForcedBurstStartleLevel = 0.3f;
+        private const float TailBeatAttackRate = 12f;
+        private const float TailBeatReleaseRate = 7f;
 
         public static float3 Forward(quaternion rotation) => math.mul(rotation, new float3(0f, 0f, 1f));
 
@@ -183,8 +189,13 @@ namespace Aquarium.Fish
         /// 頻率由 stride length 決定：游得快就擺得快，兩者自動保持一致。
         /// 累加而非「時間 × 頻率」——後者在頻率改變的瞬間乘積會跳值，尾巴會彈一下。
         /// </summary>
-        public static void TickPhase(ref FishMotorState state, in FishMotorParams p, float deltaTime)
+        public static void TickTailBeat(ref FishMotorState state, in FishMotorParams p, float deltaTime)
         {
+            // 衝刺快速恢復擺尾，滑行則慢慢收小；相位照游速持續推進。
+            var targetDrive = state.Bursting ? 1f : 0f;
+            var rate = state.Bursting ? TailBeatAttackRate : TailBeatReleaseRate;
+            state.TailBeatDrive = math.lerp(state.TailBeatDrive, targetDrive, 1f - math.exp(-rate * deltaTime));
+
             var frequency = state.Speed / p.StrideDistance;
             state.Phase += deltaTime * TwoPi * frequency;
 

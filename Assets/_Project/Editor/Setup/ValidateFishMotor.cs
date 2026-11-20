@@ -29,7 +29,7 @@ namespace Aquarium.Editor.Setup
                     ValidateAtFrameRate(fps);
                 }
                 ValidateAppearance();
-                Debug.Log("[Aquarium] FishMotor 驗證通過：30／60／120 fps 模擬各 20 秒，衝刺與滑行、stride 耦合、相位連續、左右轉向與阻尼、純俯仰、即時參數、逐魚材質參數、無 Profile 與數值邊界；外觀（AQ-89）寫入逐魚參數、修改後即時更新、不影響擺動參數與共用材質。");
+                Debug.Log("[Aquarium] FishMotor 驗證通過：30／60／120 fps 模擬各 20 秒，衝刺與滑行、擺尾振幅平滑變化、stride 耦合、相位連續、左右轉向與阻尼、純俯仰、即時參數、逐魚材質參數、無 Profile 與數值邊界；外觀（AQ-89）寫入逐魚參數、修改後即時更新、不影響擺動參數與共用材質。");
             }
             catch (Exception exception)
             {
@@ -66,8 +66,7 @@ namespace Aquarium.Editor.Setup
                 serialized.FindProperty("iridescenceStrength").floatValue = 1.3f;
                 serialized.ApplyModifiedPropertiesWithoutUndo();
                 Invoke(appearance, "OnValidate");
-                // 反射呼叫要傳齊所有參數，包含預設值的健康（AQ-113）。
-                Invoke(motor, "PushToShader", 1f, 0.004f, 0f, 1f);
+                motor.PushToShader(1f, 0.004f, 0f);
                 var block = new MaterialPropertyBlock();
                 renderer.GetPropertyBlock(block);
                 Require(block.GetColor("_BaseColor") == new Color(0.1f, 0.4f, 0.9f), "外觀的色調沒有寫進逐魚參數");
@@ -79,7 +78,7 @@ namespace Aquarium.Editor.Setup
                 serialized.FindProperty("tint").colorValue = new Color(0.8f, 0.3f, 0.2f);
                 serialized.ApplyModifiedPropertiesWithoutUndo();
                 Invoke(appearance, "OnValidate");
-                Invoke(motor, "PushToShader", 1.1f, 0.004f, 0f, 1f);
+                motor.PushToShader(1.1f, 0.004f, 0f);
                 renderer.GetPropertyBlock(block);
                 Require(block.GetColor("_BaseColor") == new Color(0.8f, 0.3f, 0.2f), "修改外觀後逐魚參數沒有即時更新");
                 Require(material.GetColor("_BaseColor") == materialColor, "外觀修改了共用材質");
@@ -104,6 +103,7 @@ namespace Aquarium.Editor.Setup
                 renderer.sharedMaterial = material;
                 var motor = fish.AddComponent<FishMotor>();
                 Set(motor, "profile", profile);
+                Set(motor, "currentResponse", 0f);
                 Invoke(motor, "Awake");
                 motor.DesiredForward = Vector3.forward;
                 Require(Mathf.Abs(motor.TailBeatFrequency - 1.428571f) < 0.0001f, "初始頻率應為約 1.43 Hz");
@@ -113,8 +113,12 @@ namespace Aquarium.Editor.Setup
                 block.SetFloat("_AQ9Probe", 17f);
                 renderer.SetPropertyBlock(block);
                 var previousPhase = block.GetFloat("_Phase");
+                var previousAmplitudeScale = block.GetFloat("_Amplitude") / profile.WaveAmplitude;
+                Require(previousAmplitudeScale < 0.3f, "以滑行狀態開始時，擺尾振幅沒有收小");
                 var accelerated = false;
                 var coasted = false;
+                var strongStroke = false;
+                var quietGlide = false;
                 var wrapped = false;
                 var dt = 1f / fps;
                 for (var i = 0; i < fps * 20; i++)
@@ -131,7 +135,12 @@ namespace Aquarium.Editor.Setup
                     var expected = Mathf.Repeat(previousPhase + dt * 2f * Mathf.PI * motor.TailBeatFrequency, 2f * Mathf.PI);
                     Require(Mathf.Abs(Mathf.DeltaAngle(phase * Mathf.Rad2Deg, expected * Mathf.Rad2Deg)) < 0.01f, "改變頻率或跨週期時相位不連續");
                     Require(Mathf.Abs(motor.TailBeatFrequency * profile.StrideDistance - motor.Speed) < 0.00001f, "游速與擺尾頻率未耦合");
-                    Require(Mathf.Abs(block.GetFloat("_Amplitude") - profile.WaveAmplitude) < 0.00001f, "振幅未即時更新");
+                    var amplitudeScale = block.GetFloat("_Amplitude") / profile.WaveAmplitude;
+                    Require(amplitudeScale > 0f && amplitudeScale <= 1f + 0.00001f, "振幅超出物種設定");
+                    Require(Mathf.Abs(amplitudeScale - previousAmplitudeScale) < 0.35f, "衝刺與滑行切換時擺尾振幅跳變");
+                    Require(motor.IsBursting
+                        ? amplitudeScale >= previousAmplitudeScale - 0.00001f
+                        : amplitudeScale <= previousAmplitudeScale + 0.00001f, "擺尾振幅變化方向與游動狀態不符");
                     Require(block.GetFloat("_AQ9Probe") == 17f && renderer.sharedMaterial == material, "材質或其他逐魚參數被覆寫");
                     Require(Vector3.Angle(fish.transform.forward, Vector3.forward) < 0.01f, "外部方向遭漂移覆寫");
                     accelerated |= motor.IsBursting && motor.Speed > previousSpeed;
@@ -140,10 +149,14 @@ namespace Aquarium.Editor.Setup
                     {
                         Require(Mathf.Abs(motor.Speed - previousSpeed * Mathf.Exp(-profile.DragCoefficient * dt)) < 0.00001f, "滑行不是純阻力衰減");
                     }
+                    strongStroke |= motor.IsBursting && amplitudeScale > 0.9f;
+                    quietGlide |= strongStroke && !motor.IsBursting && amplitudeScale < 0.3f;
                     wrapped |= phase < previousPhase;
                     previousPhase = phase;
+                    previousAmplitudeScale = amplitudeScale;
                 }
                 Require(accelerated && coasted && wrapped, "未完整經過衝刺、滑行與相位跨週期");
+                Require(strongStroke && quietGlide, "未完整經過出力擺尾與低振幅滑行");
 
                 motor.DesiredForward = Vector3.right;
                 Invoke(motor, "Simulate", dt);
@@ -172,6 +185,16 @@ namespace Aquarium.Editor.Setup
                 Set(profile, "burstDuration", 0.01f);
                 Invoke(motor, "Simulate", dt);
                 Require(!motor.IsBursting, "衝刺時間未即時生效");
+
+                motor.State.TailBeatDrive = 0f;
+                motor.FlowPose = new FishCurrentState { Pose = new Unity.Mathematics.float3(1f, -0.1f, 0.05f) };
+                motor.PushSwimToShader(motor.State, new FishMotorParams(profile));
+                renderer.GetPropertyBlock(block);
+                var expectedAmplitude = profile.WaveAmplitude * (profile.CoastWaveAmplitudeScale + 0.45f);
+                Require(Mathf.Abs(block.GetFloat("_Amplitude") - expectedAmplitude) < 0.00001f, "滑行使逆流擺尾額外振幅變小");
+                var expectedBend = motor.State.TurnBend + profile.WaveAmplitude * 0.05f * 0.6f;
+                Require(Mathf.Abs(block.GetFloat("_TurnBend") - expectedBend) < 0.000001f, "滑行使側流彎曲變小");
+
                 Set(profile, "bodyLength", 0f);
                 Set(profile, "strideLength", 0f);
                 Set(profile, "burstIntervalMin", -1f);

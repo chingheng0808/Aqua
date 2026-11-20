@@ -767,7 +767,7 @@ namespace Aquarium.Fish
                 HardClampCount += clamped[i];
                 var state = motorStates[i];
                 motors[i].FlowPose = currentStates[i];
-                motors[i].PushToShader(state.Phase, motorParams[i].WaveAmplitude, state.TurnBend, vitality[i]);
+                motors[i].PushSwimToShader(state, motorParams[i], vitality[i]);
                 EmitSandPuffs(i);
             }
         }

@@ -118,8 +118,10 @@ namespace Aquarium.Fish
         [SerializeField] private float turnBendDamping = 6f;
 
         [Header("擺動")]
-        [Tooltip("傳給 shader 的擺動振幅（公尺）")]
+        [Tooltip("全力擺尾時的擺動振幅（公尺）")]
         [SerializeField] private float waveAmplitude = 0.005f;
+        [Tooltip("穩定滑行時保留的擺尾振幅比例")]
+        [Range(0f, 1f)] [SerializeField] private float coastWaveAmplitudeScale = 0.12f;
 
         [Header("泳層偏好")]
         [Tooltip("偏好泳層的下緣。0 = 缸底、1 = 水面，用相對水深表示，換缸尺寸不必重調")]
@@ -242,6 +244,7 @@ namespace Aquarium.Fish
         public float TurnBendDamping => Mathf.Max(0f, turnBendDamping);
 
         public float WaveAmplitude => Mathf.Max(0f, waveAmplitude);
+        public float CoastWaveAmplitudeScale => Mathf.Clamp01(coastWaveAmplitudeScale);
 
         // 兩端互相夾制，Inspector 中把下緣拖過上緣也不會得到反向的區間。
         public float PreferredDepthMin => Mathf.Clamp01(Mathf.Min(preferredDepthMin, preferredDepthMax));
@@ -354,6 +357,7 @@ namespace Aquarium.Fish
             maxTurnBend = MaxTurnBend;
             turnBendDamping = TurnBendDamping;
             waveAmplitude = WaveAmplitude;
+            coastWaveAmplitudeScale = CoastWaveAmplitudeScale;
 
             // 先取出兩端再一起寫回，否則先寫下緣會影響上緣的取值。
             var depthMin = PreferredDepthMin;
