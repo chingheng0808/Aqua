@@ -1,0 +1,71 @@
+name: Backend
+
+# Python 服務（Fish Studio、照片辨識）的 lint 與測試。Unity 編譯需要授權，不在 CI 執行，請以 Unity Editor 驗證。
+on:
+  push:
+    branches: [main]
+    paths:
+      - "Services/**"
+      - "fish-kit/making/myFish/**"
+      - "fish-kit/making/scripts/**"
+      - "Assets/_Project/Art/Models/Fish/HarlequinRasbora/**"
+      - ".github/workflows/backend.yml"
+  pull_request:
+    paths:
+      - "Services/**"
+      - "fish-kit/making/myFish/**"
+      - "fish-kit/making/scripts/**"
+      - ".github/workflows/backend.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: backend-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    name: ${{ matrix.service }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        service: [fishstudio, recognition]
+    defaults:
+      run:
+        working-directory: Services/${{ matrix.service }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          lfs: false
+
+      # 只下載測試需要的 LFS 檔（myFish 樣本照片與正三角燈的建模圖），並快取，避免耗用整個專案的 LFS 流量。
+      - name: List LFS test fixtures
+        if: matrix.service == 'fishstudio'
+        working-directory: .
+        run: git lfs ls-files -l -I "fish-kit/making/myFish/*/images/*,fish-kit/making/myFish/*/model/*.png" | cut -d' ' -f1 | sort > .lfs-fixtures
+      - name: Cache LFS fixtures
+        if: matrix.service == 'fishstudio'
+        uses: actions/cache@v4
+        with:
+          path: .git/lfs
+          key: lfs-fixtures-${{ hashFiles('.lfs-fixtures') }}
+      - name: Pull LFS fixtures
+        if: matrix.service == 'fishstudio'
+        working-directory: .
+        run: git lfs pull --include "fish-kit/making/myFish/*/images/*,fish-kit/making/myFish/*/model/*.png"
+
+      - uses: astral-sh/setup-uv@v5
+        with:
+          version: "0.5.14"
+      - name: Install
+        run: |
+          uv venv .venv --python 3.12
+          uv pip install --python .venv/bin/python -e ".[dev]"
+      - name: Lint
+        run: uvx ruff@0.8.6 check .
+      - name: Test
+        run: .venv/bin/python -m pytest -q -rs

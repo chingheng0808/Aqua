@@ -125,3 +125,11 @@ InitTestScene*.unity*
 
 # 本機 API 金鑰與憑證
 /api/
+
+# Fish Studio 中間檔（可重建）
+/fish-kit/making/myFish/*/work/
+
+# Python 快取（含 Unity 為其產生的 .meta）
+__pycache__/
+__pycache__.meta
+*.pyc

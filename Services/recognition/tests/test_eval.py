@@ -17,7 +17,7 @@ def test_iou_and_matching():
     labels = [{"labelId": "l1", "kind": "fish", "box01": box(0.1, 0.1, 0.4, 0.4)}, {"labelId": "l2", "kind": "fish", "box01": box(0.6, 0.6, 0.9, 0.9)}]
     predictions = [{"draftId": "a", "kind": "fish", "box01": box(0.62, 0.6, 0.9, 0.88)}, {"draftId": "b", "kind": "fish", "box01": box(0.1, 0.12, 0.4, 0.4)},
                    {"draftId": "c", "kind": "plant", "box01": box(0.1, 0.1, 0.4, 0.4)}]
-    pairs = {(l["labelId"], p["draftId"]) for l, p, _ in match(labels, predictions)}
+    pairs = {(lab["labelId"], p["draftId"]) for lab, p, _ in match(labels, predictions)}
     assert pairs == {("l1", "b"), ("l2", "a")}
 
 

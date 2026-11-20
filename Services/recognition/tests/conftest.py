@@ -10,7 +10,6 @@ from PIL import Image
 
 from recognition.catalog import Catalog
 from recognition.config import Settings, load_settings
-from recognition.limits import Limits
 from recognition.models.mock import MockVisionModel
 from recognition.service import create_app
 

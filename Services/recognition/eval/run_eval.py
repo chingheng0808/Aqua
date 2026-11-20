@@ -67,9 +67,9 @@ def match(labels: list[dict], predictions: list[dict], threshold: float = 0.1) -
     """依 IoU 配對同種類的標註與預測（最佳配對：小規模時窮舉，否則貪婪）。"""
     pairs = []
     for kind in ("fish", "plant", "hardscape"):
-        ls = [l for l in labels if l["kind"] == kind]
+        ls = [lab for lab in labels if lab["kind"] == kind]
         ps = [p for p in predictions if p["kind"] == kind]
-        scores = [[iou(l["box01"], p["box01"]) for p in ps] for l in ls]
+        scores = [[iou(lab["box01"], p["box01"]) for p in ps] for lab in ls]
         pairs.extend(_assign(ls, ps, scores, threshold))
     return pairs
 
@@ -113,16 +113,15 @@ def evaluate_photo(name: str, label: dict, draft: dict, catalog: Catalog, result
     result.labeled, result.predicted = len(labels), len(predictions)
     result.approximate = sum(1 for p in predictions if p["match"] == "approximate")
     result.unknown = sum(1 for p in predictions if p["match"] == "unknown")
-    by_label = {l["labelId"]: l for l in labels}
-    by_draft = {p["draftId"]: p for p in predictions}
+    by_label = {lab["labelId"]: lab for lab in labels}
     pairs = match(labels, predictions)
     result.matched = len(pairs)
     pair_of = {}
-    for l, p, score in pairs:
-        pair_of[l["labelId"]] = p["draftId"]
+    for lab, p, score in pairs:
+        pair_of[lab["labelId"]] = p["draftId"]
         result.ious.append(score)
         ids = [c["catalogId"] for c in p.get("candidates", [])][:3]
-        truth = l.get("catalogId", "")
+        truth = lab.get("catalogId", "")
         if not truth:
             # 目錄中沒有的物種：不可以 identified。
             if p["match"] == "identified":
@@ -137,15 +136,15 @@ def evaluate_photo(name: str, label: dict, draft: dict, catalog: Catalog, result
                     result.top3_generic += 1
                 if ids:
                     result.confusions.append((truth, ids[0]))
-        if l["kind"] == "fish" and p.get("countEstimate"):
-            result.count_errors.append(abs(p["countEstimate"]["suggested"] - int(l.get("count", 1))))
-        layer = l.get("layer")
+        if lab["kind"] == "fish" and p.get("countEstimate"):
+            result.count_errors.append(abs(p["countEstimate"]["suggested"] - int(lab.get("count", 1))))
+        layer = lab.get("layer")
         if layer == "host":
             result.layer_total += 1
-            host = by_label.get(l.get("attachedTo", ""), {}).get("labelId")
+            host = by_label.get(lab.get("attachedTo", ""), {}).get("labelId")
             if p.get("attachedTo") and host and pair_of.get(host) == p.get("attachedTo"):
                 result.layer_hits += 1
-        elif layer in ("front", "mid", "back") and l["kind"] != "fish":
+        elif layer in ("front", "mid", "back") and lab["kind"] != "fish":
             result.layer_total += 1
             if p.get("layerHint") == layer:
                 result.layer_hits += 1

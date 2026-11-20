@@ -51,7 +51,7 @@ class TankInput(Strict):
     @model_validator(mode="after")
     def size_in_range(self) -> "TankInput":
         size = (self.innerSizeM.x, self.innerSizeM.y, self.innerSizeM.z)
-        for axis, (value, low, high) in enumerate(zip(size, INNER_MIN, INNER_MAX)):
+        for axis, (value, low, high) in enumerate(zip(size, INNER_MIN, INNER_MAX, strict=False)):
             if not low - 1e-4 <= value <= high + 1e-4:
                 raise ValueError(f"缸體內部尺寸 {'xyz'[axis]} = {value} 公尺超出支援範圍 {low}～{high}")
         return self
