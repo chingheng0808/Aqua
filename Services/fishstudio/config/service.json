@@ -1,0 +1,23 @@
+{
+  "serviceVersion": "0.1.0",
+  "port": 8082,
+  "myFishRoot": "../../fish-kit/making/myFish",
+  "dataDir": "~/Library/Application Support/MyAqua/FishStudio",
+  "tokenFile": "~/Library/Application Support/DefaultCompany/My project/FishStudio/token.txt",
+  "devTokens": [],
+  "costCapTwd": 3.0,
+  "dailyBudgetTwd": 30.0,
+  "usdToTwd": 33.0,
+  "wikimediaContact": "",
+  "blenderTimeoutSeconds": 900,
+  "modelTimeoutSeconds": 120,
+  "models": {
+    "image": "gemini-3.1-flash-lite-image",
+    "text": "gemini-3.1-flash-lite"
+  },
+  "pricesCheckedAt": "2026-11-20",
+  "prices": {
+    "gemini-3.1-flash-lite-image": {"inputUsdPerMTok": 0.25, "textOutputUsdPerMTok": 1.5, "imageOutputUsdPerMTok": 30.0, "imageOutputTokens": 1120},
+    "gemini-3.1-flash-lite": {"inputUsdPerMTok": 0.25, "textOutputUsdPerMTok": 1.5, "imageOutputUsdPerMTok": 0.0, "imageOutputTokens": 0, "searchUsdPerQuery": 0.014}
+  }
+}

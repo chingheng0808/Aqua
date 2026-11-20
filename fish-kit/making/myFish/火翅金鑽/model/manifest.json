@@ -1,0 +1,169 @@
+{
+  "packageVersion": 1,
+  "id": "celestial_pearl_danio",
+  "productId": "custom.fish.celestial_pearl_danio",
+  "nameZh": "火翅金鑽",
+  "scientificName": "Danio margaritatus",
+  "aliases": [
+    "Galaxy Rasbora",
+    "火翅金鑽"
+  ],
+  "lengthM": 0.03,
+  "bodyShape": "fusiform",
+  "temperament": "peaceful",
+  "zone": "mid",
+  "minGroupSize": 6,
+  "minTankLiters": 40.0,
+  "appearance": "A small fusiform-shaped fish with a dark greyish-blue body covered in a pattern of white to golden-yellow spots. The belly and chest area have a reddish-orange hue. Fins are transparent with prominent bright red stripes and black base pigmentation. The eyes are relatively large. The overall appearance is vibrant and distinctive with a pearl-like dotted pattern across the flanks.",
+  "motion": "CelestialPearlDanio.motion.json",
+  "albedo": "CelestialPearlDanio_Albedo.png",
+  "glb": "CelestialPearlDanio.glb",
+  "previews": [
+    "preview_side.png",
+    "preview_threequarter.png"
+  ],
+  "sha256": {
+    "CelestialPearlDanio.motion.json": "77954c597ce5ef6008eca2f5033297d7b736d520bf61bf7f2b4a121ebbbda0eb",
+    "CelestialPearlDanio_Albedo.png": "8a4c39c2701424532185833eaacbfbb6932aa8827078e162f2cd142d51d1dbe4",
+    "CelestialPearlDanio.glb": "eb1b5a47b82105e982324b1975c5b74cea39aa07e8a8cfa429d284eabcd3d11c",
+    "preview_side.png": "afde72e8f20bc169912538645ff73f9e1ecc6afcd2804f558f8d205ad3e61ede",
+    "preview_threequarter.png": "3ab2d9f335cc8705508613ffeb4e5a2dbf9c0b5171b3360190ee587dfe61ea49",
+    "model_stats.json": "1aca15ebc6e77d2f986f54862c57addb41429661e90017f57f3ace58cc1a9f9a",
+    "validation.json": "255b6bbdf702986a1f8a67f87591a8d6bccfcb8c77890c4874ae435101f2e32d",
+    "analysis.png": "cff7fff4e560f5f1e991c7c4a1005af93d5429765bed352ef2bef6f4b6b65e8e"
+  },
+  "speciesSha256": "445282aa2054acdcc9fafb707b6d34d98a7f458335f33aee4338b8bf4011e88b",
+  "generator": {
+    "fishStudio": "0.1.0",
+    "promptVersion": "fishstudio-v2",
+    "fishgenSha256": "70e61aed45e2d0992d4dfa70a375ce69f36ebc718d1df28d8f93d2f8c7e59dd7",
+    "models": {
+      "image": "gemini-3.1-flash-lite-image",
+      "text": "gemini-3.1-flash-lite"
+    },
+    "pricesCheckedAt": "2026-11-20"
+  },
+  "ai": [
+    {
+      "step": "prepare",
+      "model": "gemini-3.1-flash-lite",
+      "at": "2026-11-21T01:27:35+08:00",
+      "promptSha256": "07efb964cd0b569a50371838b96d717ebb40c5381c7778ce4c3ee92a4aab1d47",
+      "inputImageSha256": [
+        "823b403b06e3e8c1c977d6ac86a0b156521af1ac7a5f3dc44f77f0e5fa92d868",
+        "d6f638b1205d7cc73cdf76074a0eb9a2f727799b1adb3b543ebd8dd1e962fab7",
+        "652bcc90a0b96e53524c45369e16fb15a048b8158d44db1c12143beeed023877"
+      ],
+      "inputTokens": 3497,
+      "textOutputTokens": 431,
+      "imageOutputTokens": 0,
+      "costUsd": 0.001521,
+      "responseImageSha256": []
+    },
+    {
+      "step": "reference",
+      "model": "gemini-3.1-flash-lite-image",
+      "at": "2026-11-21T01:27:40+08:00",
+      "promptSha256": "022ec81c841e2ff0a92dde365caaf99d705a404c184427e7c83d754caea635ee",
+      "inputImageSha256": [
+        "823b403b06e3e8c1c977d6ac86a0b156521af1ac7a5f3dc44f77f0e5fa92d868",
+        "1a09fccbf346a656724f5b0c35289b725374254b1a518a43231c9d731bf9c64c",
+        "652bcc90a0b96e53524c45369e16fb15a048b8158d44db1c12143beeed023877"
+      ],
+      "inputTokens": 3672,
+      "textOutputTokens": 301,
+      "imageOutputTokens": 1120,
+      "costUsd": 0.03497,
+      "responseImageSha256": [
+        "b51503a6d5c3d5f8b95d8ff3624a82514587e4e374dfe627e992c16141338ce4"
+      ]
+    },
+    {
+      "step": "nofins",
+      "model": "gemini-3.1-flash-lite-image",
+      "at": "2026-11-21T01:27:47+08:00",
+      "promptSha256": "aa6e89dae398a3771dd0fbc5df38988ef12147e8cafd780d870e11178e71b5fd",
+      "inputImageSha256": [
+        "14ee2379aa35386ebd37b9809940fc20130624430fa576b0987cbc911c221866"
+      ],
+      "inputTokens": 1299,
+      "textOutputTokens": 318,
+      "imageOutputTokens": 1120,
+      "costUsd": 0.034402,
+      "responseImageSha256": [
+        "e1f3f599bb7b3cc46cb270818862b6a7b9b2e60ab0518d025cc8212dee903d8e"
+      ]
+    },
+    {
+      "step": "pect",
+      "model": "gemini-3.1-flash-lite",
+      "at": "2026-11-21T01:27:50+08:00",
+      "promptSha256": "26fcc5f8fba85ef55501eb30240e9932fa4e9f83886e2cd083c1e635a0f40c8c",
+      "inputImageSha256": [
+        "fce748b662aeddeecce5b1f45b4312d55c68dfeec649a16d642ee9fdcf6f5352"
+      ],
+      "inputTokens": 1282,
+      "textOutputTokens": 245,
+      "imageOutputTokens": 0,
+      "costUsd": 0.000688,
+      "responseImageSha256": []
+    },
+    {
+      "step": "eye",
+      "model": "gemini-3.1-flash-lite",
+      "at": "2026-11-21T01:27:52+08:00",
+      "promptSha256": "c380694d87b93216d67faf5e713e192ad762f8a95c60116a17fbb47bed2a6878",
+      "inputImageSha256": [
+        "2640a26fc410cc3870ea569c5969d904a2f6a19f0472706085108a6e10c6a3ad"
+      ],
+      "inputTokens": 1205,
+      "textOutputTokens": 38,
+      "imageOutputTokens": 0,
+      "costUsd": 0.000358,
+      "responseImageSha256": []
+    },
+    {
+      "step": "qa",
+      "model": "gemini-3.1-flash-lite",
+      "at": "2026-11-21T01:28:06+08:00",
+      "promptSha256": "2ecbc78b04c4c5b87268079221adeb29946ac372d7c8fa49e522fcc8681545c1",
+      "inputImageSha256": [
+        "244746023f7089b56417189c3a71136de81bc1e733c9c02df35cdb41055b453a",
+        "9f359c5a658539159e71782266731c95d81aadf5fbeb331eb5b3180e798c18ef"
+      ],
+      "inputTokens": 2392,
+      "textOutputTokens": 116,
+      "imageOutputTokens": 0,
+      "costUsd": 0.000772,
+      "responseImageSha256": []
+    }
+  ],
+  "alignment": {
+    "problems": [],
+    "inside": 0.9988,
+    "bodyRatio": 0.6984,
+    "snoutShift": 0.0,
+    "bodyLengthRatio": 0.8393
+  },
+  "qa": {
+    "matches": false,
+    "score": 0.75,
+    "problems": [
+      "模型魚鰭的黑色條紋過於模糊且不如參考影像鮮明。",
+      "模型身體上的金色斑點密度與分佈規律與參考影像略有出入。",
+      "模型尾鰭的紅黑色色彩過渡顯得較為平淡且缺乏層次感。",
+      "魚體腹部的紅色區域色彩飽和度明顯低於參考影像。"
+    ]
+  },
+  "warnings": [
+    "魚種資料僅依使用者描述整理，未經外部來源查證",
+    "AI 外觀檢查認為可能有問題：模型魚鰭的黑色條紋過於模糊且不如參考影像鮮明。；模型身體上的金色斑點密度與分佈規律與參考影像略有出入。；模型尾鰭的紅黑色色彩過渡顯得較為平淡且缺乏層次感。；魚體腹部的紅色區域色彩飽和度明顯低於參考影像。"
+  ],
+  "costUsd": 0.07271,
+  "costTwd": 2.4,
+  "costCapTwd": 3.0,
+  "usdToTwd": 33.0,
+  "status": "ready",
+  "jobId": "7501df84960d46d78d446c2ea87074f1",
+  "createdAt": "2026-11-21T01:28:06+08:00"
+}

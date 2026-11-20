@@ -1,0 +1,44 @@
+[project]
+name = "aquarium-fishstudio"
+version = "0.1.0"
+description = "MyAqua Fish Studio：由魚種資料與參考照片一鍵生成可匯入遊戲的魚隻模型包"
+requires-python = ">=3.12"
+dependencies = [
+    "fastapi>=0.115",
+    "uvicorn>=0.30",
+    "pydantic>=2.7",
+    "python-multipart>=0.0.9",
+    "numpy>=1.26",
+    "scipy>=1.13",
+    "pillow>=11.2",
+    "pillow-heif>=0.18",
+    "pyyaml>=6.0",
+    "google-genai>=1.0",
+]
+
+[project.optional-dependencies]
+dev = ["pytest>=8.2", "httpx>=0.27"]
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["fishstudio"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+
+[tool.ruff]
+line-length = 140
+target-version = "py312"
+extend-exclude = [".venv"]
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "B"]
+# 提示字串與中文註解較長，換行會降低可讀性；行寬交給 code review 判斷。
+ignore = ["E501"]
+
+[tool.ruff.lint.flake8-bugbear]
+# FastAPI 以 Form()/File()/Depends() 作為參數預設值是官方用法。
+extend-immutable-calls = ["fastapi.File", "fastapi.Form", "fastapi.Depends", "fastapi.Header"]

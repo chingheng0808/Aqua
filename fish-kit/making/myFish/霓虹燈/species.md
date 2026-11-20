@@ -1,3 +1,26 @@
+---
+schemaVersion: 1
+id: neon_tetra
+nameZh: 霓虹燈
+scientificName: Paracheirodon innesi
+aliases:
+- 霓虹脂鯉
+- 日光燈魚
+- 紅綠燈魚
+lengthCm: 3.5
+bodyShape: slender
+background: dark
+appearancePrompt: Slender small tetra; an iridescent electric blue-green stripe from the eye to the adipose
+  fin; bright red band on the rear half of the body only, extending to the caudal peduncle; silver-white
+  anterior belly; small adipose fin; transparent fins and a transparent forked tail.
+temperament: peaceful
+zone: mid
+minGroupSize: 6
+minTankLiters: 54.0
+source: manual
+updatedAt: '2026-11-20T23:00:00+08:00'
+---
+
 # 霓虹燈（*Paracheirodon innesi*）物種資料
 
 ## 基本規格與水質建議

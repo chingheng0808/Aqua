@@ -1,0 +1,26 @@
+[
+  {
+    "file": "user_01.jpg",
+    "origin": "user",
+    "retrievedAt": "2026-11-21T01:27:29+08:00",
+    "sha256": "22866e73cf0245d1227d92a4ff48cf77ed4146c6498c02755493be6d51719d48"
+  },
+  {
+    "file": "user_02.jpg",
+    "origin": "user",
+    "retrievedAt": "2026-11-21T01:27:29+08:00",
+    "sha256": "d27483e6c905c3a2cafdd2d32eedb8cdc480a10a4c05d04c24514e7a84ea46f0"
+  },
+  {
+    "file": "user_03.jpg",
+    "origin": "user",
+    "retrievedAt": "2026-11-21T01:27:29+08:00",
+    "sha256": "492acd5021b0fe3df7aa76b8b0098f9d44b669357f65fcd4b1f53f825f3b7c5b"
+  },
+  {
+    "file": "user_04.jpg",
+    "origin": "user",
+    "retrievedAt": "2026-11-21T01:27:29+08:00",
+    "sha256": "15f3ce10e7383f51c8c2d26af9306a3defafe4e98cdc30b960d4dd2ca7f358e4"
+  }
+]

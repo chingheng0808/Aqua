@@ -1,0 +1,23 @@
+[
+  {
+    "file": "FAA023188.jpg",
+    "origin": "web",
+    "url": "https://i0.wp.com/fishbook.com.tw/wp-content/uploads/2019/07/FAA023188.jpg?fit=1400%2C933&ssl=1",
+    "retrievedAt": "2026-11-17T23:03:51+08:00",
+    "sha256": "b5d884bb8422def7dbcedec4447346e9d32923d8fe261dbfb3dfa7e0b7aa60c3"
+  },
+  {
+    "file": "Trichogaster-leerii-pair.jpg",
+    "origin": "web",
+    "url": "https://www.seriouslyfish.com/images/2012/03/Trichogaster-leerii-pair.jpg",
+    "retrievedAt": "2026-11-17T23:03:45+08:00",
+    "sha256": "63a75c441eb7e6358165028593607dd0a60d47768336831a7aa77c4f8c9fa2d1"
+  },
+  {
+    "file": "Trichopodus_leerii_Natural_History_Museum_University_of_Pisa.jpg",
+    "origin": "web",
+    "url": "https://upload.wikimedia.org/wikipedia/commons/6/69/Trichopodus_leerii_Natural_History_Museum_University_of_Pisa.jpg?utm_source=en.wikipedia.org&utm_campaign=index&utm_content=original",
+    "retrievedAt": "2026-11-17T23:03:48+08:00",
+    "sha256": "c3cd43833a2c380ab82ea50dba04d928591291f333b677fb4b57897c10fc75b4"
+  }
+]

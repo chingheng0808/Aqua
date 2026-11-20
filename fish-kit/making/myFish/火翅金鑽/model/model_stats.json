@@ -1,0 +1,24 @@
+{
+  "species": "Danio margaritatus",
+  "length_m": 0.029999999329447746,
+  "width_m": 0.0063592661172151566,
+  "height_m": 0.012235608883202076,
+  "vertices": 2916,
+  "triangles": 5712,
+  "parts": {
+    "0": 2242,
+    "1": 28,
+    "2": 28,
+    "3": 40,
+    "4": 34,
+    "5": 12,
+    "6": 532
+  },
+  "texture_px": [
+    1024,
+    640
+  ],
+  "pect_vertices_moved": 34,
+  "shader": "Aquarium/Fish Swim",
+  "animation": "shared procedural FishAnimation; no baked clips"
+}

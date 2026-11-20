@@ -1,3 +1,26 @@
+---
+schemaVersion: 1
+id: pearl_gourami
+nameZh: 珍珠馬甲
+scientificName: Trichopodus leerii
+aliases:
+- 珍珠毛足鬥魚
+- 珍珠毛足鱸
+lengthCm: 12.0
+bodyShape: deep
+background: dark
+appearancePrompt: Laterally compressed oval body, silvery olive-brown covered with fine pearly white spots
+  over the body and the dorsal, anal and caudal fins; a black horizontal line from the snout through the
+  eye to the caudal peduncle base; orange-red throat and chest (male); two long thread-like pelvic feelers
+  about as long as the body; long anal fin.
+temperament: peaceful
+zone: top
+minGroupSize: 1
+minTankLiters: 115.0
+source: manual
+updatedAt: '2026-11-20T23:00:00+08:00'
+---
+
 # 珍珠馬甲（*Trichopodus leerii*）物種資料
 
 ## 基本規格與水質建議

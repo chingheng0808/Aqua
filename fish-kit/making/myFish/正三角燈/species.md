@@ -1,3 +1,27 @@
+---
+schemaVersion: 1
+id: harlequin_rasbora
+nameZh: 正三角燈
+scientificName: Trigonostigma heteromorpha
+aliases:
+- 異形波魚
+- 黑斑三角波魚
+lengthCm: 4.0
+bodyShape: diamond
+widthRatio: 0.36
+background: light
+appearancePrompt: Deep laterally compressed diamond body, copper-orange to pink iridescent scales, olive
+  back, pale silver belly; a very broad blue-black triangular wedge on the rear half with a near-vertical
+  front edge, tapering to a thin line on the caudal peduncle; red-orange translucent dorsal, anal, pelvic
+  and forked caudal fins; gold-copper iris.
+temperament: peaceful
+zone: mid
+minGroupSize: 6
+minTankLiters: 54.0
+source: manual
+updatedAt: '2026-11-20T23:00:00+08:00'
+---
+
 # 正三角燈（*Trigonostigma heteromorpha*）物種資料
 
 ## 基本規格與水質建議
