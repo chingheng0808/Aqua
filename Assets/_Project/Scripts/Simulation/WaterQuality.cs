@@ -14,7 +14,7 @@ namespace Aquarium.Simulation
     /// 時間與日夜週期共用：遊戲小時 = 實際秒數 × 日夜週期的倍率 / 3600，暫停時水質也停；
     /// 累積的時間以固定步長（WaterQualityProfile.stepHours）積分，每一步的光照取該步在一天中的時刻，
     /// 所以結果只與經過的遊戲時間有關，與幀率和加速倍率無關。
-    /// 外部條件每幀從場景收集：魚的負荷、水草株數、沉木件數；過濾、打氣、燈具等級由設備（AQ-114）設定。
+    /// 外部條件在需要積分時從場景收集：魚的負荷、水草株數、沉木件數；過濾、打氣、燈具等級由設備（AQ-114）設定。
     /// </summary>
     [DisallowMultipleComponent]
     [DefaultExecutionOrder(50)]
@@ -86,10 +86,18 @@ namespace Aquarium.Simulation
         {
             get
             {
-                if (fishCount == 0) return 1f;
+                if (school == null || school.Count == 0) return 1f;
                 var sum = 0f;
-                for (var i = 0; i < fishCount; i++) sum += fish[i] != null ? fish[i].Value : 1f;
-                return sum / fishCount;
+                var count = 0;
+                // 收集健康清單已改為積分前才做；UI 按需求讀取當下魚群，避免增減魚後讀到過期清單。
+                for (var i = 0; i < school.Count; i++)
+                {
+                    var t = school.FishAt(i);
+                    if (t == null) continue;
+                    sum += t.TryGetComponent<FishHealth>(out var health) ? health.Value : 1f;
+                    count++;
+                }
+                return count > 0 ? sum / count : 1f;
             }
         }
 
@@ -139,10 +147,17 @@ namespace Aquarium.Simulation
         {
             if (profile == null || hours <= 0f) return;
             SyncClock(hours);
-            var inputs = hasInputOverride ? inputOverride : GatherInputs();
-            CollectFish();
             var step = profile.stepHours;
             accumulator += hours;
+            if (accumulator < step - 1e-4)
+            {
+                // 遊戲留置時間已滿的死魚，仍要在實際畫面停留夠久的這一幀移除。
+                RemoveDecayedCorpses();
+                return;
+            }
+            var inputs = hasInputOverride ? inputOverride : GatherInputs();
+            // 首次需要更新健康時仍會替示範魚補上元件；同一次多步積分重用清單。
+            CollectFish();
             while (accumulator >= step - 1e-4)
             {
                 accumulator -= step;
@@ -166,8 +181,12 @@ namespace Aquarium.Simulation
                     }
                 }
                 // 死魚留在缸中的時間；到了而且畫面上已經停留夠久就移除。
-                foreach (var corpse in FishCorpse.All)
+                var corpses = FishCorpse.All;
+                for (var i = 0; i < corpses.Count; i++)
+                {
+                    var corpse = corpses[i];
                     if (corpse != null && corpse.School == school) corpse.HoursInTank += step;
+                }
                 stepClock = Mathf.Repeat(stepClock + step, 24f);
                 elapsedHours += step;
             }
@@ -272,14 +291,22 @@ namespace Aquarium.Simulation
             }
             if (plants != null) inputs.PlantCover = Mathf.Clamp01(plants.Count / profile.plantCapacity);
             var wood = 0f;
-            foreach (var item in HardscapeObject.Active)
+            var hardscape = HardscapeObject.Active;
+            for (var i = 0; i < hardscape.Count; i++)
+            {
+                var item = hardscape[i];
                 if (item != null && item.Profile != null && item.Profile.Kind == HardscapeKind.Wood &&
                     (hardscapeRoot == null || item.transform.IsChildOf(hardscapeRoot)))
                     wood += item.Pose.Scale;
+            }
             inputs.Wood = wood;
             // 還沒移除的死魚（AQ-122）：腐敗增加養分。
-            foreach (var corpse in FishCorpse.All)
+            var corpses = FishCorpse.All;
+            for (var i = 0; i < corpses.Count; i++)
+            {
+                var corpse = corpses[i];
                 if (corpse != null && corpse.School == school) inputs.Corpses += 1f;
+            }
             return inputs;
         }
 
@@ -315,8 +342,10 @@ namespace Aquarium.Simulation
                 for (var i = 0; i < plants.Species.Count; i++)
                     if (plants.CountOf(i) > 0) rating.PlantSpecies++;
             bool rock = false, wood = false;
-            foreach (var item in HardscapeObject.Active)
+            var hardscape = HardscapeObject.Active;
+            for (var i = 0; i < hardscape.Count; i++)
             {
+                var item = hardscape[i];
                 if (item == null || item.Profile == null || (hardscapeRoot != null && !item.transform.IsChildOf(hardscapeRoot))) continue;
                 rating.HardscapeCount++;
                 if (item.Profile.Kind == HardscapeKind.Wood) wood = true;

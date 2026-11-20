@@ -34,6 +34,9 @@ namespace Aquarium.Viewing
         [SerializeField] private InputActionAsset actions;
 
         [Header("微距")]
+        [Tooltip("預設關閉以保持魚體清晰；需要淺景深時再開啟")]
+        [SerializeField] private bool macroDepthOfField;
+        public bool MacroDepthOfField => macroDepthOfField;
         [Tooltip("攝影機到魚的理想距離（公尺）")]
         [Min(0.05f)] [SerializeField] private float macroDistance = 0.24f;
         [Tooltip("攝影機與前玻璃至少保持的距離（公尺）")]
@@ -183,7 +186,7 @@ namespace Aquarium.Viewing
             {
                 var actual = Vector3.Distance(macro.transform.position, fish);
                 focusDistance = Mathf.SmoothDamp(focusDistance, actual, ref focusVelocity, focusSmoothTime, Mathf.Infinity, deltaTime);
-                grading.SetDepthOfField(inMacro, focusDistance, aperture, focalLength);
+                grading.SetDepthOfField(inMacro && macroDepthOfField, focusDistance, aperture, focalLength);
             }
         }
 

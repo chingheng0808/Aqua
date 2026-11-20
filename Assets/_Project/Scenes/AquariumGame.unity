@@ -927,7 +927,8 @@ MonoBehaviour:
   lightShafts: {fileID: 801429618}
   prefsPrefix: 
   defaultQuality: 2
-  defaultFrameRate: 60
+  defaultFrameRate: 30
+  backgroundFrameRate: 10
 --- !u!4 &130010053
 Transform:
   m_ObjectHideFlags: 0
@@ -2798,6 +2799,7 @@ MonoBehaviour:
   grading: {fileID: 1481520516}
   plants: {fileID: 867734242}
   actions: {fileID: -944628639613478452, guid: fcb3cea5a6a0f46a79dfba46e2b1a96f, type: 3}
+  macroDepthOfField: 0
   macroDistance: 0.24
   glassStandoff: 0.03
   macroMaxDistance: 0.42

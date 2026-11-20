@@ -9,12 +9,13 @@ Shader "Aquarium/TankGlass"
         _GlassAbsorption("RGB Absorption (1/m)", Vector) = (5, 0.8, 3, 0)
         _ReflectionStrength("Reflection Strength", Range(0, 3)) = 0.8
         _Smoothness("Reflection Smoothness", Range(0, 1)) = 0.92
-        _RefractionStrength("Refraction Strength", Range(0, 1)) = 0.45
+        _RefractionStrength("Refraction Strength", Range(0, 1)) = 0
         // AQ-85 玻璃邊緣：邊緣帶內的光沿玻璃平面走得遠，吸收成青綠色；折射偏移依波長拆開成彩邊。
-        [Toggle] _EdgeEffects("Edge Effects", Float) = 1
+        [Toggle] _EdgeEffects("Edge Effects", Float) = 0
         _EdgeWidth("Edge Width (m)", Range(0.001, 0.02)) = 0.008
         _EdgeAbsorption("Edge Path Multiplier", Range(0, 50)) = 20
-        _Dispersion("Edge Dispersion (relative)", Range(0, 0.2)) = 0.06
+        _Dispersion("Edge Dispersion (relative)", Range(0, 0.2)) = 0
+        _AlgaeBlurStrength("Algae Blur Strength (0 = 清晰)", Range(0, 1)) = 0
         _EdgeGuideDistance("Edge Light Guide Distance (m)", Range(0, 0.2)) = 0.04
     }
 
@@ -54,6 +55,7 @@ Shader "Aquarium/TankGlass"
                 float _EdgeWidth;
                 float _EdgeAbsorption;
                 float _Dispersion;
+                float _AlgaeBlurStrength;
                 float _EdgeGuideDistance;
             CBUFFER_END
 
@@ -197,12 +199,17 @@ Shader "Aquarium/TankGlass"
                 {
                     // 玻璃平面上的座標（公尺）：前後玻璃用 (x, y)，側玻璃用 (z, y)。
                     float2 planePosition = abs(normalWS.z) > abs(normalWS.x) ? input.positionWS.xy : input.positionWS.zy;
-                    // 藻膜的霧面：四點模糊，半徑隨髒污增加。
-                    float blurRadius = 0.004 * saturate(_AquaGlassDirt);
-                    half3 blurred = 0.25h * (SampleSceneColor(clamp(sampleUV + float2(blurRadius, 0), 0.001, 0.999))
-                        + SampleSceneColor(clamp(sampleUV - float2(blurRadius, 0), 0.001, 0.999))
-                        + SampleSceneColor(clamp(sampleUV + float2(0, blurRadius), 0.001, 0.999))
-                        + SampleSceneColor(clamp(sampleUV - float2(0, blurRadius), 0.001, 0.999)));
+                    // 髒污仍有藻色，空間模糊須明確開啟；清晰預設不額外取樣。
+                    half3 blurred = transmitted;
+                    [branch] if (_AlgaeBlurStrength > 0.0)
+                    {
+                        float blurRadius = 0.004 * saturate(_AquaGlassDirt);
+                        half3 fogged = 0.25h * (SampleSceneColor(clamp(sampleUV + float2(blurRadius, 0), 0.001, 0.999))
+                            + SampleSceneColor(clamp(sampleUV - float2(blurRadius, 0), 0.001, 0.999))
+                            + SampleSceneColor(clamp(sampleUV + float2(0, blurRadius), 0.001, 0.999))
+                            + SampleSceneColor(clamp(sampleUV - float2(0, blurRadius), 0.001, 0.999)));
+                        blurred = lerp(transmitted, fogged, _AlgaeBlurStrength);
+                    }
                     transmitted = AquaApplyGlassAlgae(transmitted, blurred, planePosition,
                         input.positionWS.y - _AquaWaterBoundsMin.y, nearestEdge);
                 }

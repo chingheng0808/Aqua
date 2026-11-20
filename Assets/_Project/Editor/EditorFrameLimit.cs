@@ -13,7 +13,7 @@ namespace Aquarium.Editor
     public static class EditorFrameLimit
     {
         private const string PrefKey = "Aquarium.EditorFrameLimit";
-        private const int DefaultLimit = 60;
+        private const int DefaultLimit = 30;
 
         /// <summary>targetFrameRate 的「不限制」值。</summary>
         private const int Unlimited = -1;

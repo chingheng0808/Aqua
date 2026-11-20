@@ -75,7 +75,11 @@ namespace Aquarium.Settings
         [Tooltip("PlayerPrefs 的鍵名前綴；驗證用不同的前綴，不影響玩家的設定")]
         [SerializeField] private string prefsPrefix = "";
         [SerializeField] private GraphicsQuality defaultQuality = GraphicsQuality.High;
-        [SerializeField] private int defaultFrameRate = 60;
+        [SerializeField] private int defaultFrameRate = 30;
+        [Tooltip("失焦時的幀率上限，降低背景運算與發熱；不會提高玩家較低的上限")]
+        [Min(1)] [SerializeField] private int backgroundFrameRate = 10;
+        private bool focused = true;
+        private FrameRateOverride activeOverride;
 
         private UniversalRenderPipelineAsset pipeline;
         private bool captured;
@@ -102,6 +106,51 @@ namespace Aquarium.Settings
         /// <summary>場景中啟用的設定；沒有時為 null。</summary>
         public static PlayerGraphicsSettings Active { get; private set; }
 
+        /// <summary>短期量測借用幀率控制，不寫入玩家設定；支援巢狀與提前釋放。</summary>
+        public sealed class FrameRateOverride : IDisposable
+        {
+            private readonly PlayerGraphicsSettings owner;
+            internal readonly FrameRateOverride Previous;
+            internal int Rate;
+            internal bool Disposed;
+            internal FrameRateOverride(PlayerGraphicsSettings settings, int rate, FrameRateOverride previous)
+            { owner = settings; Rate = rate <= 0 ? -1 : rate; Previous = previous; }
+            public void SetFrameRate(int rate)
+            {
+                if (Disposed) throw new ObjectDisposedException(nameof(FrameRateOverride));
+                Rate = rate <= 0 ? -1 : rate;
+                if (owner != null) owner.ApplyFrameRate();
+            }
+            public void Dispose()
+            {
+                if (Disposed) return;
+                Disposed = true;
+                if (owner != null) owner.ApplyFrameRate();
+            }
+        }
+
+        public FrameRateOverride OverrideFrameRate(int rate)
+        {
+            activeOverride = new FrameRateOverride(this, rate, activeOverride);
+            ApplyFrameRate();
+            return activeOverride;
+        }
+
+        private void ApplyFrameRate()
+        {
+            while (activeOverride != null && activeOverride.Disposed) activeOverride = activeOverride.Previous;
+            if (!frameRateOwned) return;
+            var target = activeOverride != null ? activeOverride.Rate : focused ? FrameRate :
+                FrameRate > 0 ? Mathf.Min(FrameRate, Mathf.Max(1, backgroundFrameRate)) : Mathf.Max(1, backgroundFrameRate);
+            if (Application.targetFrameRate != target) Application.targetFrameRate = target;
+        }
+
+        private void OnApplicationFocus(bool hasFocus)
+        {
+            focused = hasFocus;
+            ApplyFrameRate();
+        }
+
         public void Configure(Light[] lampLights, GameObject shafts)
         {
             lamps = lampLights ?? Array.Empty<Light>();
@@ -116,6 +165,7 @@ namespace Aquarium.Settings
         private void OnEnable()
         {
             Active = this;
+            focused = Application.isFocused;
             Application.quitting -= Restore;
             Application.quitting += Restore;
             if (!frameRateOwned) originalFrameRate = Application.targetFrameRate;
@@ -138,6 +188,7 @@ namespace Aquarium.Settings
             // 交還幀率上限：還原啟用前的值（Editor 停止 Play 時已在 ExitingPlayMode 交還，這裡不動）。
             if (frameRateOwned) Application.targetFrameRate = originalFrameRate;
             frameRateOwned = false;
+            activeOverride = null;
             if (Active == this) Active = null;
         }
 
@@ -145,7 +196,7 @@ namespace Aquarium.Settings
         {
             smoothedDelta = Mathf.Lerp(smoothedDelta, Time.unscaledDeltaTime, 0.05f);
             // Editor 的 Frame Limit 選單在進入 Play 時會設定 targetFrameRate；遊戲內的設定優先。
-            if (frameRateOwned && Application.targetFrameRate != FrameRate) Application.targetFrameRate = FrameRate;
+            ApplyFrameRate();
         }
 
 #if UNITY_EDITOR
@@ -184,7 +235,7 @@ namespace Aquarium.Settings
         public void Apply()
         {
             var preset = GraphicsPreset.For(Quality);
-            if (frameRateOwned) Application.targetFrameRate = FrameRate;
+            ApplyFrameRate();
             Capture();
             if (pipeline != null)
             {

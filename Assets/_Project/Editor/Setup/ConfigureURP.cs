@@ -28,6 +28,16 @@ namespace Aquarium.Editor.Setup
             {
                 var changed = false;
 
+                // 玻璃取樣背景時維持原解析度，避免整個魚缸被縮小再放大。
+                if (rpAsset.opaqueDownsampling != Downsampling.None)
+                {
+                    var serialized = new SerializedObject(rpAsset);
+                    serialized.FindProperty("m_OpaqueDownsampling").intValue = (int)Downsampling.None;
+                    serialized.ApplyModifiedPropertiesWithoutUndo();
+                    changes.Add($"{rpAsset.name}：Opaque Downsampling → None");
+                    changed = true;
+                }
+
                 if (!rpAsset.supportsCameraDepthTexture)
                 {
                     rpAsset.supportsCameraDepthTexture = true;

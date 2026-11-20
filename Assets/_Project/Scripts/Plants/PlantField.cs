@@ -97,6 +97,21 @@ namespace Aquarium.Plants
             public bool IsCarpet;
             public MaterialPropertyBlock Properties;
             public int Species;
+            public Vector2Int Cell;
+        }
+
+        private sealed class SpatialGroup { public Batch Aggregate; public int Start, Count; }
+        private readonly List<SpatialGroup> spatialGroups = new List<SpatialGroup>();
+        private readonly Plane[] cameraPlanes = new Plane[6];
+        private static Vector2Int CellOf(Vector3 p) => new Vector2Int(Mathf.FloorToInt(p.x / .2f), Mathf.FloorToInt(p.z / .2f));
+        private static bool FullyInside(Plane[] planes, Bounds bounds)
+        {
+            foreach (var plane in planes)
+            {
+                var n = plane.normal; var e = bounds.extents;
+                if (plane.GetDistanceToPoint(bounds.center) < Mathf.Abs(n.x)*e.x + Mathf.Abs(n.y)*e.y + Mathf.Abs(n.z)*e.z) return false;
+            }
+            return true;
         }
 
         /// <summary>剛種下時的大小（相對成株）；生長以等比例縮放呈現（AQ-131）。</summary>
@@ -134,6 +149,7 @@ namespace Aquarium.Plants
         public int BatchCount => batches.Count;
         /// <summary>最近一次提交時，通過剔除而實際繪製的批次數。</summary>
         public int LastSubmittedBatches { get; private set; }
+        public int LastSubmittedInstances { get; private set; }
         /// <summary>最近一幀提交（含資料變動時的重建）在主執行緒配置的位元組數。</summary>
         public long LastFrameAllocatedBytes { get; private set; }
         private int allocationFrame = -1;
@@ -483,6 +499,7 @@ namespace Aquarium.Plants
             buffer?.Release();
             buffer = null;
             batches.Clear();
+            spatialGroups.Clear();
             if (gpuData.IsCreated) gpuData.Dispose();
             gpuOrder = Array.Empty<int>();
             growthDirty = false;
@@ -495,11 +512,11 @@ namespace Aquarium.Plants
             if (allocationFrame != Time.frameCount)
             {
                 allocationFrame = Time.frameCount;
-                LastFrameAllocatedBytes = 0;
+                LastFrameAllocatedBytes = Aquarium.Settings.ManagedAllocationCounter.Supported ? 0 : -1;
             }
-            var before = GC.GetAllocatedBytesForCurrentThread();
+            var before = Aquarium.Settings.ManagedAllocationCounter.Read();
             using (SubmitMarker.Auto()) Submit(camera);
-            LastFrameAllocatedBytes += GC.GetAllocatedBytesForCurrentThread() - before;
+            if (before >= 0) LastFrameAllocatedBytes += Aquarium.Settings.ManagedAllocationCounter.Delta(before);
         }
 
         private void Submit(Camera camera)
@@ -509,25 +526,27 @@ namespace Aquarium.Plants
             if (buffer == null) return;
 
             var submitted = 0;
+            LastSubmittedInstances = 0;
+            GeometryUtility.CalculateFrustumPlanes(camera, cameraPlanes);
             var cameraPosition = camera.transform.position;
-            for (var i = 0; i < batches.Count; i++)
+            foreach (var group in spatialGroups)
             {
-                var batch = batches[i];
-                if (batch.IsCarpet && carpetFadeEnd > 0f && batch.Bounds.SqrDistance(cameraPosition) > carpetFadeEnd * carpetFadeEnd)
-                    continue;
-                var parameters = new RenderParams(batch.Material)
-                {
-                    camera = camera,
-                    worldBounds = batch.Bounds,
-                    matProps = batch.Properties,
-                    shadowCastingMode = batch.CastShadows ? ShadowCastingMode.On : ShadowCastingMode.Off,
-                    receiveShadows = true,
-                    layer = gameObject.layer,
-                };
-                Graphics.RenderMeshPrimitives(parameters, batch.Mesh, 0, batch.Count);
-                submitted++;
+                var batch = group.Aggregate;
+                if (batch.IsCarpet && carpetFadeEnd > 0f && batch.Bounds.SqrDistance(cameraPosition) > carpetFadeEnd * carpetFadeEnd) continue;
+                // 投影草仍交由Unity處理陰影視錐；不能用攝影機剔除而讓鏡外陰影消失。
+                if (batch.CastShadows || FullyInside(cameraPlanes, batch.Bounds)) { DrawBatch(camera, batch); submitted++; continue; }
+                for (var i=group.Start; i<group.Start+group.Count; i++)
+                    if (GeometryUtility.TestPlanesAABB(cameraPlanes, batches[i].Bounds)) { DrawBatch(camera, batches[i]); submitted++; }
             }
             LastSubmittedBatches = submitted;
+        }
+
+        private void DrawBatch(Camera camera, Batch batch)
+        {
+            LastSubmittedInstances += batch.Count;
+            var parameters = new RenderParams(batch.Material) { camera=camera, worldBounds=batch.Bounds, matProps=batch.Properties,
+                shadowCastingMode=batch.CastShadows?ShadowCastingMode.On:ShadowCastingMode.Off, receiveShadows=true, layer=gameObject.layer };
+            Graphics.RenderMeshPrimitives(parameters, batch.Mesh, 0, batch.Count);
         }
 
         /// <summary>依物種 × 變體排序，重建 GPU 緩衝與批次表。只在資料變動時執行。</summary>
@@ -535,6 +554,7 @@ namespace Aquarium.Plants
         {
             dirty = false;
             ReleaseBuffer();
+            spatialGroups.Clear();
             if (instances.Count == 0) return;
 
             // 依（物種, 變體）分組；無效的物種或網格略過。
@@ -553,7 +573,11 @@ namespace Aquarium.Plants
             {
                 var ia = instances[a];
                 var ib = instances[b];
-                return ia.species != ib.species ? ia.species.CompareTo(ib.species) : ia.variant.CompareTo(ib.variant);
+                if (ia.species != ib.species) return ia.species.CompareTo(ib.species);
+                if (ia.variant != ib.variant) return ia.variant.CompareTo(ib.variant);
+                if (species[ia.species].CastShadows) return 0;
+                var ca=CellOf(ia.position); var cb=CellOf(ib.position);
+                return ca.x!=cb.x?ca.x.CompareTo(cb.x):ca.y.CompareTo(cb.y);
             });
 
             gpuOrder = order.ToArray();
@@ -567,7 +591,7 @@ namespace Aquarium.Plants
                 var profile = species[instance.species];
                 var variant = Mathf.Clamp(instance.variant, 0, profile.VariantCount - 1);
                 var mesh = profile.Variants[variant];
-                if (current == null || current.Mesh != mesh || current.Material != profile.Material)
+                if (current == null || current.Mesh != mesh || current.Material != profile.Material || current.Species != instance.species || (!profile.CastShadows && current.Cell != CellOf(instance.position)))
                 {
                     current = new Batch
                     {
@@ -579,6 +603,7 @@ namespace Aquarium.Plants
                         Bounds = new Bounds(instance.position, Vector3.zero),
                         Properties = new MaterialPropertyBlock(),
                         Species = instance.species,
+                        Cell = CellOf(instance.position),
                     };
                     current.Properties.SetFloat(PaleId, PaleOf(instance.species));
                     current.Properties.SetInteger(OffsetId, k);
@@ -604,6 +629,18 @@ namespace Aquarium.Plants
                     new Vector3(reach * 2f, meshBounds.size.y * scale + reach, reach * 2f)));
             }
 
+            SpatialGroup group=null;
+            for (int i=0;i<batches.Count;i++)
+            {
+                var b=batches[i];
+                if (group==null || group.Aggregate.Mesh!=b.Mesh || group.Aggregate.Material!=b.Material || group.Aggregate.Species!=b.Species)
+                {
+                    group=new SpatialGroup { Start=i, Aggregate=new Batch { Mesh=b.Mesh, Material=b.Material, Offset=b.Offset,
+                        Properties=b.Properties, Bounds=b.Bounds, CastShadows=b.CastShadows, IsCarpet=b.IsCarpet, Species=b.Species } };
+                    spatialGroups.Add(group);
+                }
+                group.Count++; group.Aggregate.Count+=b.Count; group.Aggregate.Bounds.Encapsulate(b.Bounds);
+            }
             buffer = new GraphicsBuffer(GraphicsBuffer.Target.Structured, order.Count, 80) { name = "PlantField_Instances" };
             buffer.SetData(data);
             foreach (var batch in batches) batch.Properties.SetBuffer(InstancesId, buffer);

@@ -18,6 +18,7 @@ namespace Aquarium.Editor.Setup
         private static int lastFrame;
         private static double updateTotal, updateMax, mainTotal, frameTotal, steerWaitTotal;
         private static long schoolGc, globalGc;
+        private static bool schoolGcValid;
         public static bool Running { get; private set; }
         public static string LastReport { get; private set; }
 
@@ -39,6 +40,7 @@ namespace Aquarium.Editor.Setup
             lastFrame = -1;
             updateTotal = updateMax = mainTotal = frameTotal = steerWaitTotal = 0;
             schoolGc = globalGc = 0;
+            schoolGcValid = true;
             Running = true;
             EditorApplication.update += Sample;
         }
@@ -55,10 +57,11 @@ namespace Aquarium.Editor.Setup
             steerWaitTotal += school.LastSteerMilliseconds;
             mainTotal += mainRecorder.LastValue * 1e-6;
             frameTotal += Time.unscaledDeltaTime * 1000.0;
-            schoolGc += school.LastUpdateAllocatedBytes;
+            if (school.LastUpdateAllocatedBytes < 0) schoolGcValid = false;
+            else schoolGc += school.LastUpdateAllocatedBytes;
             globalGc += gcRecorder.LastValue;
             if (frames < 600) return;
-            LastReport = $"{SystemInfo.processorType}；{school.Count} 魚；600 幀；FishSchool 主執行緒（Update＋LateUpdate，marker 有效={updateRecorder.Valid && lateRecorder.Valid}）：平均 {updateTotal / frames:F4} ms／最差 {updateMax:F4} ms，其中排程＋等待 Job {steerWaitTotal / frames:F4} ms；Main Thread 有效={mainRecorder.Valid}：平均 {mainTotal / frames:F3} ms；實際幀間隔 {frameTotal / frames:F3} ms；School GC {schoolGc} B（平均 {schoolGc / (double)frames:F1} B/幀）；Editor 全幀 GC {globalGc / (double)frames:F1} B/幀";
+            LastReport = $"{SystemInfo.processorType}；{school.Count} 魚；600 幀；FishSchool 主執行緒（Update＋LateUpdate，marker 有效={updateRecorder.Valid && lateRecorder.Valid}）：平均 {updateTotal / frames:F4} ms／最差 {updateMax:F4} ms，其中排程＋等待 Job {steerWaitTotal / frames:F4} ms；Main Thread 有效={mainRecorder.Valid}：平均 {mainTotal / frames:F3} ms；實際幀間隔 {frameTotal / frames:F3} ms；School GC {(schoolGcValid ? schoolGc + " B" : "byte計數器不可用，無法驗證")}；Editor 全幀 GC {globalGc / (double)frames:F1} B/幀";
             Debug.Log("[AQ-23 Play] " + LastReport);
             Stop();
         }

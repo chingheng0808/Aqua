@@ -202,7 +202,7 @@ namespace Aquarium.Editor.Setup
                     var focusError = Mathf.Abs(controller.CurrentFocusDistance - Vector3.Distance(position, target.position));
                     maxFocusError = Mathf.Max(maxFocusError, focusError);
                     Require(focusError < 0.02f, $"對焦距離誤差過大（第 {t:F1} 秒，{focusError * 100f:F1} cm）");
-                    Require(grading.DepthOfFieldEnabled, "微距模式時景深沒有開啟");
+                    Require(grading.DepthOfFieldEnabled == controller.MacroDepthOfField, "微距景深沒有遵循明確開啟的設定");
                 }
                 rig.SetMode(ViewMode.Front);
                 controller.Tick(Step);

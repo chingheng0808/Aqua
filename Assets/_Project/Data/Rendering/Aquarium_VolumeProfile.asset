@@ -35,8 +35,8 @@ MonoBehaviour:
     m_OverrideState: 0
     m_Value: 0.6
   causticsDispersion:
-    m_OverrideState: 0
-    m_Value: 0.0015
+    m_OverrideState: 1
+    m_Value: 0
   causticsDepthFade:
     m_OverrideState: 0
     m_Value: 1.5
@@ -58,6 +58,21 @@ MonoBehaviour:
   volumetricDepthWeight:
     m_OverrideState: 1
     m_Value: 12
+  volumetricRippleContrast:
+    m_OverrideState: 0
+    m_Value: 0.7
+  volumetricRippleScale:
+    m_OverrideState: 0
+    m_Value: 3
+  bounceColor:
+    m_OverrideState: 0
+    m_Value: {r: 0.16, g: 0.2, b: 0.14, a: 1}
+  bounceIntensity:
+    m_OverrideState: 0
+    m_Value: 0.3
+  bounceWrap:
+    m_OverrideState: 0
+    m_Value: 0.15
 --- !u!114 &11400000
 MonoBehaviour:
   m_ObjectHideFlags: 0

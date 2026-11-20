@@ -356,6 +356,7 @@ namespace Aquarium.Rendering
         {
             causticsTexture?.Release();
             causticsTexture = null;
+            volumeCausticsTexture?.Release(); volumeCausticsTexture = null;
             bakedFrame = -1;
         }
 
@@ -368,6 +369,7 @@ namespace Aquarium.Rendering
         private static readonly int VolumetricParamsId = Shader.PropertyToID("_AquaVolumetricParams");
         private static readonly int VolumetricParams1Id = Shader.PropertyToID("_AquaVolumetricParams1");
         private static readonly int CausticsTextureId = Shader.PropertyToID("_AquaCausticsTexture");
+        private static readonly int VolumeCausticsTextureId = Shader.PropertyToID("_AquaVolumeCausticsTexture");
         private static readonly int BounceParamsId = Shader.PropertyToID("_AquaBounceParams");
 
         public const string BakeShaderName = "Hidden/Aquarium/CausticsBake";
@@ -375,14 +377,15 @@ namespace Aquarium.Rendering
         private const int CausticsTextureSize = 512;
 
         // 所有攝影機共用一張焦散貼圖，每幀只烘焙一次（Scene 視窗等其他攝影機直接沿用）。
-        private static RTHandle causticsTexture;
+        private static RTHandle causticsTexture, volumeCausticsTexture;
         private static int bakedFrame = -1;
+        private static Vector4 bakedParams0, bakedParams1, bakedVolume0, bakedVolume1;
         private readonly Material bakeMaterial;
 
         private sealed class PassData
         {
             public Material BakeMaterial;
-            public TextureHandle CausticsTexture;
+            public TextureHandle CausticsTexture, VolumeTexture;
             public bool Bake;
             public Vector4 BoundsMin;
             public Vector4 BoundsMax;
@@ -422,7 +425,9 @@ namespace Aquarium.Rendering
                 data.BounceParams = hasWater && settings != null ? settings.BounceParams : Vector4.zero;
 
                 // 焦散貼圖（AQ-73）：有焦散時每幀烘焙一次，之後的不透明與水下 shader 只取樣貼圖。
-                data.Bake = causticsActive && bakeMaterial != null && bakedFrame != Time.frameCount;
+                data.Bake = causticsActive && bakeMaterial != null && (bakedFrame != Time.frameCount ||
+                    bakedParams0 != data.CausticsParams0 || bakedParams1 != data.CausticsParams1 ||
+                    bakedVolume0 != data.VolumetricParams || bakedVolume1 != data.VolumetricParams1);
                 data.BakeMaterial = bakeMaterial;
                 if (causticsActive && bakeMaterial != null)
                 {
@@ -431,7 +436,18 @@ namespace Aquarium.Rendering
                             filterMode: FilterMode.Bilinear, wrapMode: TextureWrapMode.Repeat, name: "_AquaCausticsTexture");
                     data.CausticsTexture = renderGraph.ImportTexture(causticsTexture);
                     builder.UseTexture(data.CausticsTexture, AccessFlags.ReadWrite);
-                    if (data.Bake) bakedFrame = Time.frameCount;
+                    if (data.VolumetricParams.x > 0 && data.VolumetricParams1.x > 0 && data.VolumetricParams1.z > .5f)
+                    {
+                        if (volumeCausticsTexture == null) volumeCausticsTexture = RTHandles.Alloc(256,256,colorFormat:GraphicsFormat.R16G16_SFloat,
+                            filterMode:FilterMode.Bilinear,wrapMode:TextureWrapMode.Repeat,name:"_AquaVolumeCausticsTexture");
+                        data.VolumeTexture = renderGraph.ImportTexture(volumeCausticsTexture);
+                        builder.UseTexture(data.VolumeTexture, AccessFlags.ReadWrite);
+                    }
+                    if (data.Bake)
+                    {
+                        bakedFrame = Time.frameCount; bakedParams0 = data.CausticsParams0; bakedParams1 = data.CausticsParams1;
+                        bakedVolume0 = data.VolumetricParams; bakedVolume1 = data.VolumetricParams1;
+                    }
                 }
 
                 // 沒有任何輸出附件，必須明確禁止剔除，否則 Render Graph 會把這個 pass 丟掉。
@@ -456,6 +472,15 @@ namespace Aquarium.Rendering
                         cmd.DrawProcedural(Matrix4x4.identity, d.BakeMaterial, 0, MeshTopology.Triangles, 3);
                     }
                     cmd.SetGlobalTexture(CausticsTextureId, d.CausticsTexture);
+                    if (d.VolumeTexture.IsValid())
+                    {
+                        if (d.Bake)
+                        {
+                            cmd.SetRenderTarget(d.VolumeTexture);
+                            cmd.DrawProcedural(Matrix4x4.identity,d.BakeMaterial,1,MeshTopology.Triangles,3);
+                        }
+                        cmd.SetGlobalTexture(VolumeCausticsTextureId,d.VolumeTexture);
+                    }
                 });
             }
         }

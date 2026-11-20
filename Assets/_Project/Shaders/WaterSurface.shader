@@ -13,7 +13,7 @@ Shader "Aquarium/WaterSurface"
         _RippleScale("Ripple Frequency (1/m)", Range(1, 40)) = 13
         _RippleStrength("Ripple Slope", Range(0, 0.4)) = 0.08
         _RippleSpeed("Ripple Speed", Range(0, 3)) = 0.55
-        _RefractionStrength("Refraction Strength", Range(0, 1)) = 0.55
+        _RefractionStrength("Refraction Strength", Range(0, 1)) = 0
         _HighlightStrength("Light Glint Strength", Range(0, 3)) = 0.5
         _SSRMaxDistance("Underwater Reflection Distance (m)", Range(0.1, 1.5)) = 0.7
         _SSRThickness("Reflection Hit Thickness (m)", Range(0.005, 0.5)) = 0.35

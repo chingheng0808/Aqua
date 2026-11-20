@@ -267,7 +267,7 @@ namespace Aquarium.Editor.Setup
         /// <summary>
         /// 固定的後製參數，覆寫既有資產並保留 GUID：
         /// ACES Tonemapping（高光柔和地收進白色，燈具與水面反光不會硬切；中間調較暗，以曝光補償 +0.15 EV）、
-        /// 輕微 Bloom（門檻 0.9，只有燈具、水面高光與焦散亮點溢光）、細的底片顆粒、極輕的暗角與色差。
+        /// 清晰畫面預設關閉 Bloom、底片顆粒與鏡頭色差，保留調色與暗角。
         /// </summary>
         private static VolumeProfile SaveProfile()
         {
@@ -299,21 +299,24 @@ namespace Aquarium.Editor.Setup
 
             var bloom = Get<Bloom>();
             bloom.threshold.Override(0.9f);
-            bloom.intensity.Override(0.6f);
+            bloom.intensity.Override(0f);
+            bloom.active = false;
             bloom.scatter.Override(0.7f);
 
             var grain = Get<FilmGrain>();
             grain.type.Override(FilmGrainLookup.Thin1);
-            grain.intensity.Override(0.18f);
+            grain.intensity.Override(0f);
+            grain.active = false;
             grain.response.Override(0.8f);
 
             var vignette = Get<Vignette>();
             vignette.intensity.Override(0.2f);
             vignette.smoothness.Override(0.45f);
 
-            // 極輕的色差（AQ-82）：高反差邊緣（燈具、水面）帶一點鏡頭的彩邊，較像相機拍的照片。
+            // 清晰優先：預設不加入鏡頭色差，避免高反差邊緣分離。
             var aberration = Get<ChromaticAberration>();
-            aberration.intensity.Override(0.08f);
+            aberration.intensity.Override(0f);
+            aberration.active = false;
 
             foreach (var component in profile.components) EditorUtility.SetDirty(component);
             EditorUtility.SetDirty(profile);

@@ -482,7 +482,8 @@ namespace Aquarium.Editor.Setup
                 EditorUtility.SetDirty(material);
             }
 
-            // 不覆寫已在 Inspector 調整的水面參數。
+            // 清晰優先的專案預設；其餘水面參數維持作者值。
+            ClearViewDefaults.ConfigureMaterial(material);
             return material;
         }
 
@@ -504,6 +505,7 @@ namespace Aquarium.Editor.Setup
                 EditorUtility.SetDirty(material);
             }
 
+            ClearViewDefaults.ConfigureMaterial(material);
             return material;
         }
 

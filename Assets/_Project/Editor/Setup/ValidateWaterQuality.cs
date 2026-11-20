@@ -326,6 +326,10 @@ namespace Aquarium.Editor.Setup
             temporary.Add(flakesObject);
             var flakes = flakesObject.AddComponent<Aquarium.Water.FoodFlakes>();
             flakes.Configure(AssetDatabase.LoadAssetAtPath<Material>("Assets/_Project/Art/Materials/Atmosphere_Particles.mat"));
+            // 餵食動作依水體求撒食中心；驗證不能依賴目前開啟的場景是否有魚缸。
+            var waterObject = new GameObject("__AQ115Water") { hideFlags = HideFlags.HideAndDontSave };
+            temporary.Add(waterObject);
+            waterObject.AddComponent<Aquarium.Water.WaterBody>().Configure(Vector3.zero, new Vector3(0.9f, 0.45f, 0.45f));
             var maintenance = go.AddComponent<Aquarium.Shop.MaintenanceActions>();
             maintenance.Configure(game, quality, flakes);
             quality.State = dirty;
@@ -339,6 +343,7 @@ namespace Aquarium.Editor.Setup
             maintenance.Use(food);
             Require(quality.State.hoursSinceFed == 0f && game.Inventory.Count(food.Id) == 1, "餵食應扣一次並重設飢餓時間");
             Require(flakes.EmittedCount > 0 && flakes.AliveCount == flakes.EmittedCount, "餵食時水面應撒下飼料");
+            waterObject.SetActive(false);
             // 沒有水體與底砂時沉不到底，最長 70 秒後開始淡出（AQ-121：沉到底砂的飼料留給鼠魚吃）。
             for (var i = 0; i < 80 * 30; i++) flakes.Step(1f / 30f);
             Require(flakes.AliveCount == 0, $"飼料沉下後應淡出（剩 {flakes.AliveCount} 片）");

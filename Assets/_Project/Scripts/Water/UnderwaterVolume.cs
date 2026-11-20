@@ -41,7 +41,7 @@ namespace Aquarium.Water
         public MinFloatParameter causticsSpeed = new MinFloatParameter(0.6f, 0f);
 
         [Tooltip("RGB 錯開的距離（公尺），做出亮紋邊緣的色散")]
-        public ClampedFloatParameter causticsDispersion = new ClampedFloatParameter(0.0015f, 0f, 0.01f);
+        public ClampedFloatParameter causticsDispersion = new ClampedFloatParameter(0f, 0f, 0.01f);
 
         [Tooltip("隨水深衰減（1/公尺）。越深焦散越淡")]
         public MinFloatParameter causticsDepthFade = new MinFloatParameter(1.5f, 0f);
@@ -68,7 +68,10 @@ namespace Aquarium.Water
         [Tooltip("水面漣漪在光束中形成明暗條紋的對比。0 = 均勻光束")]
         public ClampedFloatParameter volumetricRippleContrast = new ClampedFloatParameter(0.7f, 0f, 1f);
 
-        [Tooltip("光束條紋相對焦散細胞的放大倍數。光束比底砂上的焦散粗，條紋才不會沿視線平均掉")]
+        [Tooltip("使用獨立預烘光紋，減少raymarch內的程序計算；關閉可對照原算法")]
+        public BoolParameter volumetricBakedPattern = new BoolParameter(true);
+
+        [Tooltip("光束條紋相對焦散細胞的放大倍數") ]
         public ClampedFloatParameter volumetricRippleScale = new ClampedFloatParameter(3f, 1f, 10f);
 
         [Header("水中反彈光（AQ-100）")]
@@ -97,7 +100,7 @@ namespace Aquarium.Water
             volumetricSteps.value, volumetricDepthFade.value, volumetricDepthWeight.value);
 
         /// <summary>x 漣漪條紋對比, y 條紋尺度倍數。</summary>
-        public Vector4 VolumetricParams1 => new Vector4(volumetricRippleContrast.value, volumetricRippleScale.value, 0f, 0f);
+        public Vector4 VolumetricParams1 => new Vector4(volumetricRippleContrast.value, volumetricRippleScale.value, volumetricBakedPattern.value ? 1f : 0f, 0f);
 
         public bool IsActive() => enable.value && density.value > 0f;
 

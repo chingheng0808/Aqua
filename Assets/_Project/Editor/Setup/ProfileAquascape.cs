@@ -49,6 +49,7 @@ namespace Aquarium.Editor.Setup
         private static ProfilerRecorder[] markerRecorders;
         private static ProfilerRecorder mainRecorder, gcRecorder;
         private static readonly FrameTiming[] timings = new FrameTiming[1];
+        private static Aquarium.Settings.PlayerGraphicsSettings.FrameRateOverride frameRateOverride;
         private static FishSchool school;
         private static PlantField plants;
         private static int frames, lastFrame, previousTargetFrameRate;
@@ -60,6 +61,7 @@ namespace Aquarium.Editor.Setup
         private static int stalls;
         private static bool locked;
         private static long ownGc, globalGc;
+        private static bool ownGcValid;
         public static bool Running { get; private set; }
         public static string LastReport { get; private set; }
         /// <summary>最近一次量測中鎖 60 fps 時的掉幀數（參考，受 Editor 限幀器抖動影響）。</summary>
@@ -94,6 +96,7 @@ namespace Aquarium.Editor.Setup
             mainTotal = cpuMainTotal = cpuRenderTotal = gpuTotal = 0;
             gpuSamples = 0;
             ownGc = globalGc = 0;
+            ownGcValid = true;
             intervals.Clear();
             lockedIntervals.Clear();
             stalls = 0;
@@ -102,7 +105,9 @@ namespace Aquarium.Editor.Setup
             lastFrame = -1;
             // 量測期間不限制幀率（等同 Aquarium/Dev/Frame Limit/不限制），結束後還原。
             previousTargetFrameRate = Application.targetFrameRate;
-            Application.targetFrameRate = -1;
+            var graphics = Aquarium.Settings.PlayerGraphicsSettings.Active;
+            frameRateOverride = graphics != null ? graphics.OverrideFrameRate(-1) : null;
+            if (frameRateOverride == null) Application.targetFrameRate = -1;
             Running = true;
             EditorApplication.update += Sample;
             Debug.Log($"{Tag} 開始量測：{added}；暖機 {WarmupFrames} 幀後量測不限幀率與鎖 {LockedFrameRate} fps 各 {MeasureFrames} 幀（約 20 秒），請讓 Editor 保持在前景。");
@@ -198,7 +203,8 @@ namespace Aquarium.Editor.Setup
             for (var i = 0; i < Markers.Length; i++) markerTotals[i] += markerRecorders[i].LastValue * 1e-6;
             mainTotal += mainRecorder.LastValue * 1e-6;
             globalGc += gcRecorder.LastValue;
-            ownGc += school.LastUpdateAllocatedBytes + plants.LastFrameAllocatedBytes;
+            if (school.LastUpdateAllocatedBytes < 0 || plants.LastFrameAllocatedBytes < 0) ownGcValid = false;
+            else ownGc += school.LastUpdateAllocatedBytes + plants.LastFrameAllocatedBytes;
             intervals.Add(interval);
             if (FrameTimingManager.GetLatestTimings(1, timings) > 0)
             {
@@ -209,7 +215,8 @@ namespace Aquarium.Editor.Setup
             if (frames < MeasureFrames) return;
             // 第二段：鎖 60 fps，暖機後量測掉幀。
             locked = true;
-            Application.targetFrameRate = LockedFrameRate;
+            if (frameRateOverride != null) frameRateOverride.SetFrameRate(LockedFrameRate);
+            else Application.targetFrameRate = LockedFrameRate;
             frames = -LockedWarmupFrames;
         }
 
@@ -263,7 +270,7 @@ namespace Aquarium.Editor.Setup
                 $"Editor 的軟體限幀器會和螢幕刷新互相干擾，連量之間差異很大，不用來判斷效能回退{stallLine}\n" +
                 $"FrameTiming：CPU 主執行緒 {cpuMainTotal / n:F2} ms、Render 執行緒 {cpuRenderTotal / n:F2} ms、GPU {(gpuSamples > 0 ? (gpuTotal / gpuSamples).ToString("F2") + " ms" : "無資料")}（Editor 中的 GPU 值不可靠，以幀間隔為準）；Main Thread marker {mainTotal / n:F2} ms\n" +
                 $"系統主執行緒（每幀平均）：{markers.TrimEnd('、')}\n" +
-                $"GC：FishSchool＋PlantField {ownGc} B（{ownGc / n:F1} B/幀）；Editor 全幀 {globalGc / n:F1} B/幀";
+                (ownGcValid ? $"GC：FishSchool＋PlantField {ownGc} B（{ownGc / n:F1} B/幀）" : "GC：執行緒byte計數器不支援，FishSchool＋PlantField配置量無法驗證（非零GC通過）") + $"；Editor 全幀 {globalGc / n:F1} B/幀";
             Debug.Log($"{Tag} 造景滿載量測\n{LastReport}");
         }
 
@@ -275,7 +282,8 @@ namespace Aquarium.Editor.Setup
             mainRecorder.Dispose();
             gcRecorder.Dispose();
             mainRecorder = gcRecorder = default;
-            if (Running && EditorApplication.isPlaying) Application.targetFrameRate = previousTargetFrameRate;
+            if (frameRateOverride != null) { frameRateOverride.Dispose(); frameRateOverride = null; }
+            else if (Running && EditorApplication.isPlaying) Application.targetFrameRate = previousTargetFrameRate;
             Running = false;
         }
     }

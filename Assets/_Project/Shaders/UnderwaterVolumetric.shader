@@ -24,7 +24,7 @@ Shader "Hidden/Aquarium/UnderwaterVolumetric"
         TEXTURE2D_X(_AquaVolumeLowRes);
         float4 _AquaVolumeLowResTexelSize;
         float4 _AquaVolumetricParams; // 強度、步數、水深消散、雙邊深度權重
-        float4 _AquaVolumetricParams1; // x 漣漪條紋對比, y 條紋尺度倍數
+        float4 _AquaVolumetricParams1; // x 漣漪條紋對比, y 條紋尺度倍數, z 使用預烘圖案
 
         float SceneDistance(float2 uv, out float eyeDepth)
         {
@@ -88,7 +88,9 @@ Shader "Hidden/Aquarium/UnderwaterVolumetric"
                 float waterDepth = max(_AquaWaterBoundsMax.y - positionWS.y, 0.0);
                 float depthFade = exp(-waterDepth * _AquaVolumetricParams.z);
                 float ripple = rippleContrast > 0.0
-                    ? AquaCausticsPattern(positionWS.xz / rippleScale, rippleTime, rippleWidth, rippleSharpness)
+                    ? (_AquaVolumetricParams1.z > 0.5
+                        ? AquaVolumetricPatternBaked(positionWS.xz / rippleScale, rippleTime)
+                        : AquaCausticsPattern(positionWS.xz / rippleScale, rippleTime, rippleWidth, rippleSharpness))
                     : 0.35;
                 // 與底砂焦散相同的「重新分配」係數：平均約 1，亮條 > 1、暗處 < 1。
                 float rippleModulation = lerp(1.0, 0.35 + ripple * 2.6, rippleContrast);

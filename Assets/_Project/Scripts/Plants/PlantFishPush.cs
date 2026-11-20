@@ -57,6 +57,7 @@ namespace Aquarium.Plants
         private RenderTexture previous, current;
         private ComputeBuffer positionBuffer, motionBuffer;
         private NativeArray<float4> positionData, motionData;
+        private readonly int[] gridSize = new int[4];
         private int kernel = -1;
         private Bounds area;
 
@@ -102,7 +103,10 @@ namespace Aquarium.Plants
             shader.SetBuffer(kernel, PositionLengthId, positionBuffer);
             shader.SetBuffer(kernel, ForwardSpeedId, motionBuffer);
             shader.SetInt(FishCountId, count);
-            shader.SetInts(GridSizeId, resolution.x, resolution.y, resolution.z, 0);
+            gridSize[0] = resolution.x;
+            gridSize[1] = resolution.y;
+            gridSize[2] = resolution.z;
+            shader.SetInts(GridSizeId, gridSize);
             shader.SetVector(GridMinId, area.min);
             shader.SetVector(GridCellSizeId, cellSize);
             var decay = Mathf.Exp(-Mathf.Max(0f, deltaTime) / recoverySeconds);

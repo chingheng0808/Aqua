@@ -68,7 +68,8 @@ namespace Aquarium.Editor.Setup
                 DeletePrefs();
                 Application.targetFrameRate = 45;
                 Invoke(settings, "OnEnable");
-                Require(settings.Quality == GraphicsQuality.High && settings.FrameRate == 60, $"沒有存檔時應為高畫質 60 fps（{settings.Quality}、{settings.FrameRate}）");
+                Invoke(settings, "OnApplicationFocus", true);
+                Require(settings.Quality == GraphicsQuality.High && settings.FrameRate == 30, $"沒有存檔時應為高畫質 30 fps（{settings.Quality}、{settings.FrameRate}）");
 
                 // 3. 每個等級套用後的數值。
                 foreach (GraphicsQuality quality in Enum.GetValues(typeof(GraphicsQuality)))
@@ -157,8 +158,8 @@ namespace Aquarium.Editor.Setup
             return light;
         }
 
-        private static void Invoke(PlayerGraphicsSettings settings, string method) =>
-            typeof(PlayerGraphicsSettings).GetMethod(method, Private).Invoke(settings, null);
+        private static void Invoke(PlayerGraphicsSettings settings, string method, params object[] args) =>
+            typeof(PlayerGraphicsSettings).GetMethod(method, Private).Invoke(settings, args);
 
         private static void DeletePrefs()
         {

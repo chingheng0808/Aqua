@@ -27,7 +27,7 @@ Material:
     m_Floats:
     - _HighlightStrength: 0.5
     - _ReflectionStrength: 1
-    - _RefractionStrength: 0.55
+    - _RefractionStrength: 0
     - _RippleScale: 13
     - _RippleSpeed: 0.55
     - _RippleStrength: 0.08

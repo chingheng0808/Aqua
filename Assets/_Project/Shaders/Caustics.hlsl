@@ -91,6 +91,18 @@ float AquaCausticsPatternBaked(float2 p, float time)
     return min(a, b);
 }
 
+TEXTURE2D(_AquaVolumeCausticsTexture);
+SAMPLER(sampler_AquaVolumeCausticsTexture);
+// 體積光獨立256 RG貼圖，半速與半銳利度；不改底砂512 RG。
+float AquaVolumetricPatternBaked(float2 p, float time)
+{
+    const float2x2 rotation = float2x2(0.7986, -0.6018, 0.6018, 0.7986);
+    float2 uvA = (p + float2(0.31, 0.17) * time) / AQUA_CAUSTICS_TILE;
+    float2 uvB = (mul(rotation, p) * 1.31 + float2(-0.23, 0.29) * time) / AQUA_CAUSTICS_TILE;
+    return min(SAMPLE_TEXTURE2D_LOD(_AquaVolumeCausticsTexture, sampler_AquaVolumeCausticsTexture, uvA, 0).r,
+        SAMPLE_TEXTURE2D_LOD(_AquaVolumeCausticsTexture, sampler_AquaVolumeCausticsTexture, uvB, 0).g);
+}
+
 // 焦散的投影（AQ-73 拆出，供水草共用一次計算）：把 positionWS 沿燈的方向推回水面，
 // 回傳圖案座標 p（以細胞為單位）、水深與不含表面法線的權重。水體外、燈從下方來或權重過小時回傳 false。
 bool AquaCausticsSetup(half3 lightDirectionWS, float3 positionWS, out float2 p, out float depth, out float baseWeight)
