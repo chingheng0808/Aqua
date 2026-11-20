@@ -108,6 +108,9 @@ namespace Aquarium.Fish
         [Tooltip("最大角速度（度／秒）")]
         [SerializeField] private float maxTurnRate = 90f;
 
+        [Tooltip("轉向加速到最大角速度所需的秒數。0 直接採用本步的角速度。")]
+        [Range(0f, 0.5f)] [SerializeField] private float turnRampSeconds;
+
         [Tooltip("角速度換算成 _TurnBend 的倍率")]
         [SerializeField] private float turnBendGain = 0.00004f;
 
@@ -237,6 +240,7 @@ namespace Aquarium.Fish
         public float DragCoefficient => Mathf.Max(0f, dragCoefficient);
 
         public float MaxTurnRate => Mathf.Max(0f, maxTurnRate);
+        public float TurnRampSeconds => Mathf.Clamp(turnRampSeconds, 0f, 0.5f);
         public float TurnBendGain => Mathf.Max(0f, turnBendGain);
         public float MaxTurnBend => Mathf.Max(0f, maxTurnBend);
         public float TurnBendDamping => Mathf.Max(0f, turnBendDamping);
@@ -316,6 +320,11 @@ namespace Aquarium.Fish
         public float WanderPitchRange => Mathf.Clamp(wanderPitchRange, 0f, 80f);
         public float WanderFrequency => Mathf.Max(0f, wanderFrequency);
 
+        [Header("視覺動作")]
+        [Tooltip("具備魚鰭 rig 資料的魚可指定共用動畫設定；未指定時沿用既有擺尾")]
+        [SerializeField] private FishAnimationProfile animation;
+        public FishAnimationProfile Animation => animation;
+
         [Header("外觀（AQ-89）")]
         [Tooltip("這種魚的外觀參數；未指定時沿用材質上的設定")]
         [SerializeField] private FishAppearance appearance;
@@ -325,6 +334,8 @@ namespace Aquarium.Fish
         [SerializeField] private Material material;
 
         public FishAppearance Appearance => appearance;
+        [SerializeField] private FishLodProfile meshLod;
+        public FishLodProfile MeshLod => meshLod;
         public Mesh Mesh => mesh;
         public Material Material => material;
 

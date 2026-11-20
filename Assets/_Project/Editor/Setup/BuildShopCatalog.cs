@@ -134,6 +134,10 @@ namespace Aquarium.Editor.Setup
                         Category = ProductCategory.Livestock, Price = fish.Price, MaxOwned = fish.MaxOwned,
                         FishPath = $"{BuildFishSpecies.DataFolder}/{fish.FileName}.asset",
                     });
+                if (AssetDatabase.LoadAssetAtPath<FishProfile>("Assets/_Project/Data/FishProfile_PearlGourami.asset") != null)
+                    specs.Add(new Spec { File = "Product_PearlGourami", Id = "fish.pearl_gourami", Name = "珍珠馬甲",
+                        Description = "珍珠斑點、黑色側線與長絲狀腹鰭的溫和中上層魚。", Category = ProductCategory.Livestock,
+                        Price = 180, MaxOwned = 6, FishPath = "Assets/_Project/Data/FishProfile_PearlGourami.asset" });
                 foreach (var plant in BuildPlantSpecies.Catalog)
                     specs.Add(new Spec
                     {

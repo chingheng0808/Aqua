@@ -1,0 +1,87 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: d74719be693e54cb39e57a038321c6c8, type: 3}
+  m_Name: FishProfile_PearlGourami
+  m_EditorClassIdentifier: Aquarium.Runtime::Aquarium.Fish.FishProfile
+  bodyLength: 0.12
+  strideLength: 0.65
+  meshScale: 1
+  minSpeed: 0.012
+  cruiseSpeed: 0.055
+  burstSpeed: 0.16
+  burstAcceleration: 0.35
+  burstDuration: 0.25
+  burstIntervalMin: 0.6
+  burstIntervalMax: 1.6
+  dragCoefficient: 1.4
+  maxTurnRate: 65
+  turnRampSeconds: 0.24
+  turnBendGain: 0.000058
+  maxTurnBend: 0.006
+  turnBendDamping: 6
+  waveAmplitude: 0.009
+  preferredDepthMin: 0.45
+  preferredDepthMax: 0.88
+  depthWeight: 1.4
+  neighborRadiusBodyLengths: 7
+  separationRadiusBodyLengths: 1.6
+  separationWeight: 1.6
+  alignmentWeight: 0.25
+  cohesionWeight: 0.8
+  schoolingTightness: 0.15
+  maxNeighbors: 10
+  fleeSpeedMultiplier: 2.4
+  startleDuration: 2.5
+  startleTightnessBoost: 0.4
+  bottomBehavior: 0
+  glideSeconds: {x: 5, y: 12}
+  glideSpeedFactor: 0.45
+  forageChance: 0.55
+  clingChance: 0.12
+  breatheChance: 0.02
+  forageSeconds: {x: 2.5, y: 6}
+  foragePitch: 35
+  clingSeconds: {x: 4, y: 12}
+  clingPitch: 60
+  bodyHalfHeight: 0.26
+  tailReach: 0.58
+  maxPitch: 10
+  rigidFront: 0
+  recognition:
+    catalogId: fish.pearl_gourami
+    taxonGroup: fish.gourami
+    description: 'Trichopodus leerii: pearl-spotted silver olive deep body, black lateral line, orange throat and two long filamentous pelvic feelers.'
+    layer: 0
+  variation:
+    size: 0.07
+    speed: 0.05
+    hue: 4
+    saturation: 0.06
+    value: 0.08
+    patternShift: 0.03
+    patternWidth: 0.08
+    fin: 0.06
+    clampSigmas: 2.5
+    individualSpots: 0
+  minGroupSize: 1
+  activityZone: 0
+  minTankLiters: 100
+  loadFactor: 1
+  temperament: 5
+  wanderYawRange: 0
+  wanderPitchRange: 0
+  wanderFrequency: 0.15
+  animation: {fileID: 11400000, guid: 3f864d3cad8aa49ec8dc59b71d2624d6, type: 2}
+  appearance: {fileID: 11400000, guid: 5673aaecf5e5c42759652a9d1c28459c, type: 2}
+  mesh: {fileID: 4300000, guid: ef39af28fd04548a990aaf2fc89edb70, type: 2}
+  material: {fileID: 2100000, guid: 265551f54d2d44feda8588507a40682d, type: 2}
+  meshLod: {fileID: 0}

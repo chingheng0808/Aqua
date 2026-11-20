@@ -10,6 +10,10 @@ struct FishDepthAttributes
     float3 normalOS   : NORMAL;
     float4 tangentOS  : TANGENT;
     float2 masks      : TEXCOORD1;
+    float2 uv         : TEXCOORD0;
+    float4 kitRig : TEXCOORD2;
+    float4 kitPivot : TEXCOORD3;
+    float2 kitFlutter : TEXCOORD4;
     UNITY_VERTEX_INPUT_INSTANCE_ID
 };
 
@@ -17,6 +21,7 @@ struct FishDepthVaryings
 {
     float4 positionCS : SV_POSITION;
     float  finMask    : TEXCOORD0;
+    float2 uv         : TEXCOORD1;
     UNITY_VERTEX_INPUT_INSTANCE_ID
 };
 
@@ -30,21 +35,24 @@ FishDepthVaryings FishMaskedDepthVertex(FishDepthAttributes input)
     float3 normalOS = input.normalOS;
     float4 tangentOS = input.tangentOS;
     output.finMask = _FishMaskMode > 0.5 ? saturate(input.masks.x) : 0.0;
-    DeformVertex(positionOS, normalOS, tangentOS, output.finMask);
+    DeformVertex(positionOS, normalOS, tangentOS, output.finMask, input.kitRig, input.kitPivot, input.kitFlutter);
 
     output.positionCS = TransformObjectToHClip(positionOS);
+    output.uv = input.uv;
     return output;
 }
 
 half4 FishBodyDepthFragment(FishDepthVaryings input) : SV_Target
 {
     clip(0.5 - input.finMask);
+    FishClipTextureAlpha(input.uv);
     return 0;
 }
 
 half4 FishFinDepthFragment(FishDepthVaryings input) : SV_Target
 {
     clip(input.finMask - 0.5);
+    FishClipTextureAlpha(input.uv);
     return 0;
 }
 

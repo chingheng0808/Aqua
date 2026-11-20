@@ -95,6 +95,9 @@ struct Attributes
     float4 tangentOS  : TANGENT;
     float2 uv         : TEXCOORD0;
     float2 masks      : TEXCOORD1;
+    float4 kitRig : TEXCOORD2;
+    float4 kitPivot : TEXCOORD3;
+    float2 kitFlutter : TEXCOORD4;
     UNITY_VERTEX_INPUT_INSTANCE_ID
 };
 
@@ -126,7 +129,7 @@ Varyings FishForwardVertex(Attributes input)
     float4 tangentOS = input.tangentOS;
     output.restOS = positionOS;
     output.finMask = _FishMaskMode > 0.5 ? saturate(input.masks.x) : 0.0;
-    DeformVertex(positionOS, normalOS, tangentOS, output.finMask);
+    DeformVertex(positionOS, normalOS, tangentOS, output.finMask, input.kitRig, input.kitPivot, input.kitFlutter);
 
     VertexPositionInputs positionInputs = GetVertexPositionInputs(positionOS);
     VertexNormalInputs normalInputs = GetVertexNormalInputs(normalOS, tangentOS);
@@ -158,6 +161,7 @@ half4 FishShade(Varyings input, half faceSign, bool finPass)
     half fin = input.finMask;
     clip(finPass ? fin - 0.5h : 0.5h - fin);
 
+    FishClipTextureAlpha(input.uv);
     half4 albedo = SAMPLE_TEXTURE2D(_BaseMap, sampler_BaseMap, input.uv);
     half4 gloss = SAMPLE_TEXTURE2D(_GlossMap, sampler_GlossMap, input.uv);
     half ao = SAMPLE_TEXTURE2D(_AOMap, sampler_AOMap, input.uv).r;
@@ -273,6 +277,7 @@ half4 FishShade(Varyings input, half faceSign, bool finPass)
             * (1.0h - 0.6h * sick);
         // 虛弱的魚鰭變得混濁、較不透明。
         color.a = lerp(FishFinAlpha(fin), 1.0h, 0.4h * sick);
+        if (_BaseAlphaCutoff > 0.0) color.a *= albedo.a;
     }
     else
     {

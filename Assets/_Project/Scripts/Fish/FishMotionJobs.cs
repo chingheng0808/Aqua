@@ -111,6 +111,12 @@ namespace Aquarium.Fish
             var previousForward = FishMotion.Forward(rotation);
             var desired = HasSteering ? DesiredForwards[index] : previousForward;
             FishMotion.TickHeading(ref state, ref rotation, desired, motorParams, nav.StartleLevel, DeltaTime);
+            if (HasSteering && motorParams.TurnRampSeconds > 0f)
+            {
+                var steering = Parameters[index];
+                var pitchLimit = steering.MaxPitchTangent * math.rsqrt(1f + steering.MaxPitchTangent * steering.MaxPitchTangent);
+                if (FishMotion.ClampPitch(ref rotation, pitchLimit)) state.HeadingRate.y = 0f;
+            }
             if (HasSteering) state.Speed = math.min(state.Speed, SpeedLimits[index]);
             var step = state.Speed * DeltaTime;
             var position = (float3)transform.position + FishMotion.Forward(rotation) * step;
@@ -142,7 +148,8 @@ namespace Aquarium.Fish
                 }
                 // 姿態的保險：steering 已依離底距離限制俯仰並提早減速，這裡只修正離散步長的些微超出。
                 // 放平身體而不是把魚往上推，所以不算硬夾回。
-                FishMotion.ClampPitch(ref rotation, Water.MaxPitchSine(position.y, Water.FloorAt(position, steering.PitchReach), steering));
+                if (FishMotion.ClampPitch(ref rotation, Water.MaxPitchSine(position.y, Water.FloorAt(position, steering.PitchReach), steering)))
+                    state.HeadingRate.y = 0f;
             }
 
             transform.SetPositionAndRotation(position, rotation);

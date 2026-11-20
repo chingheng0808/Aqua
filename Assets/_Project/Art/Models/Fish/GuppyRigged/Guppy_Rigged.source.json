@@ -1,0 +1,9 @@
+{
+  "source": "ArtSource/Guppy/Guppy.blend",
+  "action": "ArmatureAction.001",
+  "bones": 43,
+  "meshes": 4,
+  "firstFrame": 0,
+  "lastFrame": 96,
+  "fps": 24.0
+}

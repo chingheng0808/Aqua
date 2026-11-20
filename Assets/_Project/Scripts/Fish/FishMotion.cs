@@ -19,6 +19,7 @@ namespace Aquarium.Fish
         public readonly float StartleDecayRate;
         /// <summary>最大角速度（度／秒）。</summary>
         public readonly float MaxTurnRate;
+        public readonly float TurnRampSeconds;
         public readonly float TurnBendGain;
         public readonly float MaxTurnBend;
         public readonly float TurnBendDamping;
@@ -41,6 +42,7 @@ namespace Aquarium.Fish
             FleeSpeedMultiplier = profile.FleeSpeedMultiplier;
             StartleDecayRate = profile.StartleDecayRate;
             MaxTurnRate = profile.MaxTurnRate;
+            TurnRampSeconds = profile.TurnRampSeconds;
             TurnBendGain = profile.TurnBendGain;
             MaxTurnBend = profile.MaxTurnBend;
             TurnBendDamping = profile.TurnBendDamping;
@@ -62,6 +64,9 @@ namespace Aquarium.Fish
         public float Speed;
         /// <summary>阻尼後的 C 形彎曲量，推給 shader 的 _TurnBend。</summary>
         public float TurnBend;
+        /// <summary>後半身曲率稍晚跟上，出彎時也較晚回正。</summary>
+        public float TailTurnBend;
+        public float2 HeadingRate;
         /// <summary>近乎反向轉彎時鎖定的轉向邊，0 表示未鎖定。</summary>
         public float AvoidanceTurnSide;
         public bool Bursting;
@@ -136,6 +141,7 @@ namespace Aquarium.Fish
         public static void TickHeading(ref FishMotorState state, ref quaternion rotation, float3 desired,
             in FishMotorParams p, float startleLevel, float deltaTime)
         {
+            if (deltaTime <= 0f) return;
             var previousForward = Forward(rotation);
             desired = math.lengthsq(desired) > 1e-8f ? math.normalize(desired) : previousForward;
 
@@ -156,11 +162,30 @@ namespace Aquarium.Fish
             else state.AvoidanceTurnSide = 0f;
             var pitchDelta = desiredPitch - pitch;
             var angle = math.sqrt(yawDelta * yawDelta + pitchDelta * pitchDelta);
-            var blend = angle > 1e-5f ? math.min(1f, p.MaxTurnRate * (1f + startleLevel) * deltaTime / angle) : 1f;
+            var turnLimit = p.MaxTurnRate * (1f + startleLevel);
+            // 接近目標時逐漸減速。避障所用的最大角速度仍是硬上限。
+            var settle = 1f - math.exp(-8f * deltaTime);
+            var blend = angle > 1e-5f ? math.min(settle, turnLimit * deltaTime / angle) : 0f;
+            var delta = new float2(yawDelta, pitchDelta);
+            var rate = delta * (blend / deltaTime);
+            if (p.TurnRampSeconds > 0f)
+            {
+                // 保留上一幀的角速度，讓突然改變的避障方向先煞車再反向。
+                // 俯仰已受泳層限制，以較低角速度及較緩的角加速度調整。
+                rate.y = math.clamp(rate.y, -turnLimit * .35f, turnLimit * .35f);
+                var maxChange = turnLimit * deltaTime / p.TurnRampSeconds;
+                rate.x = MoveTowards(state.HeadingRate.x, rate.x, maxChange);
+                rate.y = MoveTowards(state.HeadingRate.y, rate.y, maxChange * .35f);
+                rate *= math.min(1f, turnLimit / math.max(1e-5f, math.length(rate)));
+            }
+            state.HeadingRate = rate;
+            // 航向意圖先帶動魚身。快速切入、慢速回正，讓輪廓在轉向開始時就有反應。
+            var yawDemand = math.clamp(yawDelta * 10f, -turnLimit, turnLimit);
+            if (p.TurnRampSeconds > 0f) yawDemand = math.lerp(rate.x, yawDemand, .25f);
+            UpdateTurnBend(ref state, yawDemand, p, deltaTime);
             // 與 Quaternion.Euler 相同的 ZXY 旋轉順序。
-            rotation = quaternion.EulerZXY(math.radians(-(pitch + pitchDelta * blend)), math.radians(yaw + yawDelta * blend), 0f);
-
-            UpdateTurnBend(ref state, previousForward, Forward(rotation), p, deltaTime);
+            rotation = quaternion.EulerZXY(math.radians(-math.clamp(pitch + rate.y * deltaTime, -89.9f, 89.9f)),
+                math.radians(yaw + rate.x * deltaTime), 0f);
         }
 
         /// <summary>
@@ -199,35 +224,17 @@ namespace Aquarium.Fish
         /// 轉彎時把身體彎成 C 形。必須阻尼平滑 ——
         /// 直接把角速度餵給 shader，角速度的細微變化會讓身體顫動。
         /// </summary>
-        private static void UpdateTurnBend(ref FishMotorState state, float3 previousForward, float3 newForward,
+        private static void UpdateTurnBend(ref FishMotorState state, float yawDemand,
             in FishMotorParams p, float deltaTime)
         {
-            // 只取水平偏航；純俯仰不應造成側向彎曲。
-            var yawDelta = SignedYawAngle(previousForward, newForward);
-            var angularSpeed = yawDelta / deltaTime; // 度／秒
-
-            var target = math.clamp(angularSpeed * p.TurnBendGain, -p.MaxTurnBend, p.MaxTurnBend);
+            var target = math.clamp(yawDemand * p.TurnBendGain, -p.MaxTurnBend, p.MaxTurnBend);
 
             // 與幀率無關的指數平滑
-            var blend = 1f - math.exp(-p.TurnBendDamping * deltaTime);
+            var entering = math.abs(target) > math.abs(state.TurnBend) || target * state.TurnBend < 0f;
+            var blend = 1f - math.exp(-p.TurnBendDamping * (entering ? 1.8f : 1f) * deltaTime);
             state.TurnBend = math.lerp(state.TurnBend, target, math.saturate(blend));
-        }
-
-        /// <summary>
-        /// 兩個方向投影到水平面後的有號夾角（度），對應
-        /// Vector3.SignedAngle(ProjectOnPlane(a, up), ProjectOnPlane(b, up), up)。
-        /// </summary>
-        private static float SignedYawAngle(float3 a, float3 b)
-        {
-            a.y = 0f;
-            b.y = 0f;
-            var aa = math.lengthsq(a);
-            var bb = math.lengthsq(b);
-            if (aa <= 1e-8f || bb <= 1e-8f) return 0f;
-            var denominator = math.sqrt(aa * bb);
-            if (denominator < 1e-15f) return 0f;
-            var unsigned = math.degrees(math.acos(math.clamp(math.dot(a, b) / denominator, -1f, 1f)));
-            return unsigned * Sign(math.cross(a, b).y);
+            var tailBlend = 1f - math.exp(-p.TurnBendDamping * 1.5f * deltaTime);
+            state.TailTurnBend = math.lerp(state.TailTurnBend, state.TurnBend, tailBlend);
         }
 
         /// <summary>對應 Mathf.DeltaAngle：current 到 target 的最短有號角差（度）。</summary>

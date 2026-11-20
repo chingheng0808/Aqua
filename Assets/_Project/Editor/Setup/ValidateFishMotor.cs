@@ -29,7 +29,7 @@ namespace Aquarium.Editor.Setup
                     ValidateAtFrameRate(fps);
                 }
                 ValidateAppearance();
-                Debug.Log("[Aquarium] FishMotor 驗證通過：30／60／120 fps 模擬各 20 秒，衝刺與滑行、stride 耦合、相位連續、左右轉向與阻尼、純俯仰、即時參數、逐魚材質參數、無 Profile 與數值邊界；外觀（AQ-89）寫入逐魚參數、修改後即時更新、不影響擺動參數與共用材質。");
+                Debug.Log("[Aquarium] FishMotor 驗證通過：30／60／120 fps 模擬各 20 秒，衝刺與滑行、stride 耦合、相位連續、左右轉向與阻尼、純俯仰、即時參數、逐魚材質參數、無 Profile 與數值邊界；外觀（AQ-89）寫入共用衍生材質、修改後即時更新、不影響擺動參數與原材質資產。");
             }
             catch (Exception exception)
             {
@@ -42,8 +42,8 @@ namespace Aquarium.Editor.Setup
         }
 
         /// <summary>
-        /// 外觀（AQ-89）：Profile 引用 FishAppearance 時，推送參數會把外觀寫進 MaterialPropertyBlock；
-        /// 在 Inspector 修改（OnValidate 遞增版本）後下一次推送即時更新；擺動參數照常寫入，共用材質不被修改。
+        /// 外觀（AQ-89）：Profile 引用 FishAppearance 時，推送參數會把外觀寫進共用衍生材質；
+        /// 在 Inspector 修改（OnValidate 遞增版本）後下一次推送即時更新；擺動參數照常寫入 MPB，原材質不被修改。
         /// </summary>
         private static void ValidateAppearance()
         {
@@ -67,11 +67,11 @@ namespace Aquarium.Editor.Setup
                 serialized.ApplyModifiedPropertiesWithoutUndo();
                 Invoke(appearance, "OnValidate");
                 // 反射呼叫要傳齊所有參數，包含預設值的健康（AQ-113）。
-                Invoke(motor, "PushToShader", 1f, 0.004f, 0f, 1f);
+                motor.PushToShader(1f, 0.004f, 0f);
                 var block = new MaterialPropertyBlock();
                 renderer.GetPropertyBlock(block);
-                Require(block.GetColor("_BaseColor") == new Color(0.1f, 0.4f, 0.9f), "外觀的色調沒有寫進逐魚參數");
-                Require(Mathf.Abs(block.GetVector("_IridescenceParams").x - 1.3f) < 1e-5f, "虹彩強度沒有寫進逐魚參數");
+                Require(renderer.sharedMaterial.GetColor("_BaseColor") == new Color(0.1f, 0.4f, 0.9f), "外觀的色調沒有寫進共用衍生材質");
+                Require(Mathf.Abs(renderer.sharedMaterial.GetVector("_IridescenceParams").x - 1.3f) < 1e-5f, "虹彩強度沒有寫進共用衍生材質");
                 Require(block.GetFloat("_Amplitude") > 0f, "寫入外觀後擺動參數沒有照常寫入");
                 Require(Mathf.Abs(block.GetFloat("_Health") - 1f) < 1e-5f, "健康沒有寫進逐魚參數");
 
@@ -79,9 +79,9 @@ namespace Aquarium.Editor.Setup
                 serialized.FindProperty("tint").colorValue = new Color(0.8f, 0.3f, 0.2f);
                 serialized.ApplyModifiedPropertiesWithoutUndo();
                 Invoke(appearance, "OnValidate");
-                Invoke(motor, "PushToShader", 1.1f, 0.004f, 0f, 1f);
+                motor.PushToShader(1.1f, 0.004f, 0f);
                 renderer.GetPropertyBlock(block);
-                Require(block.GetColor("_BaseColor") == new Color(0.8f, 0.3f, 0.2f), "修改外觀後逐魚參數沒有即時更新");
+                Require(renderer.sharedMaterial.GetColor("_BaseColor") == new Color(0.8f, 0.3f, 0.2f), "修改外觀後共用衍生材質沒有即時更新");
                 Require(material.GetColor("_BaseColor") == materialColor, "外觀修改了共用材質");
             }
             finally
@@ -149,6 +149,7 @@ namespace Aquarium.Editor.Setup
                 Invoke(motor, "Simulate", dt);
                 renderer.GetPropertyBlock(block);
                 var bend = block.GetFloat("_TurnBend");
+                Require(motor.State.TailTurnBend > 0f && motor.State.TailTurnBend < bend, "尾段曲率沒有延後跟上魚身");
                 Require(bend > 0f && bend < profile.MaxTurnRate * profile.TurnBendGain, "右轉彎曲方向或阻尼不正確");
                 Require(Vector3.Angle(Vector3.forward, fish.transform.forward) <= profile.MaxTurnRate * dt + 0.01f, "超過最大轉向速度");
                 motor.DesiredForward = fish.transform.forward;
@@ -166,6 +167,32 @@ namespace Aquarium.Editor.Setup
                 Invoke(motor, "Simulate", dt);
                 renderer.GetPropertyBlock(block);
                 Require(Mathf.Abs(block.GetFloat("_TurnBend")) < 0.000001f, "純俯仰產生側彎");
+
+                // 群游的微小航向修正應漸進收束，不能在單幀吃完整個角速度預算。
+                fish.transform.rotation = Quaternion.identity;
+                motor.State.TurnBend = 0f;
+                motor.DesiredForward = Quaternion.Euler(0f, 8f, 0f) * Vector3.forward;
+                Invoke(motor, "Simulate", dt);
+                var correction = Vector3.Angle(Vector3.forward, fish.transform.forward);
+                Require(correction > 0f && correction < profile.MaxTurnRate * dt * .85f,
+                    "小幅航向修正仍以最大角速度切入");
+
+                // 大魚收到左右交替的避障指令時，偏航與俯仰不可在一幀內整段反向。
+                Set(profile, "turnRampSeconds", .24f);
+                fish.transform.rotation = Quaternion.identity;
+                motor.State.HeadingRate = default;
+                var rateStep = profile.MaxTurnRate * dt / profile.TurnRampSeconds;
+                for (var step = 0; step < fps * 2; step++)
+                {
+                    var sign = step < fps / 2 || step >= fps && step % 2 == 0 ? 1f : -1f;
+                    motor.DesiredForward = new Vector3(sign, sign * .6f, 0f).normalized;
+                    var previous = motor.State.HeadingRate;
+                    Invoke(motor, "Simulate", dt);
+                    var rate = motor.State.HeadingRate;
+                    Require(Mathf.Abs(rate.x - previous.x) <= rateStep + .001f, "大魚偏航速度瞬間反向");
+                    Require(Mathf.Abs(rate.y - previous.y) <= rateStep * .35f + .001f, "大魚俯仰速度瞬間反向");
+                    if (step == fps / 3) Require(rate.x > 0f, "持續右轉時沒有跟上方向");
+                }
 
                 motor.State.Bursting = true;
                 motor.State.StageElapsed = 0.1f;

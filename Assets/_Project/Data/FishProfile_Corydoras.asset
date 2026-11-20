@@ -79,6 +79,8 @@ MonoBehaviour:
   wanderYawRange: 0
   wanderPitchRange: 0
   wanderFrequency: 0.15
+  animation: {fileID: 0}
   appearance: {fileID: 11400000, guid: 9c9ee200c58c24a81bffa8b25a9dfa77, type: 2}
   mesh: {fileID: 4300000, guid: b5ce11ee81d574426a576581f4e53542, type: 2}
   material: {fileID: 2100000, guid: 3ddf69a383e424bf1928c5391d77c2f0, type: 2}
+  meshLod: {fileID: 11400000, guid: 64f370793a094487696743c5732ab73d, type: 2}

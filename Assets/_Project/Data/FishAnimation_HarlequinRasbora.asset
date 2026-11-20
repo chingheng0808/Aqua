@@ -1,0 +1,33 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 6ed86c156c78b4f2dafb5279d503fb4f, type: 3}
+  m_Name: FishAnimation_HarlequinRasbora
+  m_EditorClassIdentifier: Aquarium.Runtime::Aquarium.Fish.FishAnimationProfile
+  response: 4
+  speedResponse: 6
+  brakingDeceleration: 2
+  steeringRate: 90
+  bodyEnvelope: {x: 0.015, y: -0.07, z: 0.16}
+  wavelength: 1
+  tailFrequency: {x: 0.35, y: 2.4, z: 5.2}
+  bodyAmplitude: {x: 0.12, y: 0.8, z: 1.4}
+  pectoralRest: {x: 0.08, y: 0.3}
+  pectoralStroke: {x: 0.12, y: 0.4}
+  pectoralFrequency: {x: 1.2, y: 2.8}
+  brakingSpread: 0.25
+  medianFold: {x: 0.15, y: 0.03}
+  medianSway: 0.065
+  finSteering: 0.14
+  asymmetry: 0.06
+  fineFlutter: 0.008
+  flagFlutter: 0.012
+  eyeMotion: 1

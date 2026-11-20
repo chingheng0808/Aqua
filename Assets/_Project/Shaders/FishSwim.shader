@@ -13,6 +13,7 @@ Shader "Aquarium/Fish Swim"
 
         [Header(Guppy Textures)]
         [MainTexture] _BaseMap("Albedo", 2D) = "white" {}
+        _BaseAlphaCutoff("Texture Alpha Cutoff (0 = 不使用貼圖透明度)", Range(0, 1)) = 0
         [Normal] _NormalMap("Normal / Bump", 2D) = "bump" {}
         _AOMap("Ambient Occlusion", 2D) = "white" {}
         _GlossMap("Gloss", 2D) = "white" {}
@@ -65,6 +66,11 @@ Shader "Aquarium/Fish Swim"
         _Individual("Individual Color (色相弧度, 飽和度倍率, 明度倍率, 花紋位移；由 FishMotor 寫入)", Vector) = (0, 1, 1, 0)
         _Individual2("Individual Shape (花紋寬度倍率, 魚鰭延伸, 體長倍率, 斑點種子偏移)", Vector) = (1, 0, 1, 0)
         _FinRootZ("Fin Root Z (身體後端；之後的尾鰭沿長軸延伸，由 FishMotor 依網格設定)", Float) = -100
+        _FishKitDeform("Fish Kit Independent Fin Motion", Float) = 0
+        _FishKitEnvelope("Fish Kit Body Envelope", Vector) = (0.015, -0.07, 0.16, 0)
+        _FishKitFinPose("Fish Kit Fin Pose (rest, stroke, sway, fold)", Vector) = (0.08, 0.12, 0.065, 0.15)
+        _FishKitStyle("Fish Kit Style (ripple, flag, eye, asymmetry)", Vector) = (0.008, 0.012, 1, 0.06)
+        _FishKitSteering("Fish Kit Fin Steering", Float) = 0.14
         _RigidFront("Rigid Front (從頭部算起不擺動的比例，AQ-149 由 FishMotor 依物種寫入)", Range(0, 0.9)) = 0
     }
 
@@ -81,6 +87,7 @@ Shader "Aquarium/Fish Swim"
         HLSLINCLUDE
         #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
         #include "FishDeform.hlsl"
+        #include "FishKitDeform.hlsl"
         #include "FishSkin.hlsl"
 
         CBUFFER_START(UnityPerMaterial)
@@ -90,7 +97,6 @@ Shader "Aquarium/Fish Swim"
             half _NormalScale;
             half _AOStrength;
             half _GlossStrength;
-            float _WaveLength;
             float _HeadZ;
             float _TailZ;
             float _TailStart;
@@ -107,17 +113,13 @@ Shader "Aquarium/Fish Swim"
             half4 _SpotColor;
             float4 _SpotParams;
             float4 _SpotRegion;
-            float _FishMaskMode;
+            float _BaseAlphaCutoff;
             half4 _FinTransmission;
             float4 _FinParams;
             float4 _EyeParams;
             float4 _EyePosition;
             half4 _IrisColor;
-            half _Health;
-            float4 _Individual;
-            float4 _Individual2;
-            float _FinRootZ;
-            float _RigidFront;
+            float _FishKitDeform;
         CBUFFER_END
 
         TEXTURE2D(_BaseMap);
@@ -131,28 +133,68 @@ Shader "Aquarium/Fish Swim"
         TEXTURE2D(_IridescenceMask);
         SAMPLER(sampler_IridescenceMask);
 
+        // 外部魚圖集的透明邊界；預設關閉，既有不透明貼圖維持原行為。
+        void FishClipTextureAlpha(float2 uv)
+        {
+            if (_BaseAlphaCutoff > 0.0)
+                clip(SAMPLE_TEXTURE2D(_BaseMap, sampler_BaseMap, uv).a - _BaseAlphaCutoff);
+        }
+
         // 逐實例參數：階段 2 大量的魚各自有不同的相位，才不會整群同步擺尾
         UNITY_INSTANCING_BUFFER_START(PerInstance)
             UNITY_DEFINE_INSTANCED_PROP(float, _Phase)
             UNITY_DEFINE_INSTANCED_PROP(float, _Amplitude)
             UNITY_DEFINE_INSTANCED_PROP(float, _TurnBend)
             UNITY_DEFINE_INSTANCED_PROP(float4, _CurrentPose)
+            UNITY_DEFINE_INSTANCED_PROP(float4, _FishKitMotion)
+            UNITY_DEFINE_INSTANCED_PROP(float4, _FishKitFinPose)
+            UNITY_DEFINE_INSTANCED_PROP(float4, _FishKitStyle)
+            UNITY_DEFINE_INSTANCED_PROP(float, _Health)
+            UNITY_DEFINE_INSTANCED_PROP(float4, _Individual)
+            UNITY_DEFINE_INSTANCED_PROP(float4, _Individual2)
+            UNITY_DEFINE_INSTANCED_PROP(float, _FishMaskMode)
+            UNITY_DEFINE_INSTANCED_PROP(float, _FinRootZ)
+            UNITY_DEFINE_INSTANCED_PROP(float, _RigidFront)
+            UNITY_DEFINE_INSTANCED_PROP(float, _WaveLength)
+            UNITY_DEFINE_INSTANCED_PROP(float4, _FishKitEnvelope)
+            UNITY_DEFINE_INSTANCED_PROP(float, _FishKitSteering)
         UNITY_INSTANCING_BUFFER_END(PerInstance)
+
+        // C# MPB 中的全部逐魚與動畫數值都必須走同一份 instancing 合約；Forward、鰭、深度與陰影共用。
+        // 外觀與貼圖由 FishRenderMaterialCache 寫入共用材質，不放進 MPB。
+        #define _Health UNITY_ACCESS_INSTANCED_PROP(PerInstance, _Health)
+        #define _Individual UNITY_ACCESS_INSTANCED_PROP(PerInstance, _Individual)
+        #define _Individual2 UNITY_ACCESS_INSTANCED_PROP(PerInstance, _Individual2)
+        #define _FishMaskMode UNITY_ACCESS_INSTANCED_PROP(PerInstance, _FishMaskMode)
+        #define _FinRootZ UNITY_ACCESS_INSTANCED_PROP(PerInstance, _FinRootZ)
+        #define _RigidFront UNITY_ACCESS_INSTANCED_PROP(PerInstance, _RigidFront)
+        #define _WaveLength UNITY_ACCESS_INSTANCED_PROP(PerInstance, _WaveLength)
+        #define _FishKitEnvelope UNITY_ACCESS_INSTANCED_PROP(PerInstance, _FishKitEnvelope)
+        #define _FishKitSteering UNITY_ACCESS_INSTANCED_PROP(PerInstance, _FishKitSteering)
 
         // 三個 pass 共用的入口，確保位移完全一致
         // finMask：UV2.x 魚鰭遮罩（沒有遮罩的網格傳 0）。個體差異（AQ-146）：
         // 擺動前在靜止姿態延伸魚鰭；擺動與水流姿態之後整體乘上體長倍率，擺幅與身體一起縮放。
-        void DeformVertex(inout float3 positionOS, inout float3 normalOS, inout float4 tangentOS, float finMask)
+        void DeformVertex(inout float3 positionOS, inout float3 normalOS, inout float4 tangentOS, float finMask, float4 kitRig, float4 kitPivot, float2 kitFlutter)
         {
             positionOS = FishFinStretch(positionOS, finMask, _Individual2.y, _FinRootZ);
-            ApplyFishDeform(
+            if (_FishKitDeform > 0.5)
+                ApplyFishKitDeform(positionOS, normalOS, tangentOS, kitRig, kitPivot, kitFlutter,
+                    UNITY_ACCESS_INSTANCED_PROP(PerInstance, _Phase),
+                    UNITY_ACCESS_INSTANCED_PROP(PerInstance, _Amplitude),
+                    _WaveLength, _HeadZ, _TailZ,
+                    UNITY_ACCESS_INSTANCED_PROP(PerInstance, _FishKitMotion), _FishKitEnvelope.xyz,
+                    UNITY_ACCESS_INSTANCED_PROP(PerInstance, _FishKitFinPose),
+                    UNITY_ACCESS_INSTANCED_PROP(PerInstance, _FishKitStyle), _FishKitSteering);
+            else ApplyFishDeform(
                 positionOS, normalOS, tangentOS,
                 UNITY_ACCESS_INSTANCED_PROP(PerInstance, _Phase),
                 UNITY_ACCESS_INSTANCED_PROP(PerInstance, _Amplitude),
-                UNITY_ACCESS_INSTANCED_PROP(PerInstance, _TurnBend),
                 _WaveLength, _HeadZ, _TailZ, _TailStart, _RigidFront);
-            ApplyFishCurrentPose(positionOS, normalOS, tangentOS,
-                UNITY_ACCESS_INSTANCED_PROP(PerInstance, _CurrentPose).xy);
+            float4 currentPose = UNITY_ACCESS_INSTANCED_PROP(PerInstance, _CurrentPose);
+            ApplyFishTurnArc(positionOS, normalOS, tangentOS,
+                UNITY_ACCESS_INSTANCED_PROP(PerInstance, _TurnBend), currentPose.z, _HeadZ, _TailZ, _RigidFront);
+            ApplyFishCurrentPose(positionOS, normalOS, tangentOS, currentPose.xy);
             positionOS *= _Individual2.z;
         }
         ENDHLSL
@@ -271,12 +313,17 @@ Shader "Aquarium/Fish Swim"
                 float3 normalOS   : NORMAL;
                 float4 tangentOS  : TANGENT;
                 float2 masks      : TEXCOORD1;
+                float2 uv         : TEXCOORD0;
+                float4 kitRig : TEXCOORD2;
+                float4 kitPivot : TEXCOORD3;
+                float2 kitFlutter : TEXCOORD4;
                 UNITY_VERTEX_INPUT_INSTANCE_ID
             };
 
             struct Varyings
             {
                 float4 positionCS : SV_POSITION;
+                float2 uv : TEXCOORD0;
                 UNITY_VERTEX_INPUT_INSTANCE_ID
             };
 
@@ -288,7 +335,7 @@ Shader "Aquarium/Fish Swim"
                 float3 positionOS = input.positionOS.xyz;
                 float3 normalOS = input.normalOS;
                 float4 tangentOS = input.tangentOS;
-                DeformVertex(positionOS, normalOS, tangentOS, _FishMaskMode > 0.5 ? saturate(input.masks.x) : 0.0);
+                DeformVertex(positionOS, normalOS, tangentOS, _FishMaskMode > 0.5 ? saturate(input.masks.x) : 0.0, input.kitRig, input.kitPivot, input.kitFlutter);
 
                 float3 positionWS = TransformObjectToWorld(positionOS);
                 float3 normalWS = TransformObjectToWorldNormal(normalOS);
@@ -308,11 +355,13 @@ Shader "Aquarium/Fish Swim"
                 #endif
 
                 output.positionCS = positionCS;
+                output.uv = input.uv;
                 return output;
             }
 
             half4 FishShadowFragment(Varyings input) : SV_Target
             {
+                FishClipTextureAlpha(input.uv);
                 return 0;
             }
             ENDHLSL

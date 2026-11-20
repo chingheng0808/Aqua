@@ -85,15 +85,19 @@ namespace Aquarium.Editor.Setup
             var legacyError = 0f;
             var frontMax = 0f;
             var tailSwing = 0;
+            var strongTurns = 0;
             for (var i = 0; i < Count; i++)
             {
                 legacyError = Mathf.Max(legacyError, Mathf.Abs(result[i].x - result[i].y));
                 if (samples[i].T <= samples[i].RigidFront) frontMax = Mathf.Max(frontMax, Mathf.Abs(result[i].z));
                 else if (samples[i].T > samples[i].TailStart && Mathf.Abs(result[i].z) > 1e-4f) tailSwing++;
+                Require(float.IsFinite(result[i].w) && result[i].w * samples[i].TurnBend >= 0f, "弧線方向錯誤或產生非有限值");
+                if (samples[i].T > .9f && Mathf.Abs(samples[i].TurnBend) > .0025f && Mathf.Abs(result[i].w) > .005f) strongTurns++;
             }
             Require(legacyError < 1e-6f, $"rigidFront = 0 時與原本的擺動公式不同（最大差 {legacyError:E1}）");
             Require(frontMax < 1e-7f, $"剛性前段仍有擺動（{frontMax:E1} 公尺）");
             Require(tailSwing > 50, "尾段沒有擺動");
+            Require(strongTurns > 10, "強轉時尾段沒有呈現清楚的弧線位移");
             return $"剛性前段：0 時與原本公式相同（差 {legacyError:E1}）、前段不擺動、尾段照常擺動";
         }
 

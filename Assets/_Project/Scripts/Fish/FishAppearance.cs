@@ -3,8 +3,8 @@ using UnityEngine;
 namespace Aquarium.Fish
 {
     /// <summary>
-    /// 一種魚的外觀參數（AQ-89），由 <see cref="FishProfile"/> 引用。FishMotor 在參數改變時以 MaterialPropertyBlock
-    /// 寫進每條魚的 Renderer，不改共用材質；Inspector 修改（OnValidate）會遞增版本號，Play 中即時生效。
+    /// 一種魚的外觀參數（AQ-89），由 <see cref="FishProfile"/> 引用。FishMotor 以共用衍生材質承載外觀與貼圖，
+    /// 原材質資產不變；Inspector 修改（OnValidate）會遞增版本號，Play 中即時生效。
     ///
     /// 鱗片、虹彩（AQ-90）與魚鰭、眼睛（AQ-91）的效果在 FishSwim shader。魚鰭需要網格的 UV2.x 標記
     /// （程序化魚由 Generate Fish Mesh 寫入、外部模型由匯入工具推估）；眼睛是程序化畫在頭部兩側。
@@ -141,7 +141,7 @@ namespace Aquarium.Fish
         public Vector4 SpotParams => new Vector4(spotSpacing, spotCoverage, spotRadius, spotSeed);
         public Vector4 SpotRegion => spotRegion;
 
-        /// <summary>每次 Inspector 修改遞增；FishMotor 比對版本決定是否重寫 MaterialPropertyBlock。</summary>
+        /// <summary>每次 Inspector 修改遞增；共用材質比對版本決定是否更新。</summary>
         public int Version => version;
 
         private void OnValidate()
@@ -152,7 +152,12 @@ namespace Aquarium.Fish
         }
 
         /// <summary>把外觀參數寫進 MaterialPropertyBlock（貼圖未指定時不覆寫材質上的貼圖）。</summary>
-        public void WriteTo(MaterialPropertyBlock block)
+        public void WriteTo(MaterialPropertyBlock block) => WriteTo(new PropertyWriter(block));
+
+        /// <summary>正式魚群的共用外觀；只寫入快取建立的衍生材質，避免 MPB 中的貼圖與材質常數阻斷 instancing。</summary>
+        internal void ApplyTo(Material material) => WriteTo(new PropertyWriter(material));
+
+        private void WriteTo(PropertyWriter block)
         {
             block.SetColor(BaseColorId, tint);
             if (baseMap != null) block.SetTexture(BaseMapId, baseMap);
@@ -186,6 +191,20 @@ namespace Aquarium.Fish
             block.SetColor(SpotColorId, spot);
             block.SetVector(SpotParamsId, SpotParams);
             block.SetVector(SpotRegionId, spotRegion);
+        }
+
+        // 值型別轉接器讓預覽工具與共用材質使用同一份外觀公式，沒有委派或逐幀配置。
+        private readonly struct PropertyWriter
+        {
+            private readonly MaterialPropertyBlock block;
+            private readonly Material material;
+
+            public PropertyWriter(MaterialPropertyBlock block) { this.block = block; material = null; }
+            public PropertyWriter(Material material) { this.material = material; block = null; }
+            public void SetFloat(int id, float value) { if (material != null) material.SetFloat(id, value); else block.SetFloat(id, value); }
+            public void SetVector(int id, Vector4 value) { if (material != null) material.SetVector(id, value); else block.SetVector(id, value); }
+            public void SetColor(int id, Color value) { if (material != null) material.SetColor(id, value); else block.SetColor(id, value); }
+            public void SetTexture(int id, Texture value) { if (material != null) material.SetTexture(id, value); else block.SetTexture(id, value); }
         }
     }
 }

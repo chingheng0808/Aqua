@@ -517,9 +517,9 @@ namespace Aquarium.Fish
         {
             using (UpdateMarker.Auto())
             {
-                var before = System.GC.GetAllocatedBytesForCurrentThread();
+                var before = Aquarium.Settings.ManagedAllocationCounter.Read();
                 BeginSimulation(Time.deltaTime);
-                pendingAllocatedBytes = System.GC.GetAllocatedBytesForCurrentThread() - before;
+                pendingAllocatedBytes = Aquarium.Settings.ManagedAllocationCounter.Delta(before);
             }
         }
 
@@ -527,9 +527,9 @@ namespace Aquarium.Fish
         {
             using (LateUpdateMarker.Auto())
             {
-                var before = System.GC.GetAllocatedBytesForCurrentThread();
+                var before = Aquarium.Settings.ManagedAllocationCounter.Read();
                 EndSimulation();
-                LastUpdateAllocatedBytes = pendingAllocatedBytes + System.GC.GetAllocatedBytesForCurrentThread() - before;
+                LastUpdateAllocatedBytes = pendingAllocatedBytes >= 0 && before >= 0 ? pendingAllocatedBytes + Aquarium.Settings.ManagedAllocationCounter.Delta(before) : -1;
                 pendingAllocatedBytes = 0;
             }
         }
@@ -767,7 +767,7 @@ namespace Aquarium.Fish
                 HardClampCount += clamped[i];
                 var state = motorStates[i];
                 motors[i].FlowPose = currentStates[i];
-                motors[i].PushToShader(state.Phase, motorParams[i].WaveAmplitude, state.TurnBend, vitality[i]);
+                motors[i].PushToShader(state.Phase, motorParams[i].WaveAmplitude, state.TurnBend, vitality[i], state.TailTurnBend);
                 EmitSandPuffs(i);
             }
         }

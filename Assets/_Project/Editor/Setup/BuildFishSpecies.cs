@@ -122,7 +122,7 @@ namespace Aquarium.Editor.Setup
                 },
                 TaxonGroup = "fish.tetra.small",
                 RecognitionDescription = "Small slender tetra (about 3 cm) with an iridescent electric-blue stripe from the eye to the adipose fin and a red band on the lower rear half of the body; silvery belly; swims in tight schools in the middle of the tank.",
-                ProductFile = "Product_NeonTetra", ProductId = "fish.neon_tetra", ProductName = "燈科魚", Price = 60, MaxOwned = 40,
+                ProductFile = "Product_NeonTetra", ProductId = "fish.neon_tetra", ProductName = "霓虹燈", Price = 60, MaxOwned = 40,
                 ProductDescription = "藍色螢光帶與紅色後半身的小型群游魚，喜歡成群在中層游動。",
                 // 專屬的程序化網格（AQ-96）：Generate Fish Mesh 產生的 Fish_NeonTetra，細長、全長 3.5 cm，有脂鰭與臀鰭。
                 Model = "NeonTetra",
@@ -326,6 +326,7 @@ namespace Aquarium.Editor.Setup
                 AssetDatabase.StopAssetEditing();
             }
 
+            ImportPearlNeon.RestoreAvailable();
             AssetDatabase.SaveAssets();
             Debug.Log($"[Aquarium] 示範物種已就緒：新增 {created} 個、覆寫 {updated} 個，位於 {DataFolder}/。\n" +
                       string.Join("\n", System.Array.ConvertAll(Catalog, s => $"　{s.FileName} — {s.Summary}")));

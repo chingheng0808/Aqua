@@ -15,7 +15,7 @@
 /// </summary>
 float FishLateralOffset(
     float t, float phase, float amplitude,
-    float waveLength, float turnBend, float tailStart, float rigidFront)
+    float waveLength, float tailStart, float rigidFront)
 {
     // 振幅包絡：頭部幾乎不動，往尾部以平方遞增，到 tailStart 之後維持定值。
     //
@@ -27,9 +27,30 @@ float FishLateralOffset(
 
     float wave = sin(t * TWO_PI / max(waveLength, 1e-4) - phase);
 
-    // 轉彎時整條身體彎成 C 形，以頭部（或剛性前段的末端）為支點
-    float bend = saturate((t - rigidFront) / max(1.0 - rigidFront, 1e-4));
-    return amplitude * e * wave + turnBend * bend * bend;
+    return amplitude * e * wave;
+}
+
+// 繞魚身中段彎成圓弧，中心線維持原本的弧長，截面和法線一起轉。
+// 正偏航時魚吻朝右、尾部朝反方向，兩端都落在圓弧內側。
+void ApplyFishTurnArc(inout float3 p, inout float3 n, inout float4 tangent,
+    float bend, float tailBendDelta, float headZ, float tailZ, float rigidFront)
+{
+    float span = max(headZ - tailZ, 1e-5);
+    float pivotZ = lerp(headZ, tailZ, 0.42);
+    float z = p.z - pivotZ;
+    // 兩段圓弧在支點共享同一條切線。剛性前段較長的魚保留較挺的前半身。
+    float localBend = z < 0.0 ? bend + tailBendDelta : bend * (1.0 - rigidFront);
+    float curve = clamp(24.0 * localBend / span, -1.35, 1.35);
+    float halfAngle = 0.5 * curve * z / span;
+    float s, c;
+    sincos(halfAngle, s, c);
+    float sinc = abs(halfAngle) > 1e-4 ? s * sign(halfAngle) / max(abs(halfAngle), 1e-4) : 1.0;
+    float sinYaw = 2.0 * s * c;
+    float cosYaw = 1.0 - 2.0 * s * s;
+    p = float3(z * sinc * s + p.x * cosYaw, p.y, pivotZ + z * sinc * c - p.x * sinYaw);
+    n = float3(n.x * cosYaw + n.z * sinYaw, n.y, n.z * cosYaw - n.x * sinYaw);
+    tangent.xyz = float3(tangent.x * cosYaw + tangent.z * sinYaw, tangent.y,
+        tangent.z * cosYaw - tangent.x * sinYaw);
 }
 
 /// <summary>
@@ -40,7 +61,7 @@ float FishLateralOffset(
 /// </summary>
 void ApplyFishDeform(
     inout float3 positionOS, inout float3 normalOS, inout float4 tangentOS,
-    float phase, float amplitude, float turnBend,
+    float phase, float amplitude,
     float waveLength, float headZ, float tailZ, float tailStart, float rigidFront)
 {
     float span = max(headZ - tailZ, 1e-5);
@@ -51,8 +72,8 @@ void ApplyFishDeform(
     float stepZ = span * 0.02;
     float tNext = saturate((headZ - (positionOS.z + stepZ)) / span);
 
-    float offset = FishLateralOffset(t, phase, amplitude, waveLength, turnBend, tailStart, rigidFront);
-    float offsetNext = FishLateralOffset(tNext, phase, amplitude, waveLength, turnBend, tailStart, rigidFront);
+    float offset = FishLateralOffset(t, phase, amplitude, waveLength, tailStart, rigidFront);
+    float offsetNext = FishLateralOffset(tNext, phase, amplitude, waveLength, tailStart, rigidFront);
 
     positionOS.x += offset;
 

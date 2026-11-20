@@ -1,0 +1,85 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: d74719be693e54cb39e57a038321c6c8, type: 3}
+  m_Name: FishProfile_HarlequinRasbora
+  m_EditorClassIdentifier: Aquarium.Runtime::Aquarium.Fish.FishProfile
+  bodyLength: 0.04
+  strideLength: 0.65
+  meshScale: 1
+  minSpeed: 0.012
+  cruiseSpeed: 0.04
+  burstSpeed: 0.105
+  burstAcceleration: 0.4
+  burstDuration: 0.25
+  burstIntervalMin: 0.6
+  burstIntervalMax: 1.6
+  dragCoefficient: 1.4
+  maxTurnRate: 140
+  turnBendGain: 0.000027999999
+  maxTurnBend: 0.0025
+  turnBendDamping: 6
+  waveAmplitude: 0.0014
+  preferredDepthMin: 0.4
+  preferredDepthMax: 0.8
+  depthWeight: 1.4
+  neighborRadiusBodyLengths: 7
+  separationRadiusBodyLengths: 1.6
+  separationWeight: 1.6
+  alignmentWeight: 1.4
+  cohesionWeight: 0.8
+  schoolingTightness: 0.9
+  maxNeighbors: 10
+  fleeSpeedMultiplier: 2.4
+  startleDuration: 2.5
+  startleTightnessBoost: 0.4
+  bottomBehavior: 0
+  glideSeconds: {x: 5, y: 12}
+  glideSpeedFactor: 0.45
+  forageChance: 0.55
+  clingChance: 0.12
+  breatheChance: 0.02
+  forageSeconds: {x: 2.5, y: 6}
+  foragePitch: 35
+  clingSeconds: {x: 4, y: 12}
+  clingPitch: 60
+  bodyHalfHeight: 0.26
+  tailReach: 0.55
+  maxPitch: 0
+  rigidFront: 0.28
+  recognition:
+    catalogId: fish.harlequin_rasbora
+    taxonGroup: fish.rasbora.small
+    description: 'Trigonostigma heteromorpha: copper-orange deep-bodied 4 cm schooling rasbora with a broad black triangular wedge tapering to the tail.'
+    layer: 0
+  variation:
+    size: 0.04
+    speed: 0.05
+    hue: 2
+    saturation: 0.06
+    value: 0.08
+    patternShift: 0.03
+    patternWidth: 0.08
+    fin: 0.02
+    clampSigmas: 2.5
+    individualSpots: 0
+  minGroupSize: 6
+  activityZone: 1
+  minTankLiters: 54
+  loadFactor: 1
+  temperament: 9
+  wanderYawRange: 0
+  wanderPitchRange: 0
+  wanderFrequency: 0.15
+  animation: {fileID: 11400000, guid: fcce6102806944c068523175e111b94b, type: 2}
+  appearance: {fileID: 11400000, guid: 4411caadee0d442c79d2a323fb2b770b, type: 2}
+  mesh: {fileID: 4300000, guid: 9960d2eff9e7e43f48b52800093e60e3, type: 2}
+  material: {fileID: 2100000, guid: 0e4b7277388d6435e9c494676c528404, type: 2}

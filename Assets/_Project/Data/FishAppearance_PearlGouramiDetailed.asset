@@ -1,0 +1,40 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 5c060ebe0de9748089532f0e364ace72, type: 3}
+  m_Name: FishAppearance_PearlGouramiDetailed
+  m_EditorClassIdentifier: Aquarium.Runtime::Aquarium.Fish.FishAppearance
+  tint: {r: 1, g: 1, b: 1, a: 1}
+  baseMap: {fileID: 2800000, guid: 4c0b5d562ad404f64a89b4310c7ee60b, type: 3}
+  smoothness: 0.46
+  metallic: 0.08
+  scaleSize: 0.03
+  scaleNormalStrength: 0
+  iridescenceStrength: 0
+  filmThickness: {x: 250, y: 400}
+  iridescenceBand: {x: 0.15, y: 0.25, z: 0.9, w: 0.2}
+  iridescenceMask: {fileID: 0}
+  finTransmission: {r: 1, g: 1, b: 1, a: 1}
+  finOpacity: 0.5
+  finTransmissionStrength: 0.35
+  patterns: []
+  spotColor: {r: 0.08, g: 0.09, b: 0.07, a: 1}
+  spotStrength: 0
+  spotSpacing: 0.08
+  spotCoverage: 0.5
+  spotRadius: 0.3
+  spotRegion: {x: 0, y: 1.5, z: 0.9, w: 0.1}
+  spotSeed: 0
+  eyePosition: {x: 0.88, y: 0.35}
+  eyeRadius: 0
+  irisColor: {r: 0.75, g: 0.78, b: 0.8, a: 1}
+  eyeSmoothness: 0.95
+  eyeHighlight: 1.5

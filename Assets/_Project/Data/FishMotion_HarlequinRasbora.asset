@@ -1,0 +1,19 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 617525c1f3c794bbca6a137b2107dcef, type: 3}
+  m_Name: FishMotion_HarlequinRasbora
+  m_EditorClassIdentifier: Aquarium.Runtime::Aquarium.Fish.FishMotionBinding
+  motionData: {fileID: 4900000, guid: 036b1a6564604498798b4d9606236e59, type: 3}
+  targetMesh: {fileID: 4300000, guid: 9960d2eff9e7e43f48b52800093e60e3, type: 2}
+  targetMaterial: {fileID: 2100000, guid: 0e4b7277388d6435e9c494676c528404, type: 2}
+  fishProfile: {fileID: 11400000, guid: 57cd8e028925b4853a7fcecad43dc7ea, type: 2}
+  animationProfile: {fileID: 11400000, guid: fcce6102806944c068523175e111b94b, type: 2}

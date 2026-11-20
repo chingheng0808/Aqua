@@ -18,6 +18,12 @@ namespace Aquarium.Fish
     [RequireComponent(typeof(MeshRenderer))]
     public sealed class FishMotor : MonoBehaviour
     {
+        private static readonly int FishKitFinPoseId = Shader.PropertyToID("_FishKitFinPose");
+        private static readonly int FishKitStyleId = Shader.PropertyToID("_FishKitStyle");
+        private static readonly int FishKitSteeringId = Shader.PropertyToID("_FishKitSteering");
+        private static readonly int FishKitEnvelopeId = Shader.PropertyToID("_FishKitEnvelope");
+        private static readonly int WaveLengthId = Shader.PropertyToID("_WaveLength");
+        private static readonly int FishKitMotionId = Shader.PropertyToID("_FishKitMotion");
         private static readonly int PhaseId = Shader.PropertyToID("_Phase");
         private static readonly int AmplitudeId = Shader.PropertyToID("_Amplitude");
         private static readonly int TurnBendId = Shader.PropertyToID("_TurnBend");
@@ -114,10 +120,10 @@ namespace Aquarium.Fish
 
         public FishProfile Profile => profile;
 
-        private FishIndividual individual;
-        private FishProfile individualProfile;
-        private int individualSeed;
-        private bool hasIndividual;
+        [System.NonSerialized] private FishIndividual individual;
+        [System.NonSerialized] private FishProfile individualProfile;
+        [System.NonSerialized] private int individualSeed;
+        [System.NonSerialized] private bool hasIndividual;
 
         /// <summary>
         /// 這條魚的個體差異（AQ-146）：由物種的差異設定與魚的種子決定（FishAgent 的種子，沒有時用這裡的種子）。
@@ -162,9 +168,13 @@ namespace Aquarium.Fish
         private Renderer cachedRenderer;
         private FishAgent agent;
         private MaterialPropertyBlock propertyBlock;
-        // 已寫進 MaterialPropertyBlock 的外觀（AQ-89）：資產或版本改變才重寫。
-        private FishAppearance appliedAppearance;
-        private int appliedAppearanceVersion = -1;
+        private bool usesFishKitMotion;
+        [System.NonSerialized] private FishAnimationState animationState;
+        [System.NonSerialized] private FishAnimationPose animationPose;
+        private Vector3 previousVisualForward;
+        internal FishAnimationPose VisualPose => animationPose;
+        private int lastFinFrame = -1;
+        [System.NonSerialized] private FishRenderMaterialCache.Entry renderingMaterial;
 
         private Vector3 desiredForward;
         private bool externallySteered;
@@ -186,6 +196,40 @@ namespace Aquarium.Fish
 
         private void Awake() => Initialize();
 
+        private void OnDisable()
+        {
+            // 死亡只停用 Motor，仍顯示原外觀與健康 0；整個魚物件停用／刪除時才交還材質。
+            if (!gameObject.activeInHierarchy) ReleaseRenderingMaterial();
+        }
+        private void OnDestroy() => ReleaseRenderingMaterial();
+
+        /// <summary>交還原材質；停用、刪除及 assembly reload 都走相同的釋放路徑。</summary>
+        internal void ReleaseRenderingMaterial()
+        {
+            if (renderingMaterial == null) return;
+            if (cachedRenderer != null && cachedRenderer.sharedMaterial == renderingMaterial.Material)
+                cachedRenderer.sharedMaterial = renderingMaterial.Source;
+            FishRenderMaterialCache.Release(renderingMaterial, this);
+            renderingMaterial = null;
+        }
+
+        private void RefreshRenderingMaterial()
+        {
+            var appearance = profile != null ? profile.Appearance : null;
+            if (renderingMaterial != null && (renderingMaterial.Appearance != appearance ||
+                cachedRenderer.sharedMaterial != renderingMaterial.Material)) ReleaseRenderingMaterial();
+            if (renderingMaterial == null)
+            {
+                var source = cachedRenderer.sharedMaterial;
+                usesFishKitMotion = source != null && source.HasProperty("_FishKitDeform") && source.GetFloat("_FishKitDeform") > 0.5f;
+                if (source != null && appearance != null && source.shader != null && source.shader.name == "Aquarium/Fish Swim")
+                    renderingMaterial = FishRenderMaterialCache.Acquire(source, appearance, this);
+            }
+            else FishRenderMaterialCache.Refresh(renderingMaterial);
+            if (renderingMaterial != null && cachedRenderer.sharedMaterial != renderingMaterial.Material)
+                cachedRenderer.sharedMaterial = renderingMaterial.Material;
+        }
+
         /// <summary>
         /// 建立執行期狀態。
         ///
@@ -197,15 +241,22 @@ namespace Aquarium.Fish
         /// </summary>
         private void Initialize()
         {
+            ReleaseRenderingMaterial();
             cachedRenderer = GetComponent<Renderer>();
+            if (Application.isPlaying && profile != null && profile.MeshLod != null && GetComponent<FishMeshLod>() == null)
+                gameObject.AddComponent<FishMeshLod>();
             agent = GetComponent<FishAgent>();
             propertyBlock = new MaterialPropertyBlock();
+            var motionMaterial = cachedRenderer != null ? cachedRenderer.sharedMaterial : null;
+            usesFishKitMotion = motionMaterial != null && motionMaterial.HasProperty("_FishKitDeform") && motionMaterial.GetFloat("_FishKitDeform") > 0.5f;
 
             if (Mathf.Approximately(seed, 0f))
             {
                 seed = Random.Range(0f, 1000f);
             }
 
+            previousVisualForward = transform.forward;
+            lastFinFrame = -1;
             state = new FishMotorState
             {
                 // 每條魚的起始相位不同，否則整群會同步擺尾
@@ -219,6 +270,9 @@ namespace Aquarium.Fish
             // 網格有 UV2（魚鰭標記，AQ-91）時讓 shader 讀取；沒有的網格保持全身都是身體。
             var mesh = GetComponent<MeshFilter>() != null ? GetComponent<MeshFilter>().sharedMesh : null;
             cachedRenderer.GetPropertyBlock(propertyBlock);
+            // 舊版在 MPB 寫入外觀；熱重載後清掉這份舊合約，再由下方重建逐魚參數。
+            if (propertyBlock.HasProperty(Shader.PropertyToID("_BaseColor")) || propertyBlock.HasProperty(Shader.PropertyToID("_BaseMap")))
+                propertyBlock.Clear();
             propertyBlock.SetFloat(FishMaskModeId, mesh != null && mesh.HasVertexAttribute(UnityEngine.Rendering.VertexAttribute.TexCoord1) ? 1f : 0f);
             WriteIndividual(propertyBlock, mesh);
             cachedRenderer.SetPropertyBlock(propertyBlock);
@@ -228,7 +282,7 @@ namespace Aquarium.Fish
             }
             if (profile != null)
             {
-                PushToShader(state.Phase, profile.WaveAmplitude, state.TurnBend);
+                PushToShader(state.Phase, profile.WaveAmplitude, state.TurnBend, tailBend: state.TailTurnBend);
             }
         }
 
@@ -337,7 +391,7 @@ namespace Aquarium.Fish
             FishMotion.TickPhase(ref state, motorParams, deltaTime);
             TickCurrent(deltaTime);
 
-            PushToShader(state.Phase, motorParams.WaveAmplitude, state.TurnBend);
+            PushToShader(state.Phase, motorParams.WaveAmplitude, state.TurnBend, tailBend: state.TailTurnBend);
         }
 
         /// <summary>
@@ -357,22 +411,42 @@ namespace Aquarium.Fish
         /// 先 Get 再 Set，保留其他系統寫在同一個 Renderer 上的逐魚參數。
         /// </summary>
         /// <param name="health">健康（AQ-113）：越低體色越淡、虹彩越弱；單魚模式為 1。</param>
-        internal void PushToShader(float phase, float amplitude, float turnBend, float health = 1f)
+        internal void PushToShader(float phase, float amplitude, float turnBend, float health = 1f, float tailBend = 0f)
         {
             EnsureInitialized();
             cachedRenderer.GetPropertyBlock(propertyBlock);
-            var appearance = profile != null ? profile.Appearance : null;
-            if (appearance != null && (appearance != appliedAppearance || appearance.Version != appliedAppearanceVersion))
+            RefreshRenderingMaterial();
+            var animationProfile = profile != null ? profile.Animation : null;
+            if (usesFishKitMotion && animationProfile != null)
             {
-                appearance.WriteTo(propertyBlock);
-                appliedAppearance = appearance;
-                appliedAppearanceVersion = appearance.Version;
+                var dt = Application.isPlaying && lastFinFrame != Time.frameCount ? Mathf.Max(0f, Time.deltaTime) : 0f;
+                var yawRate = FishAnimation.YawRate(previousVisualForward, transform.forward, dt);
+                float startle = TryGetSchool(out var visualSchool, out var visualIndex) ? visualSchool.GetStartleLevel(visualIndex) : 0f;
+                bool bursting = IsBursting;
+                var input = new FishAnimationInput
+                {
+                    Speed = Speed, BodyLength = BodyLength,
+                    CruiseSpeed = profile.CruiseSpeed * Individual.Size,
+                    BurstSpeed = profile.BurstSpeed * Individual.Size,
+                    TurnRateDegrees = yawRate, Bursting = bursting, Coasting = !bursting,
+                    Startle = startle, Health = health, FlowEffort = current.Pose.x,
+                };
+                animationPose = FishAnimation.Tick(ref animationState, input, animationProfile, dt, seed);
+                if (dt > 0f) { previousVisualForward = transform.forward; lastFinFrame = Time.frameCount; }
+                propertyBlock.SetVector(FishKitMotionId, animationPose.Motion);
+                propertyBlock.SetVector(FishKitFinPoseId, animationPose.FinPose);
+                propertyBlock.SetVector(FishKitStyleId, animationPose.Style);
+                propertyBlock.SetFloat(FishKitSteeringId, Mathf.Clamp(animationProfile.finSteering, 0f, 1f));
+                propertyBlock.SetVector(FishKitEnvelopeId, animationProfile.bodyEnvelope);
+                propertyBlock.SetFloat(WaveLengthId, Mathf.Max(0.1f, animationProfile.wavelength));
+                phase = animationPose.Phase;
+                amplitude *= animationPose.Amplitude;
             }
             var pose = current.Pose;
             propertyBlock.SetFloat(PhaseId, Mathf.Repeat(phase + current.Phase, TwoPi));
             propertyBlock.SetFloat(AmplitudeId, amplitude * (1f + pose.x * currentAmplitudeGain));
             propertyBlock.SetFloat(TurnBendId, turnBend + pose.z * amplitude * currentBendGain);
-            propertyBlock.SetVector(CurrentPoseId, new Vector4(pose.y, pose.z, 0f, 0f));
+            propertyBlock.SetVector(CurrentPoseId, new Vector4(pose.y, pose.z, tailBend - turnBend, 0f));
             propertyBlock.SetFloat(HealthId, health);
             cachedRenderer.SetPropertyBlock(propertyBlock);
         }
