@@ -31,7 +31,7 @@ namespace Aquarium.Lighting
             block ??= new MaterialPropertyBlock();
             target.GetPropertyBlock(block);
             var level = dayCycle != null && dayCycle.Profile != null
-                ? dayCycle.Profile.Evaluate(dayCycle.Hour).Intensity : lightLevel;
+                ? dayCycle.LightIntensityAt(dayCycle.Hour) : lightLevel;
             var intensity = style == BackdropStyle.BacklitGradient ? brightness * Mathf.Max(nightBrightness, level) : 0f;
             // 顏色以線性向量傳入，避免材質與 PropertyBlock 的色彩轉換差異。
             block.SetVector("_BottomColor", (Vector4)bottomColor.linear);

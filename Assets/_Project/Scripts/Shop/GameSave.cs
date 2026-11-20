@@ -24,7 +24,8 @@ namespace Aquarium.Shop
         /// 10：魚缸的尺寸與水位（AQ-160）；舊存檔為場景原本的 90×45×45 cm。
         /// 舊版存檔照常載入：委託與挑戰從頭開始，沒有 ID 的魚補發 ID，水草視為成株，只有一座「魚缸 1」。
         /// </summary>
-        public const int CurrentVersion = 10;
+        /// 11：燈具開關與定時（LampSchedule）；舊存檔為定時 05:30–19:30，與原本日夜曲線相同。
+        public const int CurrentVersion = 11;
 
         public int version = CurrentVersion;
         public string savedAt;
@@ -39,6 +40,8 @@ namespace Aquarium.Shop
         /// <summary>燈光外觀（版本 8，AQ-158）：白天色溫（0 = 日夜曲線原本的色溫）與強度倍率。</summary>
         public float lampKelvin;
         public float lampBrightness = 1f;
+        /// <summary>燈具開關與定時（版本 11）；舊存檔的 set 為 false，讀檔時使用預設。</summary>
+        public LampSchedule lampSchedule;
         /// <summary>底床（版本 9，AQ-159）：素材的 catalogId 與高度場的坡度；substrateFront 為 0 代表舊存檔（使用場景原本的底床）。</summary>
         public string substrateId;
         public float substrateFront;
@@ -80,6 +83,7 @@ namespace Aquarium.Shop
             public bool paused;
             public float lampKelvin;
             public float lampBrightness = 1f;
+            public LampSchedule lampSchedule;
             public string substrateId;
             public float substrateFront;
             public float substrateBack;
@@ -111,7 +115,7 @@ namespace Aquarium.Shop
             {
                 inventory = copy.inventory, fish = copy.fish, water = copy.water, elapsedHours = copy.elapsedHours,
                 hour = copy.hour, timeScale = copy.timeScale, paused = copy.paused, layout = copy.layout, deaths = copy.deaths,
-                lampKelvin = copy.lampKelvin, lampBrightness = copy.lampBrightness,
+                lampKelvin = copy.lampKelvin, lampBrightness = copy.lampBrightness, lampSchedule = copy.lampSchedule,
                 substrateId = copy.substrateId, substrateFront = copy.substrateFront, substrateBack = copy.substrateBack,
                 substrateExponent = copy.substrateExponent, substrateUndulation = copy.substrateUndulation,
                 tankSize = copy.tankSize, waterLevel = copy.waterLevel,
@@ -131,6 +135,7 @@ namespace Aquarium.Shop
             paused = copy.paused;
             lampKelvin = copy.lampKelvin;
             lampBrightness = copy.lampBrightness;
+            lampSchedule = copy.lampSchedule;
             substrateId = copy.substrateId;
             substrateFront = copy.substrateFront;
             substrateBack = copy.substrateBack;
@@ -613,6 +618,12 @@ namespace Aquarium.Shop
         }
 
         /// <summary>擷取目前的遊戲狀態。</summary>
+        // 自訂魚（Fish Studio）的模型包不在時，原樣保留這些魚與庫存，下次存檔寫回；模型包回來後即可恢復，不因暫時缺包而遺失。
+        private readonly List<GameSaveData.FishEntry> unresolvedCustomFish = new List<GameSaveData.FishEntry>();
+        private readonly List<GameSaveData.InventoryEntry> unresolvedCustomInventory = new List<GameSaveData.InventoryEntry>();
+        private static bool IsCustomSpecies(string species) => species != null && species.StartsWith(Aquarium.CustomFish.CustomFishManifest.ProfilePrefix, StringComparison.Ordinal);
+        private static bool IsCustomProduct(string id) => id != null && id.StartsWith(Aquarium.CustomFish.CustomFishManifest.ProductPrefix, StringComparison.Ordinal);
+
         public GameSaveData Capture()
         {
             var data = new GameSaveData { savedAt = DateTime.UtcNow.ToString("o") };
@@ -621,6 +632,8 @@ namespace Aquarium.Shop
                 data.money = game.Wallet.Money;
                 foreach (var pair in game.Inventory.Items)
                     data.inventory.Add(new GameSaveData.InventoryEntry { id = pair.Key, count = pair.Value });
+                foreach (var kept in unresolvedCustomInventory)
+                    if (!game.Inventory.Items.ContainsKey(kept.id)) data.inventory.Add(kept);
                 data.inventory.Sort((a, b) => string.CompareOrdinal(a.id, b.id));
                 var school = game.Spawner != null ? game.Spawner.School : null;
                 if (school != null)
@@ -642,6 +655,7 @@ namespace Aquarium.Shop
                             enteredAtHours = double.IsNaN(agent.EnteredAtHours) ? 0.0 : agent.EnteredAtHours,
                         });
                     }
+                data.fish.AddRange(unresolvedCustomFish);
                 data.deaths.AddRange(game.Deaths);
             }
             if (commissions != null) data.commissions = commissions.Capture();
@@ -659,6 +673,7 @@ namespace Aquarium.Shop
                 data.paused = dayCycle.Paused;
                 data.lampKelvin = dayCycle.LampKelvin;
                 data.lampBrightness = dayCycle.LampBrightness;
+                data.lampSchedule = dayCycle.Schedule;
             }
             if (dimensions != null)
             {
@@ -722,12 +737,14 @@ namespace Aquarium.Shop
                         profiles.TryAdd(existing.Profile.name, existing.Profile);
                 }
                 spawner.RemoveAll();
+                unresolvedCustomFish.Clear();
                 var missing = new HashSet<string>();
                 foreach (var entry in data.fish)
                 {
                     if (entry.species == null || !profiles.TryGetValue(entry.species, out var profile))
                     {
                         skipped++;
+                        if (IsCustomSpecies(entry.species)) unresolvedCustomFish.Add(entry);
                         if (missing.Add(entry.species ?? string.Empty)) Debug.LogWarning($"[AQ-116] 遊戲存檔：找不到魚的物種「{entry.species}」，略過。");
                         continue;
                     }
@@ -756,18 +773,22 @@ namespace Aquarium.Shop
                 dayCycle.Hour = data.hour;
                 // 燈光外觀（版本 8）：舊存檔沒有欄位時為預設（0, 1）；SetLampLook 會一併套用。
                 dayCycle.SetLampLook(data.lampKelvin, data.version < 8 ? 1f : data.lampBrightness);
+                // 燈具開關（版本 11）：舊存檔沒有設定（set = false）時為預設定時 05:30–19:30。
+                dayCycle.SetSchedule(data.lampSchedule.set ? data.lampSchedule : LampSchedule.Default);
             }
 
             if (game != null)
             {
                 game.Wallet.Set(data.money);
                 game.Inventory.Clear();
+                unresolvedCustomInventory.Clear();
                 var missing = new HashSet<string>();
                 foreach (var entry in data.inventory)
                 {
                     if (game.Catalog == null || !game.Catalog.TryGet(entry.id, out _))
                     {
                         skipped++;
+                        if (IsCustomProduct(entry.id)) unresolvedCustomInventory.Add(entry);
                         if (missing.Add(entry.id ?? string.Empty)) Debug.LogWarning($"[AQ-116] 遊戲存檔：找不到商品「{entry.id}」，略過。");
                         continue;
                     }

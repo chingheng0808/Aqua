@@ -219,6 +219,10 @@ namespace Aquarium.Editor.Setup
             // 照片重建（AQ-164～170）：左上角「照片重建」，服務設定預設為 mock（不連網，回傳範例草稿）。
             shop.AddComponent<Aquarium.Reconstruction.UI.PhotoReconstructionUI>().Configure(gameSave, document.panelSettings, SaveReconstructionService(),
                 AssetDatabase.LoadAssetAtPath<InputActionAsset>(BuildAquascapeAssets.InputActionsPath));
+            // Fish Studio：左上角「新增魚種」，自訂魚在存檔載入前註冊到商店。
+            AddFishStudio.Install(shop, document, game);
+            // 缸櫃正面的定時燈具開關。
+            AddLightSwitch.Install(shop.scene, dayCycle, Object.FindAnyObjectByType<Aquarium.Tank.TankDimensions>(), document.panelSettings);
 
             Debug.Log("[AQ-110] 水質模型已加入（" + WaterQualityProfilePath + "）。");
             Debug.Log("[AQ-108] Build Game Scene：遊戲狀態與商店 UI 已建立；Play 後按 B 開啟商店。");

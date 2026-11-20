@@ -1,0 +1,43 @@
+<ui:UXML xmlns:ui="UnityEngine.UIElements">
+    <!-- 新增魚種（Fish Studio）：建立表單、生成工作與可匯入的模型包。清單內容由 FishStudioUI 填入。 -->
+    <Style src="FishStudioUI.uss" />
+    <ui:VisualElement name="fs-root" class="fs-root" picking-mode="Ignore">
+        <ui:Button name="fs-open" class="fs-button fs-open" text="新增魚種" />
+        <ui:VisualElement name="fs-panel" class="fs-panel">
+            <ui:VisualElement class="fs-header">
+                <ui:Label text="新增魚種" class="fs-title" />
+                <ui:Label name="fs-service" class="fs-service" text="檢查服務中…" />
+                <ui:Button name="fs-launch" class="fs-button fs-primary fs-hidden" text="啟動服務" />
+                <ui:Button name="fs-refresh" class="fs-button" text="重新整理" />
+                <ui:Button name="fs-close" class="fs-button" text="關閉" />
+            </ui:VisualElement>
+            <ui:VisualElement class="fs-body">
+                <ui:ScrollView name="fs-form" class="fs-form">
+                    <ui:Label text="建立新魚種" class="fs-section-title" />
+                    <ui:VisualElement class="fs-modes">
+                        <ui:Button name="fs-mode-upload" class="fs-button fs-mode fs-active" text="上傳照片與描述" />
+                        <ui:Button name="fs-mode-search" class="fs-button fs-mode" text="只輸入魚名" />
+                    </ui:VisualElement>
+                    <ui:TextField name="fs-name" label="魚名" max-length="40" class="fs-field" />
+                    <ui:TextField name="fs-scientific" label="學名（選填）" max-length="120" class="fs-field" />
+                    <ui:TextField name="fs-length" label="全長 cm（選填）" max-length="5" class="fs-field" />
+                    <ui:VisualElement name="fs-upload" class="fs-upload">
+                        <ui:TextField name="fs-description" label="描述" multiline="true" max-length="4000" class="fs-field fs-description" />
+                        <ui:Button name="fs-add-photo" class="fs-button" text="加入照片（可多選，最多 6 張）" />
+                        <ui:VisualElement name="fs-photos" class="fs-photos" />
+                    </ui:VisualElement>
+                    <ui:Label name="fs-mode-note" class="fs-note" text="照片與描述會傳送至本機 Fish Studio 與 Gemini API 處理。" />
+                    <ui:Label class="fs-note" text="每隻魚生成費用上限 NT$3（約 30 秒），超過上限會自動停止。" />
+                    <ui:Button name="fs-submit" class="fs-button fs-primary" text="開始生成" />
+                    <ui:Label name="fs-message" class="fs-message" text="" />
+                </ui:ScrollView>
+                <ui:VisualElement class="fs-lists">
+                    <ui:Label text="生成工作" class="fs-section-title" />
+                    <ui:ScrollView name="fs-jobs" class="fs-list" />
+                    <ui:Label text="可匯入的魚" class="fs-section-title" />
+                    <ui:ScrollView name="fs-packages" class="fs-list" />
+                </ui:VisualElement>
+            </ui:VisualElement>
+        </ui:VisualElement>
+    </ui:VisualElement>
+</ui:UXML>

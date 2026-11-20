@@ -347,6 +347,22 @@ namespace Aquarium.Fish
 
         [System.NonSerialized] private int version;
 
+        /// <summary>執行期自訂魚（Fish Studio 模型包）的設定，在 Instantiate 的範本副本上呼叫；不會寫回資產。</summary>
+        internal void ConfigureCustom(float length, Mesh customMesh, Material customMaterial, FishAppearance customAppearance,
+            FishAnimationProfile customAnimation, int groupSize, FishZone zone, float tankLiters, FishTemperament customTemperament)
+        {
+            var scale = Mathf.Max(length, 0.001f) / BodyLength;
+            bodyLength = Mathf.Max(length, 0.001f);
+            // 速度與擺幅依體長等比例縮放，維持範本的「體長／秒」游泳風格。
+            minSpeed *= scale; cruiseSpeed *= scale; burstSpeed *= scale; burstAcceleration *= scale;
+            waveAmplitude *= scale; maxTurnBend *= scale; turnBendGain *= scale;
+            mesh = customMesh; material = customMaterial; appearance = customAppearance; meshScale = 1f; meshLod = null;
+            if (customAnimation != null) animation = customAnimation;
+            minGroupSize = Mathf.Max(1, groupSize); activityZone = zone; minTankLiters = Mathf.Max(0f, tankLiters);
+            temperament = customTemperament; recognition = default;
+            version++;
+        }
+
         private void OnValidate()
         {
             version++;

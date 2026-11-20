@@ -107,6 +107,91 @@ namespace Aquarium.Lighting
 
         private float lampScale = 1f;
 
+        [Header("燈具開關（定時）")]
+        [SerializeField] private LampSchedule schedule = LampSchedule.Default;
+
+        /// <summary>燈具開關：定時／常亮／關閉、開關燈時刻與月光燈。</summary>
+        public LampSchedule Schedule => schedule.Sanitized();
+
+        /// <summary>開關或定時改變時通知（燈光開關的指示燈與面板）。</summary>
+        public event System.Action ScheduleChanged;
+
+        /// <summary>設定燈具開關並立即套用（讀檔、開關面板）。</summary>
+        public void SetSchedule(LampSchedule value)
+        {
+            schedule = value.Sanitized();
+            Apply();
+            ScheduleChanged?.Invoke();
+            Wallpaper.WallpaperChangeBus.Notify();
+        }
+
+        /// <summary>某個時刻燈具是否亮著（月光燈不算）。</summary>
+        public bool IsLampOnAt(float clockHour)
+        {
+            var s = Schedule;
+            return lampScale > 0f && (s.mode == LampMode.AlwaysOn || (s.mode == LampMode.Schedule && s.IsWithin(clockHour)));
+        }
+
+        /// <summary>某個時刻的燈光強度倍率（0～1.5，已含開關與定時；水質的光照與背景板使用）。</summary>
+        public float LightIntensityAt(float clockHour) => profile != null ? EvaluateLamp(clockHour).Intensity : 1f;
+
+        /// <summary>
+        /// 依開關取樣燈具狀態：定時模式把開燈時段線性對應到日夜曲線原本的開燈時段，保留日出日落的漸變與色溫；
+        /// 時段外為夜間（月光燈或全暗）；常亮為曲線最亮的時刻；關閉為全暗。
+        /// </summary>
+        public DayCycleState EvaluateLamp(float clockHour)
+        {
+            var s = Schedule;
+            var (curveOn, curveOff, nightHour) = CurveWindow();
+            float curveHour;
+            var dark = false;
+            switch (s.mode)
+            {
+                case LampMode.AlwaysOn:
+                    curveHour = profile.PeakHour;
+                    break;
+                case LampMode.Off:
+                    curveHour = nightHour; dark = true;
+                    break;
+                default:
+                    // 開燈時段對應到曲線的開燈時段，夜間時段對應到曲線的夜間時段；預設 05:30–19:30 與原本曲線完全相同。
+                    var t = Mathf.Repeat(clockHour - s.onHour, 24f);
+                    var duration = Mathf.Clamp(s.Duration, 0.01f, 23.99f);
+                    if (t < duration) curveHour = curveOn + t / duration * (curveOff - curveOn);
+                    else
+                    {
+                        curveHour = Mathf.Repeat(curveOff + (t - duration) / (24f - duration) * (24f - (curveOff - curveOn)), 24f);
+                        dark = !s.moonlight;
+                    }
+                    break;
+            }
+            var state = lampKelvin > 0f || !Mathf.Approximately(lampBrightness, 1f)
+                ? profile.Evaluate(curveHour, lampKelvin, lampBrightness)
+                : profile.Evaluate(curveHour);
+            state.Hour = Mathf.Repeat(clockHour, 24f);
+            if (dark) state.Intensity = 0f;
+            return state;
+        }
+
+        /// <summary>日夜曲線原本的開燈時段：最亮時刻前後最後一個／第一個夜間強度的關鍵時刻。</summary>
+        private (float on, float off, float night) CurveWindow()
+        {
+            var keys = profile.Keys;
+            if (keys.Count < 2) return (5.5f, 19.5f, 0f);
+            var minimum = float.PositiveInfinity;
+            foreach (var k in keys) minimum = Mathf.Min(minimum, k.intensity);
+            var peak = profile.PeakHour;
+            float on = float.NaN, off = float.NaN;
+            foreach (var k in keys)
+            {
+                if (k.intensity > minimum + 1e-3f) continue;
+                if (k.hour < peak) on = k.hour;
+                else if (float.IsNaN(off)) off = k.hour;
+            }
+            if (float.IsNaN(on) || float.IsNaN(off) || off <= on) return (5.5f, 19.5f, 0f);
+            return (on, off, Mathf.Repeat((off + on + 24f) * 0.5f, 24f));
+        }
+
         [Header("照片重建的燈光（AQ-158）")]
         [Tooltip("白天燈光的色溫（K）；0 = 使用日夜曲線原本的色溫")]
         [SerializeField] private float lampKelvin;
@@ -217,9 +302,7 @@ namespace Aquarium.Lighting
         public void Apply()
         {
             if (profile == null) return;
-            var state = lampKelvin > 0f || !Mathf.Approximately(lampBrightness, 1f)
-                ? profile.Evaluate(hour, lampKelvin, lampBrightness)
-                : profile.Evaluate(hour);
+            var state = EvaluateLamp(hour);
             State = state;
             if (backdrop != null) backdrop.SetLightLevel(state.Intensity);
             foreach (var lamp in lamps)
@@ -228,7 +311,7 @@ namespace Aquarium.Lighting
                 lamp.useColorTemperature = false;
                 lamp.color = state.LightColor;
                 lamp.intensity = lampIntensity * state.Intensity * lampScale;
-                lamp.enabled = lampScale > 0f;
+                lamp.enabled = lampScale > 0f && state.Intensity > 0f;
             }
             if (fixture != null)
             {

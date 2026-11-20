@@ -95,6 +95,17 @@ namespace Aquarium.Shop
             return true;
         }
 
+        /// <summary>執行期自訂魚的商品（不建立資產）。</summary>
+        internal static ProductDefinition CreateCustomFish(string productId, string name, string text, int fishPrice, int limit, FishProfile profile)
+        {
+            if (!IsValidId(productId)) throw new System.ArgumentException("商品 id 格式不正確：" + productId);
+            var product = CreateInstance<ProductDefinition>();
+            product.id = productId; product.displayName = name; product.description = text ?? string.Empty;
+            product.category = ProductCategory.Livestock; product.price = Mathf.Max(1, fishPrice); product.maxOwned = Mathf.Max(0, limit);
+            product.fish = profile; product.name = "Product_" + productId;
+            return product;
+        }
+
         private void OnValidate()
         {
             price = Price;

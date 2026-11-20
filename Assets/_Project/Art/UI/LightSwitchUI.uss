@@ -1,0 +1,119 @@
+/* 魚缸燈光（定時開關）：右下角小面板，沿用商店的深色面板與綠色強調色。 */
+.ls-root {
+    position: absolute;
+    left: 0;
+    top: 0;
+    right: 0;
+    bottom: 0;
+}
+
+.ls-panel {
+    position: absolute;
+    right: 16px;
+    bottom: 96px;
+    width: 340px;
+    padding: 14px;
+    background-color: rgba(14, 20, 22, 0.96);
+    border-width: 1px;
+    border-color: rgba(255, 255, 255, 0.14);
+    border-radius: 10px;
+    display: none;
+}
+
+.ls-panel.ls-visible {
+    display: flex;
+}
+
+.ls-header {
+    flex-direction: row;
+    align-items: center;
+    margin-bottom: 6px;
+}
+
+.ls-title {
+    flex-grow: 1;
+    font-size: 18px;
+    -unity-font-style: bold;
+    color: rgb(235, 240, 238);
+}
+
+.ls-status {
+    font-size: 13px;
+    color: rgb(240, 222, 160);
+    white-space: normal;
+    margin-bottom: 10px;
+}
+
+.ls-button {
+    padding: 6px 12px;
+    font-size: 14px;
+    color: rgb(235, 240, 238);
+    background-color: rgba(20, 30, 32, 0.72);
+    border-width: 1px;
+    border-color: rgba(255, 255, 255, 0.18);
+    border-radius: 6px;
+}
+
+.ls-button:hover {
+    background-color: rgba(40, 60, 62, 0.85);
+}
+
+.ls-button.ls-active {
+    background-color: rgba(46, 110, 96, 0.9);
+    border-color: rgba(150, 230, 200, 0.6);
+}
+
+.ls-modes {
+    flex-direction: row;
+    margin-bottom: 10px;
+}
+
+.ls-mode {
+    flex-grow: 1;
+    margin-right: 6px;
+}
+
+.ls-mode-last {
+    margin-right: 0;
+}
+
+.ls-row {
+    flex-direction: row;
+    align-items: center;
+    margin-bottom: 8px;
+}
+
+.ls-row-label {
+    flex-grow: 1;
+    font-size: 14px;
+    color: rgba(235, 240, 238, 0.85);
+}
+
+.ls-step {
+    width: 36px;
+    padding: 4px 0;
+    -unity-text-align: middle-center;
+}
+
+.ls-time {
+    width: 72px;
+    font-size: 18px;
+    -unity-font-style: bold;
+    -unity-text-align: middle-center;
+    color: rgb(235, 240, 238);
+}
+
+.ls-moon {
+    margin-top: 2px;
+}
+
+.ls-hint {
+    margin-top: 8px;
+    font-size: 12px;
+    color: rgba(235, 240, 238, 0.55);
+    white-space: normal;
+}
+
+.ls-hidden {
+    display: none;
+}

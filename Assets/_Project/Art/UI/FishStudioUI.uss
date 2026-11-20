@@ -1,0 +1,269 @@
+/* 新增魚種（Fish Studio）：沿用商店的深色半透明面板與綠色強調色。 */
+.fs-root {
+    position: absolute;
+    left: 0;
+    top: 0;
+    right: 0;
+    bottom: 0;
+}
+
+/* 左上角：照片重建按鈕（top 16）下方。 */
+.fs-open {
+    position: absolute;
+    left: 16px;
+    top: 58px;
+}
+
+.fs-button {
+    padding: 6px 14px;
+    font-size: 14px;
+    color: rgb(235, 240, 238);
+    background-color: rgba(20, 30, 32, 0.72);
+    border-width: 1px;
+    border-color: rgba(255, 255, 255, 0.18);
+    border-radius: 6px;
+}
+
+.fs-button:hover {
+    background-color: rgba(40, 60, 62, 0.85);
+}
+
+.fs-button:disabled {
+    color: rgba(235, 240, 238, 0.4);
+    background-color: rgba(20, 30, 32, 0.5);
+}
+
+.fs-primary {
+    background-color: rgba(46, 110, 96, 0.9);
+    border-color: rgba(150, 230, 200, 0.6);
+}
+
+.fs-primary:hover {
+    background-color: rgba(58, 136, 118, 0.95);
+}
+
+.fs-panel {
+    position: absolute;
+    left: 50%;
+    top: 104px;
+    bottom: 64px;
+    width: 980px;
+    max-width: 96%;
+    translate: -50% 0;
+    padding: 14px;
+    background-color: rgba(14, 20, 22, 0.96);
+    border-width: 1px;
+    border-color: rgba(255, 255, 255, 0.14);
+    border-radius: 10px;
+    display: none;
+}
+
+.fs-panel.fs-visible {
+    display: flex;
+}
+
+.fs-header {
+    flex-direction: row;
+    align-items: center;
+    margin-bottom: 10px;
+}
+
+.fs-title {
+    font-size: 20px;
+    -unity-font-style: bold;
+    color: rgb(235, 240, 238);
+    margin-right: 16px;
+}
+
+.fs-service {
+    flex-grow: 1;
+    font-size: 13px;
+    color: rgba(235, 240, 238, 0.7);
+}
+
+.fs-service.fs-error {
+    color: rgb(240, 150, 130);
+}
+
+.fs-body {
+    flex-grow: 1;
+    flex-direction: row;
+}
+
+.fs-form {
+    width: 360px;
+    flex-shrink: 0;
+    margin-right: 14px;
+    padding: 12px;
+    background-color: rgba(255, 255, 255, 0.05);
+    border-radius: 8px;
+}
+
+.fs-section-title {
+    font-size: 15px;
+    -unity-font-style: bold;
+    color: rgb(235, 240, 238);
+    margin-bottom: 8px;
+}
+
+.fs-modes {
+    flex-direction: row;
+    margin-bottom: 10px;
+}
+
+.fs-mode {
+    flex-grow: 1;
+    margin-right: 6px;
+}
+
+.fs-mode.fs-active {
+    background-color: rgba(46, 110, 96, 0.9);
+    border-color: rgba(150, 230, 200, 0.6);
+}
+
+.fs-field {
+    margin-bottom: 8px;
+}
+
+.fs-field > Label {
+    min-width: 72px;
+    color: rgba(235, 240, 238, 0.85);
+    font-size: 13px;
+}
+
+.fs-field > .unity-base-field__input {
+    color: rgb(235, 240, 238);
+    background-color: rgba(0, 0, 0, 0.35);
+    border-color: rgba(255, 255, 255, 0.18);
+    border-radius: 4px;
+}
+
+.fs-description > .unity-base-field__input {
+    min-height: 84px;
+    white-space: normal;
+    -unity-text-align: upper-left;
+}
+
+.fs-upload {
+    margin-bottom: 8px;
+}
+
+.fs-upload.fs-hidden,
+.fs-hidden {
+    display: none;
+}
+
+.fs-photos {
+    flex-direction: row;
+    flex-wrap: wrap;
+    margin-top: 6px;
+}
+
+.fs-photo {
+    width: 64px;
+    height: 48px;
+    margin-right: 6px;
+    margin-bottom: 6px;
+    border-radius: 4px;
+    background-color: rgba(0, 0, 0, 0.35);
+    -unity-background-scale-mode: scale-and-crop;
+}
+
+.fs-note {
+    font-size: 12px;
+    color: rgba(235, 240, 238, 0.6);
+    white-space: normal;
+    margin-bottom: 8px;
+}
+
+.fs-message {
+    font-size: 13px;
+    color: rgb(240, 222, 160);
+    white-space: normal;
+    margin-top: 6px;
+}
+
+.fs-message.fs-error {
+    color: rgb(240, 150, 130);
+}
+
+.fs-lists {
+    flex-grow: 1;
+    flex-shrink: 1;
+}
+
+.fs-list {
+    flex-grow: 1;
+    margin-bottom: 10px;
+}
+
+.fs-card {
+    flex-direction: row;
+    margin-bottom: 8px;
+    padding: 10px;
+    background-color: rgba(255, 255, 255, 0.05);
+    border-width: 1px;
+    border-color: rgba(255, 255, 255, 0.08);
+    border-radius: 8px;
+}
+
+.fs-card-preview {
+    width: 160px;
+    height: 96px;
+    margin-right: 12px;
+    flex-shrink: 0;
+    border-radius: 6px;
+    background-color: rgba(0, 0, 0, 0.35);
+    -unity-background-scale-mode: scale-to-fit;
+}
+
+.fs-card-info {
+    flex-grow: 1;
+    flex-shrink: 1;
+}
+
+.fs-card-name {
+    font-size: 15px;
+    -unity-font-style: bold;
+    color: rgb(235, 240, 238);
+}
+
+.fs-card-detail {
+    font-size: 12px;
+    color: rgba(235, 240, 238, 0.7);
+    white-space: normal;
+}
+
+.fs-card-warning {
+    font-size: 12px;
+    color: rgb(240, 200, 120);
+    white-space: normal;
+}
+
+.fs-card-error {
+    font-size: 12px;
+    color: rgb(240, 150, 130);
+    white-space: normal;
+}
+
+.fs-card-actions {
+    justify-content: center;
+    margin-left: 8px;
+}
+
+.fs-status {
+    font-size: 12px;
+    -unity-font-style: bold;
+    color: rgb(150, 230, 200);
+}
+
+.fs-status.fs-error {
+    color: rgb(240, 150, 130);
+}
+
+.fs-empty {
+    font-size: 13px;
+    color: rgba(235, 240, 238, 0.5);
+    margin: 8px 0;
+}
+

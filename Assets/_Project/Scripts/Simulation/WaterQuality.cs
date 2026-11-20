@@ -268,8 +268,9 @@ namespace Aquarium.Simulation
 
         private float LightAt(float hour)
         {
-            var cycleProfile = dayCycle != null && dayCycle.Profile != null ? dayCycle.Profile : lightProfile;
-            return cycleProfile != null ? Mathf.Clamp01(cycleProfile.Evaluate(Mathf.Repeat(hour, 24f)).Intensity) : 1f;
+            // 光照跟著燈具開關與定時（關燈時水草與藻類沒有光）。
+            if (dayCycle != null && dayCycle.Profile != null) return Mathf.Clamp01(dayCycle.LightIntensityAt(Mathf.Repeat(hour, 24f)));
+            return lightProfile != null ? Mathf.Clamp01(lightProfile.Evaluate(Mathf.Repeat(hour, 24f)).Intensity) : 1f;
         }
 
         /// <summary>從場景收集外部條件；不配置記憶體。</summary>

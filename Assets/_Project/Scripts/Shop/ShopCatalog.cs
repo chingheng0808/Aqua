@@ -12,8 +12,43 @@ namespace Aquarium.Shop
         [SerializeField] private List<ProductDefinition> products = new List<ProductDefinition>();
 
         [System.NonSerialized] private Dictionary<string, ProductDefinition> byId;
+        // 執行期加入的商品（Fish Studio 自訂魚）：不序列化、不寫回資產；由 CustomFishRegistry 在場景結束時移除。
+        [System.NonSerialized] private List<ProductDefinition> runtimeProducts;
+        [System.NonSerialized] private List<ProductDefinition> merged;
 
-        public IReadOnlyList<ProductDefinition> Products => products;
+        public IReadOnlyList<ProductDefinition> Products => runtimeProducts == null || runtimeProducts.Count == 0 ? products : merged;
+
+        /// <summary>目錄內容改變（加入或移除執行期商品）時通知，商店與圖鑑可重新整理。</summary>
+        public event System.Action Changed;
+
+        public bool IsRuntimeProduct(ProductDefinition product) => product != null && runtimeProducts != null && runtimeProducts.Contains(product);
+
+        public void AddRuntimeProduct(ProductDefinition product)
+        {
+            if (product == null || string.IsNullOrEmpty(product.Id)) throw new System.ArgumentException("商品缺少 id。");
+            foreach (var p in products)
+                if (p != null && p.Id == product.Id) throw new System.InvalidOperationException("商品 id 與內建商品重複：" + product.Id);
+            runtimeProducts ??= new List<ProductDefinition>();
+            runtimeProducts.RemoveAll(p => p == null || p.Id == product.Id);
+            runtimeProducts.Add(product);
+            Rebuild();
+        }
+
+        public void RemoveRuntimeProduct(ProductDefinition product)
+        {
+            if (runtimeProducts == null || !runtimeProducts.Remove(product)) return;
+            Rebuild();
+        }
+
+        private void Rebuild()
+        {
+            merged ??= new List<ProductDefinition>();
+            merged.Clear();
+            merged.AddRange(products);
+            if (runtimeProducts != null) merged.AddRange(runtimeProducts);
+            byId = null;
+            Changed?.Invoke();
+        }
 
         /// <summary>以 id 找商品；找不到（例如存檔中的商品已下架）回傳 false。</summary>
         public bool TryGet(string id, out ProductDefinition product)
@@ -21,7 +56,7 @@ namespace Aquarium.Shop
             if (byId == null)
             {
                 byId = new Dictionary<string, ProductDefinition>();
-                foreach (var p in products)
+                foreach (var p in Products)
                     if (p != null && !string.IsNullOrEmpty(p.Id))
                         byId.TryAdd(p.Id, p);
             }
@@ -33,11 +68,15 @@ namespace Aquarium.Shop
         public void GetByCategory(ProductCategory category, List<ProductDefinition> result)
         {
             result.Clear();
-            foreach (var p in products)
+            foreach (var p in Products)
                 if (p != null && p.Category == category)
                     result.Add(p);
         }
 
-        private void OnValidate() => byId = null;
+        private void OnValidate()
+        {
+            byId = null;
+            if (runtimeProducts != null) Rebuild();
+        }
     }
 }

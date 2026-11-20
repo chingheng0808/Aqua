@@ -151,6 +151,17 @@ namespace Aquarium.Fish
             version++;
         }
 
+        /// <summary>執行期自訂魚的外觀：貼圖已含花紋與眼睛，關閉程序花紋、鱗片法線、虹彩與程序眼睛。</summary>
+        internal static FishAppearance CreateCustom(Texture2D albedo, float finAlpha)
+        {
+            var look = CreateInstance<FishAppearance>();
+            look.baseMap = albedo; look.tint = Color.white; look.smoothness = .46f; look.metallic = .08f;
+            look.scaleNormalStrength = 0f; look.iridescenceStrength = 0f; look.eyeRadius = 0f; look.spotStrength = 0f;
+            look.finOpacity = Mathf.Clamp01(finAlpha); look.finTransmissionStrength = .35f; look.finTransmission = Color.white;
+            look.patterns = new PatternBand[0];
+            return look;
+        }
+
         /// <summary>把外觀參數寫進 MaterialPropertyBlock（貼圖未指定時不覆寫材質上的貼圖）。</summary>
         public void WriteTo(MaterialPropertyBlock block) => WriteTo(new PropertyWriter(block));
 
