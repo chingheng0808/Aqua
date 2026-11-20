@@ -1,0 +1,16 @@
+{
+  "species": "Trigonostigma heteromorpha",
+  "length_m": 0.03999999910593033,
+  "width_m": 0.00657319650053978,
+  "height_m": 0.020123017951846123,
+  "vertices": 2963,
+  "triangles": 5780,
+  "uv_layers": 1,
+  "materials": 1,
+  "atlas_px": [
+    1024,
+    640
+  ],
+  "native_axes": "head +X, back +Z",
+  "animation_clips": 0
+}

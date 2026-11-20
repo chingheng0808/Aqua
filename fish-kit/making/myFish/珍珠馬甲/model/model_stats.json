@@ -1,0 +1,26 @@
+{
+  "species": "Trichopodus leerii",
+  "length_m": 0.12,
+  "bounds_m": [
+    0.015985889360308647,
+    0.05888935923576355,
+    0.11999999731779099
+  ],
+  "vertices": 2545,
+  "triangles": 4757,
+  "parts": {
+    "0": 1176,
+    "1": 96,
+    "2": 162,
+    "3": 149,
+    "4": 132,
+    "5": 492,
+    "6": 338
+  },
+  "texture_px": [
+    1774,
+    887
+  ],
+  "shader": "Aquarium/Fish Swim",
+  "animation": "shared procedural FishAnimation; no baked clips"
+}

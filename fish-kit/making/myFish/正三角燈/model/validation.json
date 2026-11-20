@@ -1,0 +1,93 @@
+{
+  "blend": {
+    "pass": true,
+    "dimensions_m": [
+      0.03999999910593033,
+      0.00657319650053978,
+      0.020123017951846123
+    ],
+    "triangles": 5780,
+    "vertices": 2963,
+    "images": [
+      {
+        "name": "harlequin_rasbora_atlas",
+        "size": [
+          1024,
+          640
+        ],
+        "packed": true
+      }
+    ],
+    "alpha_range": [
+      0.0,
+      1.0
+    ]
+  },
+  "glb": {
+    "pass": true,
+    "dimensions_m": [
+      0.03999999910593033,
+      0.00657319650053978,
+      0.020123017951846123
+    ],
+    "triangles": 5780,
+    "vertices": 2963,
+    "images": [
+      {
+        "name": "harlequin_rasbora_BaseColor",
+        "size": [
+          1024,
+          640
+        ],
+        "packed": true
+      }
+    ],
+    "alpha_range": [
+      0.0,
+      1.0
+    ],
+    "image_mime_types": [
+      "image/png"
+    ]
+  },
+  "fbx": {
+    "pass": true,
+    "dimensions_m": [
+      0.03999999910593033,
+      0.00657319650053978,
+      0.020123017951846123
+    ],
+    "triangles": 5780,
+    "vertices": 2963,
+    "images": [
+      {
+        "name": "harlequin_rasbora_atlas",
+        "size": [
+          1024,
+          640
+        ],
+        "packed": false
+      },
+      {
+        "name": "harlequin_rasbora_atlas.001",
+        "size": [
+          1024,
+          640
+        ],
+        "packed": false
+      },
+      {
+        "name": "harlequin_rasbora_atlas.002",
+        "size": [
+          1024,
+          640
+        ],
+        "packed": false
+      }
+    ],
+    "alpha_range": [
+      0.0,
+      1.0
+    ]
+  }
+}

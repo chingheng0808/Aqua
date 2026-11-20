@@ -1,0 +1,26 @@
+{
+  "species": "Paracheirodon innesi",
+  "length_m": 0.035,
+  "bounds_m": [
+    0.004698344971984625,
+    0.011626474559307098,
+    0.03500000014901161
+  ],
+  "vertices": 1901,
+  "triangles": 3385,
+  "parts": {
+    "0": 820,
+    "1": 137,
+    "2": 96,
+    "3": 204,
+    "4": 166,
+    "5": 140,
+    "6": 338
+  },
+  "texture_px": [
+    2172,
+    724
+  ],
+  "shader": "Aquarium/Fish Swim",
+  "animation": "shared procedural FishAnimation; no baked clips"
+}
