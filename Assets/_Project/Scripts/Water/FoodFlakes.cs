@@ -9,6 +9,7 @@ namespace Aquarium.Water
     /// 餵食的飼料（AQ-115）：薄片撒在水面，先漂浮並隨水面輕微漂移，之後吸飽水慢慢往下沉。
     /// 沉到底砂上停留一段時間後淡出（AQ-121），讓鼠魚有東西可以在底砂上吃；魚吃掉的薄片立即消失。
     /// 與懸浮微粒共用 <see cref="WaterParticleBatch"/> 與材質；固定容量的環狀緩衝區，撒飼料不配置記憶體。
+    /// 從飼料罐倒出的薄片（<see cref="EmitFalling"/>）先在空中受重力與空氣阻力落下，碰到水面才開始漂浮；空中的薄片魚吃不到。
     /// </summary>
     [RequireComponent(typeof(MeshFilter), typeof(MeshRenderer))]
     public sealed class FoodFlakes : MonoBehaviour
@@ -30,6 +31,8 @@ namespace Aquarium.Water
         [Min(1f)] [SerializeField] private float maxLifetime = 70f;
         [Tooltip("底砂高度場；留空時以水體底部為底")]
         [SerializeField] private SubstrateHeightfield substrate;
+        [Tooltip("空中薄片的空氣阻力（每秒衰減率）：薄片很輕，終端落速約 g ÷ 阻力（25 → 約 0.4 m/s，看得到飄落）")]
+        [Min(0f)] [SerializeField] private float airDrag = 25f;
         [SerializeField] private Color tint = new Color(0.62f, 0.38f, 0.18f);
         [Range(0f, 1f)] [SerializeField] private float opacity = 0.95f;
 
@@ -42,6 +45,9 @@ namespace Aquarium.Water
         [System.NonSerialized] private bool[] alive;
         /// <summary>沉到底砂時的年齡；還沒沉底為負值。</summary>
         [System.NonSerialized] private float[] restedAt;
+        /// <summary>還在空中落下的薄片與其速度（倒飼料）。</summary>
+        [System.NonSerialized] private bool[] airborne;
+        [System.NonSerialized] private Vector3[] velocities;
         private int next;
         private int emitted;
         private int eaten;
@@ -58,6 +64,24 @@ namespace Aquarium.Water
 
         /// <summary>累計被魚吃掉的薄片數（AQ-121）。</summary>
         public int EatenCount => eaten;
+
+        /// <summary>累計落到水面的薄片數（倒飼料）。</summary>
+        public int LandedCount { get; private set; }
+
+        /// <summary>薄片落到水面時通知（位置），可用來做水面漣漪。</summary>
+        public event System.Action<Vector3> Landed;
+
+        /// <summary>目前還在空中的薄片數，驗證用。</summary>
+        public int AirborneCount
+        {
+            get
+            {
+                if (airborne == null) return 0;
+                var n = 0;
+                for (var i = 0; i < airborne.Length; i++) if (alive[i] && airborne[i]) n++;
+                return n;
+            }
+        }
 
         /// <summary>容量（同時存在的薄片上限），魚群據此配置飼料位置的緩衝區。</summary>
         public int Capacity => positions != null ? positions.Length : Mathf.Clamp(capacity, 16, 256);
@@ -107,7 +131,7 @@ namespace Aquarium.Water
             var n = 0;
             for (var i = 0; i < positions.Length && n < points.Length && n < slots.Length; i++)
             {
-                if (!alive[i]) continue;
+                if (!alive[i] || airborne[i]) continue; // 空中的薄片還吃不到
                 var state = restedAt[i] >= 0f ? 2f : ages[i] > floats[i] ? 1f : 0f;
                 points[n] = new float4(positions[i], state);
                 slots[n] = i;
@@ -151,6 +175,8 @@ namespace Aquarium.Water
             diameters = new float[count];
             alive = new bool[count];
             restedAt = new float[count];
+            airborne = new bool[count];
+            velocities = new Vector3[count];
             batch = new WaterParticleBatch(gameObject, count, material);
         }
 
@@ -173,8 +199,35 @@ namespace Aquarium.Water
                 diameters[i] = Mathf.Lerp(diameterRange.x, Mathf.Max(diameterRange.x, diameterRange.y), Next());
                 alive[i] = true;
                 restedAt[i] = -1f;
+                airborne[i] = false;
                 emitted++;
             }
+        }
+
+        /// <summary>
+        /// 從空中的 origin（飼料罐口）倒出 count 片，初速 velocity 加上 jitter 範圍的隨機擾動；落到水面後才開始漂浮與下沉。
+        /// 回傳實際倒出的片數。
+        /// </summary>
+        public int EmitFalling(Vector3 origin, Vector3 velocity, int count, float jitter = 0.06f)
+        {
+            if (positions == null) Initialize();
+            if (positions == null || count <= 0) return 0;
+            for (var n = 0; n < count; n++)
+            {
+                var i = next;
+                next = (next + 1) % positions.Length;
+                positions[i] = origin + new Vector3(Next() - 0.5f, Next() - 0.5f, Next() - 0.5f) * 0.006f;
+                velocities[i] = velocity + new Vector3(Next() - 0.5f, (Next() - 0.5f) * 0.5f, Next() - 0.5f) * (2f * jitter);
+                drift[i] = Vector3.zero;
+                ages[i] = 0f;
+                floats[i] = Mathf.Lerp(floatTime.x, Mathf.Max(floatTime.x, floatTime.y), Next());
+                diameters[i] = Mathf.Lerp(diameterRange.x, Mathf.Max(diameterRange.x, diameterRange.y), Next());
+                alive[i] = true;
+                restedAt[i] = -1f;
+                airborne[i] = true;
+                emitted++;
+            }
+            return count;
         }
 
         private float FloorAt(Vector3 position, bool hasBounds, Bounds water)
@@ -207,6 +260,30 @@ namespace Aquarium.Water
                 if (!alive[i])
                 {
                     batch.Set(i, positions[i], 0f, Color.clear);
+                    continue;
+                }
+                if (airborne[i])
+                {
+                    // 空中：重力 + 空氣阻力；碰到水面就停在水面上，保留一點水平速度當漂移，從此開始計算漂浮時間。
+                    velocities[i] += Physics.gravity * dt;
+                    velocities[i] *= Mathf.Exp(-airDrag * dt);
+                    positions[i] += velocities[i] * dt;
+                    var surface = hasBounds ? water.max.y - 0.002f : float.NegativeInfinity;
+                    if (!hasBounds || positions[i].y <= surface)
+                    {
+                        if (hasBounds)
+                        {
+                            positions[i] = new Vector3(Mathf.Clamp(positions[i].x, water.min.x, water.max.x), surface,
+                                Mathf.Clamp(positions[i].z, water.min.z, water.max.z));
+                        }
+                        drift[i] = new Vector3(velocities[i].x, 0f, velocities[i].z) * 0.08f + new Vector3(Next() - 0.5f, 0f, Next() - 0.5f) * 0.006f;
+                        airborne[i] = false;
+                        ages[i] = 0f;
+                        LandedCount++;
+                        Landed?.Invoke(positions[i]);
+                    }
+                    bounds.Encapsulate(positions[i]);
+                    batch.Set(i, positions[i], diameters[i], new Color(tint.r, tint.g, tint.b, opacity));
                     continue;
                 }
                 ages[i] += dt;

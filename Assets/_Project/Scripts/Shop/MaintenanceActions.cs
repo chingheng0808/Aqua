@@ -17,12 +17,16 @@ namespace Aquarium.Shop
         [SerializeField] private AquariumGame game;
         [SerializeField] private WaterQuality quality;
         [SerializeField] private FoodFlakes flakes;
+        [Tooltip("倒飼料的動作；留空時飼料直接出現在水面")]
+        [SerializeField] private FishFoodPourer pourer;
         [Tooltip("每次換水的比例")]
         [Range(0.05f, 0.9f)] [SerializeField] private float waterChangeFraction = 0.3f;
         [Tooltip("每餵一份撒下的飼料片數")]
         [Range(4, 64)] [SerializeField] private int flakesPerPortion = 20;
 
         public float WaterChangeFraction => waterChangeFraction;
+
+        public void SetPourer(FishFoodPourer foodPourer) => pourer = foodPourer;
         public WaterQuality Quality => quality;
 
         public void Configure(AquariumGame aquariumGame, WaterQuality waterQuality, FoodFlakes foodFlakes)
@@ -43,8 +47,12 @@ namespace Aquarium.Shop
                 case ConsumableKind.FishFood:
                     quality.Feed(strength);
                     if (flakes != null && TryGetTankCenter(out var center))
-                        flakes.Emit(center, Mathf.Max(1, Mathf.RoundToInt(flakesPerPortion * strength)));
-                    return "餵食：魚吃飽了（餵太多會讓水變混濁）";
+                    {
+                        var count = Mathf.Max(1, Mathf.RoundToInt(flakesPerPortion * strength));
+                        if (pourer != null) pourer.Pour(center, count);
+                        else flakes.Emit(center, count);
+                    }
+                    return "餵食：倒下飼料，魚會游過來吃（餵太多會讓水變混濁）";
                 case ConsumableKind.ActivatedCarbon:
                     quality.AddCarbon(strength);
                     return $"放入活性碳：之後約 {96f * strength / 24f:F1} 天持續吸附單寧";
@@ -70,7 +78,7 @@ namespace Aquarium.Shop
             return "刷玻璃：藻斑與藻膜清除";
         }
 
-        /// <summary>飼料撒在缸的前半部中央附近（從正面看得到）。</summary>
+        /// <summary>飼料撒在靠前玻璃的水面（從正面看得到，倒飼料的罐子也在燈具前方，不會穿進燈具）。</summary>
         private static bool TryGetTankCenter(out Vector3 center)
         {
             if (!WaterBody.TryGetActive(out var water))
@@ -78,7 +86,7 @@ namespace Aquarium.Shop
                 center = default;
                 return false;
             }
-            center = new Vector3(water.center.x + water.extents.x * 0.15f, water.max.y, water.center.z - water.extents.z * 0.3f);
+            center = new Vector3(water.center.x + water.extents.x * 0.15f, water.max.y, Mathf.Min(water.center.z, water.min.z + 0.05f));
             return true;
         }
     }

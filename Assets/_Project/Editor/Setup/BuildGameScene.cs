@@ -223,6 +223,8 @@ namespace Aquarium.Editor.Setup
             AddFishStudio.Install(shop, document, game);
             // 缸櫃正面的定時燈具開關。
             AddLightSwitch.Install(shop.scene, dayCycle, Object.FindAnyObjectByType<Aquarium.Tank.TankDimensions>(), document.panelSettings);
+            // 倒飼料的飼料罐：維護面板的「餵食」改為倒飼料動作，魚群會游過來吃。
+            AddFoodPourer.Install(shop.scene, flakes, school, maintenance, Object.FindAnyObjectByType<Aquarium.Tank.TankDimensions>());
 
             Debug.Log("[AQ-110] 水質模型已加入（" + WaterQualityProfilePath + "）。");
             Debug.Log("[AQ-108] Build Game Scene：遊戲狀態與商店 UI 已建立；Play 後按 B 開啟商店。");

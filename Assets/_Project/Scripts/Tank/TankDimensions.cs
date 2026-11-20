@@ -51,6 +51,8 @@ namespace Aquarium.Tank
         public static TankDimensions Active { get; private set; }
 
         public Vector3 OuterSize => outerSize;
+        /// <summary>燈具外殼（可能為 null）；倒飼料的罐子據此留在燈具下方。</summary>
+        public Transform Fixture => fixture;
         public float GlassThickness => glassThickness;
         /// <summary>缸內淨尺寸（寬、高、深）：左右與前後扣兩片玻璃、高度扣底面玻璃。</summary>
         public Vector3 InnerSize => new Vector3(outerSize.x - glassThickness * 2f, outerSize.y - glassThickness, outerSize.z - glassThickness * 2f);

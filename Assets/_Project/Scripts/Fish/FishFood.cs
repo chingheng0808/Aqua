@@ -24,6 +24,11 @@ namespace Aquarium.Fish
         public float Capacity;
         /// <summary>飽足度每秒下降的量。</summary>
         public float DigestRate;
+        /// <summary>開飯訊號（倒飼料）：還沒吃飽的中上層魚游到這一點下方等飼料落水。</summary>
+        public float3 CallPoint;
+        public bool CallActive;
+        /// <summary>開飯訊號時離落點較遠的魚用這個興奮程度衝過去（≥ 0.3 會連續衝刺），接近後回到 <see cref="Excitement"/>。</summary>
+        public float CallExcitement;
 
         public bool Valid => Count > 0 && Points.IsCreated && Slots.IsCreated;
     }

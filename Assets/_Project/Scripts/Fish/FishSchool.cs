@@ -171,6 +171,10 @@ namespace Aquarium.Fish
         [Tooltip("每條魚一餐最多吃幾片；吃飽後要消化一段時間才會再追飼料。一份飼料約 20 片，示範缸 19 條魚：" +
                  "一片時中上層的魚吃不完，剩下的沉到底砂給鼠魚")]
         [Min(1f)] [SerializeField] private float feedCapacity = 1f;
+        [Tooltip("開飯訊號（倒飼料）期間察覺飼料的距離（公尺）：涵蓋整個魚缸，對面的魚也會游過來")]
+        [Min(0f)] [SerializeField] private float feedCallRadius = 1.5f;
+        [Tooltip("開飯訊號時離落點較遠的魚衝過去的興奮程度（0.3 以上為連續衝刺）；接近落點後回到 feedExcitement")]
+        [Range(0f, 1f)] [SerializeField] private float feedCallExcitement = 0.4f;
         [Tooltip("消化一片飼料所需的秒數")]
         [Min(1f)] [SerializeField] private float digestSeconds = 120f;
 
@@ -587,6 +591,8 @@ namespace Aquarium.Fish
         private void BeginSimulation(float deltaTime)
         {
             lastDeltaTime = deltaTime;
+            // 開飯訊號以模擬時間倒數（遊戲暫停或加速時跟著變）。
+            feedCallRemaining = Mathf.Max(0f, feedCallRemaining - deltaTime);
             EnsureBuffers();
             CompletePending();
             // 主執行緒每幀唯一的逐魚工作：確認魚還在，以及 Profile 是否換過或被修改過。
@@ -681,11 +687,14 @@ namespace Aquarium.Fish
                         Points = foodPoints,
                         Slots = foodSlots,
                         Count = foodCount,
-                        DetectRadius = feedDetectRadius,
+                        DetectRadius = feedCallRemaining > 0f ? Mathf.Max(feedDetectRadius, feedCallRadius) : feedDetectRadius,
                         EatDistance = feedEatDistance,
                         Excitement = feedExcitement,
                         Capacity = feedCapacity,
                         DigestRate = 1f / digestSeconds,
+                        CallActive = feedCallRemaining > 0f,
+                        CallPoint = feedCallPoint,
+                        CallExcitement = feedCallExcitement,
                     },
                     Eaten = eaten,
                     Count = count,
@@ -789,6 +798,22 @@ namespace Aquarium.Fish
         }
 
         /// <summary>第 index 條魚的底棲行為（AQ-98）：目前狀態與翻土、吸附缸壁、上浮換氣的累計次數。驗證用。</summary>
+        [System.NonSerialized] private float feedCallRemaining;
+        [System.NonSerialized] private Vector3 feedCallPoint;
+
+        /// <summary>開飯訊號是否還有效（驗證用）。</summary>
+        public bool FeedCallActive => feedCallRemaining > 0f;
+
+        /// <summary>
+        /// 開飯訊號（倒飼料）：seconds 秒內，還沒吃飽的中上層魚會游到 point 下方等飼料，並從整缸察覺飼料。
+        /// 以模擬時間倒數（暫停或加速時跟著遊戲時間）。
+        /// </summary>
+        public void CallToFood(Vector3 point, float seconds)
+        {
+            feedCallPoint = point;
+            feedCallRemaining = Mathf.Max(feedCallRemaining, seconds);
+        }
+
         /// <summary>飼料（AQ-121）；null = 不進食。</summary>
         public Water.FoodFlakes Food
         {

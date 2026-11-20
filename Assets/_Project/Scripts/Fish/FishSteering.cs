@@ -522,8 +522,9 @@ namespace Aquarium.Fish
                     neighborIndices, neighborSqrDistances, offset, NeighborStride)
                 : FindNeighbors(i, count, positions, parameters, neighborIndices, neighborSqrDistances, offset, NeighborStride);
             neighborCounts[i] = neighborCount;
-            direction += Schooling(i, positions, forwards, speeds, p, position, nav.StartleLevel,
-                neighborIndices, neighborSqrDistances, offset, neighborCount, out var neighborSpeedLimit);
+            // 搶食與受驚一樣是整群朝同一方向加速：放寬鄰居的讓路限速，後排的魚才不會被前排卡住（Feed 已在上面更新 FeedLevel）。
+            direction += Schooling(i, positions, forwards, speeds, p, position, math.max(nav.StartleLevel, nav.FeedLevel),
+                neighborIndices, neighborSqrDistances, offset, neighborCount, out var neighborSpeedLimit, feeding ? FeedingSocialScale : 1f);
 
             if (nav.StartleLevel > 0f)
                 direction += FleeAlongWalls(nav.FleeDirection, position, min, max, p, nav.NoiseSeed) * (nav.StartleLevel * 3f);
@@ -641,6 +642,10 @@ namespace Aquarium.Fish
         private const float MidwaterFoodHeight = 0.06f;
         /// <summary>底棲魚只吃離底砂這個高度以內的飼料。</summary>
         private const float BottomFoodHeight = 0.04f;
+        /// <summary>開飯訊號：離落點超過這個水平距離就衝刺過去，接近後在落點下方等待。</summary>
+        private const float CallRushDistance = 0.15f;
+        /// <summary>搶食時對齊與聚集的強度比例：每條魚各自衝向食物，不被同伴原本的方向拉住（分離維持原樣，避免互撞）。</summary>
+        private const float FeedingSocialScale = 0.3f;
 
         /// <summary>
         /// 找最近、可吃的飼料片並把目標設在那裡（夾進可活動範圍）；到達就吃掉。回傳這一步是否在追飼料。
@@ -654,7 +659,8 @@ namespace Aquarium.Fish
             var wasFeeding = nav.FeedLevel > 0f;
             nav.FeedLevel = 0f;
             // 還能再吃下一整片才追：吃完一片後飽足度立刻開始消化，用「小於上限」會馬上又去追下一片。
-            var eligible = food.Valid && nav.StartleLevel < 0.3f && nav.Satiety + 1f <= food.Capacity + 1e-3f &&
+            var hungry = nav.StartleLevel < 0.3f && nav.Satiety + 1f <= food.Capacity + 1e-3f;
+            var eligible = food.Valid && hungry &&
                            (!p.BottomBehavior || nav.Behavior == FishBehavior.Glide || nav.Behavior == FishBehavior.Forage);
             var best = -1;
             var bestAim = float3.zero;
@@ -670,6 +676,17 @@ namespace Aquarium.Fish
                 bestDistance = distance;
                 best = f;
                 bestAim = aim;
+            }
+            if (best < 0 && food.CallActive && hungry && !p.BottomBehavior)
+            {
+                // 開飯訊號：附近還沒有可吃的飼料（還在空中或剛倒下）時，游到落點下方的淺層等待；底棲魚等飼料沉底。
+                var call = food.CallPoint;
+                call.y = math.min(call.y, max.y) - MidwaterFoodHeight * 0.5f;
+                nav.Target = math.clamp(call, min, max);
+                nav.TargetAge = 0f;
+                var away = math.length((nav.Target - position).xz);
+                nav.FeedLevel = away > CallRushDistance ? math.max(food.Excitement, food.CallExcitement) : food.Excitement;
+                return true;
             }
             if (best < 0)
             {
@@ -1077,7 +1094,7 @@ namespace Aquarium.Fish
             int i, NativeArray<float3> positions, NativeArray<float3> forwards, NativeArray<float> speeds,
             in FishSteeringParams p, float3 position, float startleLevel,
             NativeArray<int> neighborIndices, NativeArray<float> neighborSqrDistances, int offset, int neighborCount,
-            out float speedLimit)
+            out float speedLimit, float socialScale = 1f)
         {
             speedLimit = float.PositiveInfinity;
             if (neighborCount == 0) return float3.zero;
@@ -1136,9 +1153,9 @@ namespace Aquarium.Fish
             // 聚集以分離半徑為尺度：質心在兩倍分離半徑外就全力靠攏。
             // 原本以感知半徑為尺度，質心只差幾公分時拉力近乎為零，魚群聚不起來。
             return separation * (p.SeparationWeight * (1f + 3.05f * tightness))
-                + math.normalizesafe(alignment) * (p.AlignmentWeight * tightness * 1.5f)
+                + math.normalizesafe(alignment) * (p.AlignmentWeight * tightness * 1.5f * socialScale)
                 + ClampLength((center - position) / math.max(p.SeparationRadius * 2f, 1e-4f), 1f)
-                    * (p.CohesionWeight * tightness);
+                    * (p.CohesionWeight * tightness * socialScale);
         }
 
         /// <summary>
