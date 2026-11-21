@@ -202,7 +202,18 @@ namespace Aquarium.Wallpaper
 
         public static string HelperPath => Application.isEditor
             ? Path.GetFullPath(Path.Combine(Application.dataPath, "../Native/macOS/MyAquaWallpaper/dist/MyAquaWallpaper.app"))
-            : Path.GetFullPath(Path.Combine(Application.dataPath, "../../Helpers/MyAquaWallpaper.app"));
+            : Path.Combine(PlayerBundlePath(Application.dataPath), "Contents/Helpers/MyAquaWallpaper.app");
+
+        /// <summary>
+        /// 由 dataPath 往上找到 .app 套件。macOS Player 的 dataPath 是「MyAqua.app/Contents」，
+        /// 不能用固定的相對層數（先前的 ../../Helpers 會跑到 .app 外面，找不到 helper）。
+        /// </summary>
+        internal static string PlayerBundlePath(string dataPath)
+        {
+            for (var dir = new DirectoryInfo(Path.GetFullPath(dataPath)); dir != null; dir = dir.Parent)
+                if (dir.Name.EndsWith(".app", StringComparison.OrdinalIgnoreCase)) return dir.FullName;
+            return Path.GetFullPath(Path.Combine(dataPath, ".."));
+        }
 
         private static void LaunchHelper()
         {
