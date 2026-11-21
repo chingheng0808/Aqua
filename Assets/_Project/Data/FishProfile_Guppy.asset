@@ -24,6 +24,7 @@ MonoBehaviour:
   burstIntervalMax: 2.5
   dragCoefficient: 1.2
   maxTurnRate: 100
+  turnRampSeconds: 0
   turnBendGain: 0.00004
   maxTurnBend: 0.004
   turnBendDamping: 6
@@ -61,7 +62,7 @@ MonoBehaviour:
     description: Small livebearer (3-5 cm). Males have large colorful fan-shaped tails (red, blue, yellow or patterned) and spotted bodies; females are larger and grey-olive with short tails; swims near the surface.
     layer: 0
   variation:
-    size: 0.1
+    size: 0.15
     speed: 0.06
     hue: 18
     saturation: 0.15
@@ -83,3 +84,4 @@ MonoBehaviour:
   appearance: {fileID: 11400000, guid: d63585d4ef66d4f76be37bcfc3ec07e9, type: 2}
   mesh: {fileID: 4300000, guid: b924cd0c249a8441782c87c746295520, type: 2}
   material: {fileID: 2100000, guid: 52e5877ff24e643e397bdf1a9398b62e, type: 2}
+  meshLod: {fileID: 0}

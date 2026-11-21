@@ -24,6 +24,7 @@ MonoBehaviour:
   burstIntervalMax: 1.6
   dragCoefficient: 1.4
   maxTurnRate: 140
+  turnRampSeconds: 0
   turnBendGain: 0.000027999999
   maxTurnBend: 0.0025
   turnBendDamping: 6
@@ -61,7 +62,7 @@ MonoBehaviour:
     description: 'Trigonostigma heteromorpha: copper-orange deep-bodied 4 cm schooling rasbora with a broad black triangular wedge tapering to the tail.'
     layer: 0
   variation:
-    size: 0.04
+    size: 0.15
     speed: 0.05
     hue: 2
     saturation: 0.06
@@ -83,3 +84,4 @@ MonoBehaviour:
   appearance: {fileID: 11400000, guid: 4411caadee0d442c79d2a323fb2b770b, type: 2}
   mesh: {fileID: 4300000, guid: 9960d2eff9e7e43f48b52800093e60e3, type: 2}
   material: {fileID: 2100000, guid: 0e4b7277388d6435e9c494676c528404, type: 2}
+  meshLod: {fileID: 0}

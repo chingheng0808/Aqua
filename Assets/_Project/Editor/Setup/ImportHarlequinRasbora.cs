@@ -117,7 +117,7 @@ namespace Aquarium.Editor.Setup
             Float(settings, "bodyHalfHeight", 0.26f); Float(settings, "tailReach", 0.55f);
             settings.FindProperty("minGroupSize").intValue = 6;
             settings.FindProperty("activityZone").enumValueIndex = (int)FishZone.Middle;
-            Float(settings, "variation.fin", 0.02f); Float(settings, "variation.size", 0.04f);
+            Float(settings, "variation.fin", 0.02f); Float(settings, "variation.size", 0.15f);
             Float(settings, "variation.hue", 2f);
             settings.FindProperty("bottomBehavior").boolValue = false;
             settings.ApplyModifiedPropertiesWithoutUndo();

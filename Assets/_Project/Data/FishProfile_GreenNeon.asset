@@ -24,6 +24,7 @@ MonoBehaviour:
   burstIntervalMax: 1.4
   dragCoefficient: 1.4
   maxTurnRate: 150
+  turnRampSeconds: 0
   turnBendGain: 0.000027999999
   maxTurnBend: 0.0028
   turnBendDamping: 6
@@ -61,7 +62,7 @@ MonoBehaviour:
     description: Very small slender tetra (about 2.5-3 cm) with a wide iridescent blue-green stripe running the full length from the eye to the base of the tail; red only on the lower rear belly; olive back; swims in very tight large schools.
     layer: 0
   variation:
-    size: 0.06
+    size: 0.15
     speed: 0.05
     hue: 4
     saturation: 0.06
@@ -79,6 +80,8 @@ MonoBehaviour:
   wanderYawRange: 0
   wanderPitchRange: 0
   wanderFrequency: 0.15
+  animation: {fileID: 0}
   appearance: {fileID: 11400000, guid: a1f3b81c71547454bb7e060d8dc29fd8, type: 2}
   mesh: {fileID: 4300000, guid: 14283573f95aa4b1085a7a8b7ef04eac, type: 2}
   material: {fileID: 2100000, guid: 3acba9a5ad0d44de6aca496b3d335a48, type: 2}
+  meshLod: {fileID: 0}

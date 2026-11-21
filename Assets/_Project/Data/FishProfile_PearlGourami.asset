@@ -62,7 +62,7 @@ MonoBehaviour:
     description: 'Trichopodus leerii: pearl-spotted silver olive deep body, black lateral line, orange throat and two long filamentous pelvic feelers.'
     layer: 0
   variation:
-    size: 0.07
+    size: 0.15
     speed: 0.05
     hue: 4
     saturation: 0.06

@@ -117,7 +117,7 @@ namespace Aquarium.Editor.Setup
                 // 燈科魚：個體間差異小，主要是體長與藍帶的亮度。
                 Variation = new FishVariation
                 {
-                    size = 0.07f, speed = 0.05f, hue = 4f, saturation = 0.06f, value = 0.08f,
+                    size = 0.15f, speed = 0.05f, hue = 4f, saturation = 0.06f, value = 0.08f,
                     patternShift = 0.03f, patternWidth = 0.08f, fin = 0.06f, clampSigmas = 2.5f, individualSpots = false,
                 },
                 TaxonGroup = "fish.tetra.small",
@@ -166,7 +166,7 @@ namespace Aquarium.Editor.Setup
                 // 孔雀魚：人工選育，體色與尾鰭的個體差異最大。
                 Variation = new FishVariation
                 {
-                    size = 0.10f, speed = 0.06f, hue = 18f, saturation = 0.15f, value = 0.12f,
+                    size = 0.15f, speed = 0.06f, hue = 18f, saturation = 0.15f, value = 0.12f,
                     patternShift = 0.06f, patternWidth = 0.15f, fin = 0.18f, clampSigmas = 2.5f, individualSpots = true,
                 },
                 TaxonGroup = "fish.livebearer",
@@ -201,7 +201,7 @@ namespace Aquarium.Editor.Setup
                 // 鼠魚：斑點排列每條不同，體色深淺中等差異。
                 Variation = new FishVariation
                 {
-                    size = 0.08f, speed = 0.05f, hue = 4f, saturation = 0.08f, value = 0.10f,
+                    size = 0.15f, speed = 0.05f, hue = 4f, saturation = 0.08f, value = 0.10f,
                     patternShift = 0.04f, patternWidth = 0.10f, fin = 0.06f, clampSigmas = 2.5f, individualSpots = true,
                 },
                 TaxonGroup = "fish.catfish.bottom",
@@ -242,7 +242,7 @@ namespace Aquarium.Editor.Setup
                 // 綠蓮燈：與燈科魚同屬，個體差異同樣小。
                 Variation = new FishVariation
                 {
-                    size = 0.06f, speed = 0.05f, hue = 4f, saturation = 0.06f, value = 0.08f,
+                    size = 0.15f, speed = 0.05f, hue = 4f, saturation = 0.06f, value = 0.08f,
                     patternShift = 0.03f, patternWidth = 0.08f, fin = 0.05f, clampSigmas = 2.5f, individualSpots = false,
                 },
                 TaxonGroup = "fish.tetra.small",

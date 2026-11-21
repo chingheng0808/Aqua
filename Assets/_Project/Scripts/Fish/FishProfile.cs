@@ -39,7 +39,7 @@ namespace Aquarium.Fish
 
         public static FishVariation Default => new FishVariation
         {
-            size = 0.06f, speed = 0.05f, hue = 3f, saturation = 0.06f, value = 0.06f,
+            size = 0.15f, speed = 0.05f, hue = 3f, saturation = 0.06f, value = 0.06f,
             patternShift = 0.03f, patternWidth = 0.08f, fin = 0.08f, clampSigmas = 2.5f, individualSpots = true,
         };
 
