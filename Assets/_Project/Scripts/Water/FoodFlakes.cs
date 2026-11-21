@@ -16,11 +16,12 @@ namespace Aquarium.Water
     {
         [SerializeField] private Material material;
         [Range(16, 256)] [SerializeField] private int capacity = 96;
-        [SerializeField] private Vector2 diameterRange = new Vector2(0.002f, 0.0045f);
+        [Tooltip("薄片直徑範圍（公尺）：真實的薄片飼料約 4～7 mm，太小從正面看不出來")]
+        [SerializeField] private Vector2 diameterRange = new Vector2(0.004f, 0.007f);
         [Tooltip("撒在水面上的範圍半徑（公尺）")]
         [Min(0.005f)] [SerializeField] private float spread = 0.04f;
-        [Tooltip("在水面漂浮的時間範圍（秒）")]
-        [SerializeField] private Vector2 floatTime = new Vector2(3f, 7f);
+        [Tooltip("在水面漂浮的時間範圍（秒）：薄片飼料會漂一陣子，魚游上來吃；吃不完的才吸水下沉給底棲魚")]
+        [SerializeField] private Vector2 floatTime = new Vector2(20f, 40f);
         [Tooltip("下沉速度（公尺／秒）")]
         [Min(0f)] [SerializeField] private float sinkSpeed = 0.012f;
         [Tooltip("沉到底砂後停留多久才開始淡出（秒）")]
@@ -97,6 +98,9 @@ namespace Aquarium.Water
                 return n;
             }
         }
+
+        /// <summary>換成飼料專用材質（Aquarium/Food Flakes，在水面之後繪製）；編輯時設定，執行中不重建網格。</summary>
+        public void SetMaterial(Material flakeMaterial) => material = flakeMaterial;
 
         public void Configure(Material particleMaterial, SubstrateHeightfield heightfield = null)
         {
@@ -276,7 +280,8 @@ namespace Aquarium.Water
                             positions[i] = new Vector3(Mathf.Clamp(positions[i].x, water.min.x, water.max.x), surface,
                                 Mathf.Clamp(positions[i].z, water.min.z, water.max.z));
                         }
-                        drift[i] = new Vector3(velocities[i].x, 0f, velocities[i].z) * 0.08f + new Vector3(Next() - 0.5f, 0f, Next() - 0.5f) * 0.006f;
+                        // 落水後各自朝隨機方向慢慢漂開（約 1 cm/s），倒在同一點的飼料才不會一直擠成一團。
+                        drift[i] = new Vector3(velocities[i].x, 0f, velocities[i].z) * 0.08f + new Vector3(Next() - 0.5f, 0f, Next() - 0.5f) * 0.02f;
                         airborne[i] = false;
                         ages[i] = 0f;
                         LandedCount++;

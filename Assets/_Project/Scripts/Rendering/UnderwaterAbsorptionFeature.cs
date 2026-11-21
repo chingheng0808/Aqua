@@ -47,6 +47,7 @@ namespace Aquarium.Rendering
         private WaterSurfacePass surfacePass;
         private WaterParticlesPass particlesPass;
         private WaterParticlesPass shaftsPass;
+        private WaterParticlesPass foodPass;
 
         internal Shader Shader
         {
@@ -86,6 +87,7 @@ namespace Aquarium.Rendering
             surfacePass = new WaterSurfacePass { renderPassEvent = injectionPoint };
             particlesPass = new WaterParticlesPass("AquaWaterParticles", "Aquarium Water Particles") { renderPassEvent = injectionPoint };
             shaftsPass = new WaterParticlesPass("AquaLightShafts", "Aquarium Light Shafts") { renderPassEvent = injectionPoint };
+            foodPass = new WaterParticlesPass("AquaFoodFlakes", "Aquarium Food Flakes") { renderPassEvent = injectionPoint };
         }
 
         public override void AddRenderPasses(ScriptableRenderer renderer, ref RenderingData renderingData)
@@ -97,8 +99,10 @@ namespace Aquarium.Rendering
             // 光柱是疊加式，先畫；半透明微粒在其上。
             renderer.EnqueuePass(shaftsPass);
             renderer.EnqueuePass(particlesPass);
-            // 同一個插入點依加入順序執行：水面最後畫，取到的場景色已含水色與光束。
+            // 同一個插入點依加入順序執行：水面在微粒之後畫，取到的場景色已含水色與光束。
             renderer.EnqueuePass(surfacePass);
+            // 飼料漂在水面下 2 mm：水面以 Blend One Zero 覆寫顏色，必須在水面之後畫才看得到。
+            renderer.EnqueuePass(foodPass);
         }
 
         protected override void Dispose(bool disposing)

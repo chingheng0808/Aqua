@@ -17,6 +17,7 @@ namespace Aquarium.Editor.Setup
     {
         private const string MaterialFolder = "Assets/_Project/Art/Materials/";
         private const string ObjectName = "FishFoodPourer";
+        private const string FlakeMaterialPath = MaterialFolder + "FoodFlakes.mat";
 
         [MenuItem("Aquarium/Setup/Add Food Pourer to Game Scene")]
         public static void Run()
@@ -67,6 +68,21 @@ namespace Aquarium.Editor.Setup
             Part(can, "Bottom", new Vector3(0f, -0.083f, 0f), new Vector3(0.046f, 0.002f, 0.046f), lid);
             Part(can, "Opening", new Vector3(0f, 0.0003f, 0f), new Vector3(0.026f, 0.0006f, 0.026f), Material("FoodCan_Opening", new Color(0.05f, 0.04f, 0.03f), 0.2f, 0f));
             can.gameObject.SetActive(false);
+
+            // 飼料片改用專用材質（在水面之後繪製，否則漂在水面的飼料會被水面蓋掉），並設定看得出來的大小。
+            var flakeMaterial = AssetDatabase.LoadAssetAtPath<Material>(FlakeMaterialPath);
+            if (flakeMaterial == null)
+            {
+                flakeMaterial = new Material(Shader.Find("Aquarium/Food Flakes")) { name = "FoodFlakes" };
+                AssetDatabase.CreateAsset(flakeMaterial, FlakeMaterialPath);
+                AssetDatabase.SaveAssetIfDirty(flakeMaterial);
+            }
+            flakes.SetMaterial(flakeMaterial);
+            var flakeSettings = new SerializedObject(flakes);
+            flakeSettings.FindProperty("diameterRange").vector2Value = new Vector2(0.004f, 0.007f);
+            flakeSettings.FindProperty("floatTime").vector2Value = new Vector2(20f, 40f);
+            flakeSettings.ApplyModifiedPropertiesWithoutUndo();
+            EditorUtility.SetDirty(flakes);
 
             var pourer = go.AddComponent<FishFoodPourer>();
             pourer.Configure(flakes, school, can, tank);
