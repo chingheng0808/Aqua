@@ -12,17 +12,18 @@ namespace Aquarium.Wallpaper
             if (parent == null) return;
             parent.Q("desktop-wallpaper-settings")?.RemoveFromHierarchy();
             var foldout = new Foldout { name = "desktop-wallpaper-settings", text = "桌面動態背景", value = false };
+            foldout.AddToClassList("wallpaper-settings");
             parent.Add(foldout);
             if (!WallpaperController.Supported)
             {
-                foldout.Add(new Label("桌面背景目前支援 macOS 13 以上版本。Windows 將於未來提供。"));
+                foldout.Add(Note("桌面背景目前支援 macOS 13 以上版本。Windows 將於未來提供。"));
                 return;
             }
             var controller = WallpaperController.Get();
             if (controller == null) return;
             var draft = controller.Settings.Clone();
             var observedSettings = controller.Settings;
-            var scroll = new ScrollView { style = { maxHeight = 350, minHeight = 120 } };
+            var scroll = new VisualElement();
             foldout.Add(scroll);
             AddToggle(scroll, "啟用桌面背景", draft.enabled, value => draft.enabled = value);
             var screenIds = new List<string>();
@@ -48,7 +49,7 @@ namespace Aquarium.Wallpaper
                 if (index >= 0 && index < screenIds.Count) draft.screens = screenIds[index];
             });
             scroll.Add(screen);
-            scroll.Add(new Button(controller.ReadDisplays) { text = "讀取螢幕清單" });
+            scroll.Add(ActionButton("讀取螢幕清單", controller.ReadDisplays));
             AddChoice(scroll, "畫質", new[] { "低", "中", "高", "自動" }, new[] { "low", "medium", "high", "auto" }, draft.quality, value => draft.quality = value);
             AddChoice(scroll, "FPS 上限", new[] { "15", "24", "30", "60" }, new[] { "15", "24", "30", "60" }, draft.fps.ToString(), value => draft.fps = int.Parse(value));
             var volume = new Slider("環境音量", 0, 1) { value = (float)draft.volume };
@@ -62,19 +63,17 @@ namespace Aquarium.Wallpaper
             AddToggle(scroll, "登入時自動啟動", draft.startAtLogin, value => draft.startAtLogin = value);
             var tap = new Toggle("空白桌面單擊敲魚缸") { value = draft.tapEnabled };
             scroll.Add(tap);
-            scroll.Add(new Label("只觀察左鍵按下／放開的位置，以及有無左鍵拖曳；不讀取拖曳座標、不攔截操作、不讀鍵盤、不記錄或上傳。需要輔助使用權限辨識桌面圖示，未授權時背景仍可使用。")
-                { style = { whiteSpace = WhiteSpace.Normal } });
+            scroll.Add(Note("只觀察左鍵按下／放開的位置，以及有無左鍵拖曳；不讀取拖曳座標、不攔截操作、不讀鍵盤、不記錄或上傳。需要輔助使用權限辨識桌面圖示，未授權時背景仍可使用。"));
             var consent = new VisualElement { style = { display = DisplayStyle.None } };
-            consent.Add(new Label("是否同意上述桌面點擊觀察？同意後按「套用桌面設定」啟用，可隨時一鍵關閉。")
-                { style = { whiteSpace = WhiteSpace.Normal } });
-            consent.Add(new Button(() =>
+            consent.Add(Note("是否同意上述桌面點擊觀察？同意後按「套用桌面設定」啟用，可隨時一鍵關閉。"));
+            consent.Add(ActionButton("同意並選取敲擊功能", () =>
             {
                 draft.tapConsentVersion = 2;
                 draft.tapEnabled = true;
                 tap.SetValueWithoutNotify(true);
                 consent.style.display = DisplayStyle.None;
-            }) { text = "同意並選取敲擊功能" });
-            consent.Add(new Button(() => { draft.tapEnabled = false; tap.SetValueWithoutNotify(false); consent.style.display = DisplayStyle.None; }) { text = "取消" });
+            }));
+            consent.Add(ActionButton("取消", () => { draft.tapEnabled = false; tap.SetValueWithoutNotify(false); consent.style.display = DisplayStyle.None; }));
             scroll.Add(consent);
             tap.RegisterValueChangedCallback(evt =>
             {
@@ -92,8 +91,8 @@ namespace Aquarium.Wallpaper
             tapVolume.RegisterValueChangedCallback(evt => draft.tapVolume = evt.newValue);
             scroll.Add(tapVolume);
             AddToggle(scroll, "敲擊時附近魚受驚", draft.startleEnabled, value => draft.startleEnabled = value);
-            scroll.Add(new Button(controller.CheckTapPermission) { text = "檢查桌面敲擊權限" });
-            scroll.Add(new Button(() =>
+            scroll.Add(ActionButton("檢查桌面敲擊權限", controller.CheckTapPermission));
+            scroll.Add(ActionButton("立即關閉桌面敲擊", () =>
             {
                 draft.tapEnabled = false;
                 tap.SetValueWithoutNotify(false);
@@ -101,15 +100,17 @@ namespace Aquarium.Wallpaper
                 var settings = controller.Settings.Clone();
                 settings.tapEnabled = false;
                 controller.Apply(settings);
-            }) { text = "立即關閉桌面敲擊" });
-            var status = new Label(controller.Status) { style = { whiteSpace = WhiteSpace.Normal } };
-            scroll.Add(new Label("背景不接收桌面操作；餵食、魚隻與造景仍在主程式調整。鎖定或睡眠時會暫停。") { style = { whiteSpace = WhiteSpace.Normal } });
+            }));
+            var status = new Label(controller.Status);
+            status.AddToClassList("wallpaper-status");
+            scroll.Add(Note("背景不接收桌面操作；餵食、魚隻與造景仍在主程式調整。鎖定或睡眠時會暫停。"));
             var apply = new Button(() =>
             {
                 try { controller.Apply(draft); }
                 catch (Exception) { status.text = "設定未套用，請確認選項。"; }
             }) { text = "套用桌面設定" };
             apply.AddToClassList("shop-buy");
+            apply.AddToClassList("wallpaper-apply");
             scroll.Add(apply);
             scroll.Add(status);
             void Refresh()
@@ -124,6 +125,21 @@ namespace Aquarium.Wallpaper
             }
             controller.Changed += Refresh;
             foldout.RegisterCallback<DetachFromPanelEvent>(_ => controller.Changed -= Refresh);
+        }
+
+        private static Label Note(string text)
+        {
+            var note = new Label(text);
+            note.AddToClassList("wallpaper-note");
+            return note;
+        }
+
+        private static Button ActionButton(string text, Action clicked)
+        {
+            var button = new Button(clicked) { text = text };
+            button.AddToClassList("shop-tab");
+            button.AddToClassList("wallpaper-button");
+            return button;
         }
 
         private static void AddToggle(VisualElement parent, string label, bool value, Action<bool> changed)
