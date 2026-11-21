@@ -806,8 +806,13 @@ namespace Aquarium.Fish
                         // 離開：先保持抬頭原地轉身背對玻璃（頭尾在任何偏航下水平伸出的距離都一樣），再往外游；
                         // 退回一般留白之內才恢復滑行，留白放大時不會被硬夾回。
                         SetAnchorTarget(ref nav);
-                        var facing = math.dot(new float3(forward.x, 0f, forward.z), nav.BehaviorHeading);
-                        if (facing > -0.5f)
+                        // 以正規化的水平方向判斷是否已轉離玻璃（超過 120°）：抬頭 60° 時水平分量只剩 0.5，
+                        // 未正規化的點積最多剛好 −0.5，航向漸近時永遠達不到門檻，魚會一直原地轉身（卡在吸附狀態）。
+                        // 轉身最多 ReleaseTurnSeconds 秒，之後直接往外游，避免任何原因轉不過去時永遠卡住。
+                        nav.BehaviorTime -= deltaTime;
+                        var flat = math.normalizesafe(new float3(forward.x, 0f, forward.z));
+                        var facing = math.dot(flat, nav.BehaviorHeading);
+                        if (facing > -0.5f && nav.BehaviorTime > 0f)
                         {
                             speedLimit = 0f;
                             overrideDirection = true;
@@ -928,9 +933,13 @@ namespace Aquarium.Fish
         }
 
         /// <summary>吸附缸壁的最後一段：錨點退到一般留白之內，離開玻璃後才恢復滑行。</summary>
+        /// <summary>吸附缸壁結束時原地轉身的時間上限（秒）。鼠魚 80°/s，轉 180° 約 2.3 秒。</summary>
+        private const float ReleaseTurnSeconds = 3f;
+
         private static void BeginClingRelease(ref FishNavState nav, in FishSteeringParams p, float3 position, in FishWaterVolume water)
         {
             nav.BehaviorPhase = 2;
+            nav.BehaviorTime = ReleaseTurnSeconds;
             var back = DistanceToGlass(position, nav.BehaviorHeading, water) - (p.BaseClearanceRadius + 0.01f);
             nav.BehaviorAnchor = position + nav.BehaviorHeading * math.min(0f, back);
         }
