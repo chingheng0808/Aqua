@@ -349,6 +349,7 @@ namespace Aquarium.Shop
             price.AddToClassList("shop-price");
             var buy = new Button { text = "購買" };
             buy.AddToClassList("shop-buy");
+            buy.AddToClassList("shop-primary");
             buy.clicked += () => RequestBuy(product);
             var reason = new Label();
             reason.AddToClassList("shop-reason");

@@ -66,6 +66,8 @@ namespace Aquarium.Reconstruction.UI
             Aquarium.UI.RuntimeFont.Apply(root);
 
             var open = MakeButton("照片重建", () => SetOpen(!IsOpen));
+            open.AddToClassList("aq-button-pill");
+            open.style.marginLeft = 0;
             open.style.position = Position.Absolute;
             open.style.left = 16;
             open.style.top = 16;
@@ -239,13 +241,10 @@ namespace Aquarium.Reconstruction.UI
         {
             var button = new Button(click) { text = text };
             button.style.marginLeft = 6;
-            button.style.paddingLeft = button.style.paddingRight = 12;
             button.style.height = 30;
-            if (primary)
-            {
-                button.style.backgroundColor = Accent;
-                button.style.color = new Color(0.05f, 0.1f, 0.1f);
-            }
+            // 外觀由共用主題 AquariumTokens.uss 的 aq-button 提供；不寫行內顏色，hover／停用狀態才會生效。
+            button.AddToClassList("aq-button");
+            if (primary) button.AddToClassList("aq-button-primary");
             return button;
         }
 

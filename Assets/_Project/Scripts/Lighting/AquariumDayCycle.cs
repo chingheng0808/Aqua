@@ -391,13 +391,13 @@ namespace Aquarium.Lighting
             clock.style.position = Position.Absolute;
             clock.style.left = 16;
             clock.style.bottom = 52;
-            clock.style.paddingLeft = clock.style.paddingRight = 10;
-            clock.style.paddingTop = clock.style.paddingBottom = 4;
-            clock.style.fontSize = 14;
-            clock.style.color = new Color(1f, 1f, 1f, 0.85f);
-            clock.style.backgroundColor = new Color(20f / 255f, 30f / 255f, 32f / 255f, 0.72f);
+            clock.style.paddingLeft = clock.style.paddingRight = 12;
+            clock.style.paddingTop = clock.style.paddingBottom = 5;
+            clock.style.fontSize = 13;
+            clock.style.color = new Color(238f / 255f, 242f / 255f, 240f / 255f, 0.8f);
+            clock.style.backgroundColor = new Color(16f / 255f, 20f / 255f, 22f / 255f, 1f);
             clock.style.borderTopLeftRadius = clock.style.borderTopRightRadius =
-                clock.style.borderBottomLeftRadius = clock.style.borderBottomRightRadius = 6;
+                clock.style.borderBottomLeftRadius = clock.style.borderBottomRightRadius = 14;
             clockDocument.rootVisualElement.pickingMode = PickingMode.Ignore;
             clockDocument.rootVisualElement.Add(clock);
         }

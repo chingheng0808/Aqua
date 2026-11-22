@@ -1,0 +1,172 @@
+/* 共用設計 token 與基礎控制項樣式：由 AquariumRuntimeTheme.tss 匯入，所有執行期 UI 共用。
+   專案是線性色彩空間，UI 的半透明在線性空間混合：低透明度的白色在畫面上會亮好幾倍
+   （4.5% 白看起來約 23% 灰）。UI 又在 HDR 畫面上合成，燈具與受光的水草亮度遠超過 1，
+   面板只要透 1% 就會透出後方的缸。所以面板一律不透明、疊加色的透明度刻意很低，
+   文字層級用不透明的灰階而不是半透明白。 */
+:root {
+    --aq-surface: rgb(16, 20, 22);
+    --aq-surface-solid: rgb(14, 18, 20);
+    --aq-surface-raised: rgba(255, 255, 255, 0.012);
+    --aq-surface-hover: rgba(255, 255, 255, 0.028);
+    --aq-surface-pressed: rgba(255, 255, 255, 0.05);
+    --aq-surface-inset: rgba(0, 0, 0, 0.5);
+    --aq-hairline: rgba(255, 255, 255, 0.022);
+    --aq-outline: rgba(255, 255, 255, 0.045);
+
+    --aq-text: rgb(238, 242, 240);
+    --aq-text-secondary: rgb(168, 177, 174);
+    --aq-text-tertiary: rgb(118, 127, 124);
+
+    --aq-accent: rgb(110, 220, 174);
+    --aq-accent-hover: rgb(136, 232, 192);
+    --aq-accent-ink: rgb(8, 28, 21);
+    --aq-accent-soft: rgba(110, 220, 174, 0.07);
+    --aq-accent-line: rgba(110, 220, 174, 0.3);
+
+    --aq-warm: rgb(244, 214, 140);
+    --aq-warm-soft: rgba(244, 214, 140, 0.035);
+    --aq-danger: rgb(240, 132, 116);
+    --aq-danger-soft: rgba(220, 80, 64, 0.14);
+    --aq-danger-line: rgba(240, 132, 116, 0.35);
+    --aq-warning: rgb(240, 186, 110);
+
+    --aq-radius-panel: 16px;
+    --aq-radius-card: 12px;
+    --aq-radius-control: 10px;
+    --aq-radius-pill: 18px;
+}
+
+/* 程式建立的按鈕（照片重建等沒有自己樣式表的畫面）共用的按鈕外觀。 */
+.aq-button {
+    padding: 0 12px;
+    font-size: 13px;
+    color: var(--aq-text);
+    background-color: var(--aq-surface);
+    border-width: 1px;
+    border-color: var(--aq-hairline);
+    border-radius: var(--aq-radius-control);
+    transition-duration: 0.12s;
+    transition-timing-function: ease-out;
+}
+
+.aq-button:hover {
+    background-color: rgb(36, 43, 45);
+    border-color: var(--aq-outline);
+}
+
+.aq-button:active {
+    background-color: rgb(50, 58, 60);
+    scale: 0.97 0.97;
+}
+
+.aq-button:disabled {
+    color: var(--aq-text-tertiary);
+    background-color: rgba(255, 255, 255, 0.04);
+}
+
+.aq-button-pill {
+    border-radius: var(--aq-radius-pill);
+}
+
+.aq-button-primary {
+    color: var(--aq-accent-ink);
+    -unity-font-style: bold;
+    background-color: var(--aq-accent);
+    border-color: var(--aq-accent);
+}
+
+.aq-button-primary:hover {
+    background-color: var(--aq-accent-hover);
+    border-color: var(--aq-accent-hover);
+}
+
+/* 水平滑桿：細軌道、圓形把手。捲軸內部也是滑桿，下方的捲軸規則放在後面覆寫回來。 */
+.unity-base-slider--horizontal .unity-base-slider__tracker {
+    height: 4px;
+    margin-top: -2px;
+    background-color: rgba(255, 255, 255, 0.05);
+    border-width: 0;
+    border-radius: 2px;
+}
+
+.unity-base-slider--horizontal .unity-base-slider__dragger {
+    width: 16px;
+    height: 16px;
+    margin-top: -8px;
+    background-color: var(--aq-accent);
+    border-width: 2px;
+    border-color: rgb(16, 20, 22);
+    border-radius: 8px;
+}
+
+.unity-base-slider--horizontal .unity-base-slider__dragger:hover {
+    background-color: var(--aq-accent-hover);
+}
+
+.unity-base-slider__dragger-border {
+    display: none;
+}
+
+/* 捲軸：細、無箭頭、平時低調。 */
+.unity-scroll-view > .unity-scroller--vertical {
+    width: 6px;
+    margin-left: 4px;
+    border-width: 0;
+    background-color: rgba(0, 0, 0, 0);
+}
+
+.unity-scroll-view > .unity-scroller--horizontal {
+    height: 6px;
+    border-width: 0;
+    background-color: rgba(0, 0, 0, 0);
+}
+
+.unity-scroller .unity-repeat-button {
+    display: none;
+}
+
+.unity-scroller .unity-base-slider__drag-container {
+    top: 0;
+    bottom: 0;
+    left: 0;
+    right: 0;
+}
+
+.unity-scroller > .unity-slider .unity-base-slider__tracker {
+    height: 100%;
+    margin: 0;
+    background-color: rgba(255, 255, 255, 0.008);
+    border-width: 0;
+    border-radius: 3px;
+}
+
+.unity-scroller > .unity-slider .unity-base-slider__dragger {
+    margin: 0;
+    background-color: rgba(238, 242, 240, 0.07);
+    border-width: 0;
+    border-radius: 3px;
+}
+
+.unity-scroller > .unity-slider .unity-base-slider__dragger:hover {
+    background-color: rgba(238, 242, 240, 0.16);
+}
+
+/* 輸入框與勾選框：深色內凹底、聚焦時強調色邊框。 */
+.unity-base-text-field__input {
+    padding: 4px 8px;
+    color: var(--aq-text);
+    background-color: var(--aq-surface-inset);
+    border-color: var(--aq-outline);
+    border-radius: 8px;
+}
+
+.unity-base-text-field:focus > .unity-base-text-field__input {
+    border-color: var(--aq-accent-line);
+}
+
+.unity-toggle__checkmark {
+    background-color: var(--aq-surface-inset);
+    border-color: var(--aq-outline);
+    border-radius: 5px;
+    -unity-background-image-tint-color: var(--aq-accent);
+}

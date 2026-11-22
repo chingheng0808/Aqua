@@ -430,9 +430,11 @@ namespace Aquarium.Viewing
             panel.style.right = 16;
             panel.style.top = 16;
             panel.style.width = 300;
-            panel.style.paddingLeft = panel.style.paddingRight = panel.style.paddingTop = panel.style.paddingBottom = 12;
-            panel.style.backgroundColor = new Color(14f / 255f, 20f / 255f, 22f / 255f, 0.88f);
-            panel.style.borderTopLeftRadius = panel.style.borderTopRightRadius = panel.style.borderBottomLeftRadius = panel.style.borderBottomRightRadius = 10;
+            panel.style.paddingLeft = panel.style.paddingRight = panel.style.paddingTop = panel.style.paddingBottom = 16;
+            panel.style.backgroundColor = new Color(16f / 255f, 20f / 255f, 22f / 255f, 1f);
+            panel.style.borderTopLeftRadius = panel.style.borderTopRightRadius = panel.style.borderBottomLeftRadius = panel.style.borderBottomRightRadius = 16;
+            panel.style.borderTopWidth = panel.style.borderBottomWidth = panel.style.borderLeftWidth = panel.style.borderRightWidth = 1;
+            panel.style.borderTopColor = panel.style.borderBottomColor = panel.style.borderLeftColor = panel.style.borderRightColor = new Color(1f, 1f, 1f, 0.08f);
             root.Add(panel);
 
             var title = new Label("攝影模式（K／Esc 離開、空白鍵拍照）");
@@ -446,7 +448,12 @@ namespace Aquarium.Viewing
             views.style.flexDirection = FlexDirection.Row;
             views.style.flexWrap = Wrap.Wrap;
             foreach (var (label, mode) in new[] { ("正面", ViewMode.Front), ("微距", ViewMode.Macro), ("跟拍", ViewMode.Follow), ("作品構圖", ViewMode.Portrait) })
-                views.Add(new Button(() => SetView(mode)) { text = label });
+            {
+                var view = new Button(() => SetView(mode)) { text = label };
+                view.AddToClassList("aq-button");
+                view.style.height = 28;
+                views.Add(view);
+            }
             panel.Add(views);
 
             AddSlider("視野角", 10f, 60f, FieldOfView, SetFieldOfView, "0°");
@@ -466,8 +473,16 @@ namespace Aquarium.Viewing
             var actions = new VisualElement();
             actions.style.flexDirection = FlexDirection.Row;
             actions.style.marginTop = 8;
-            actions.Add(new Button(Capture) { text = "拍照" });
-            actions.Add(new Button(Exit) { text = "離開" });
+            // 外觀由共用主題 AquariumTokens.uss 的 aq-button 提供。
+            var capture = new Button(Capture) { text = "拍照" };
+            capture.AddToClassList("aq-button");
+            capture.AddToClassList("aq-button-primary");
+            capture.style.height = 32;
+            actions.Add(capture);
+            var exit = new Button(Exit) { text = "離開" };
+            exit.AddToClassList("aq-button");
+            exit.style.height = 32;
+            actions.Add(exit);
             panel.Add(actions);
             message = new Label();
             message.style.fontSize = 12;

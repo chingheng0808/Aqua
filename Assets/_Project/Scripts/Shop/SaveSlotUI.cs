@@ -239,6 +239,7 @@ namespace Aquarium.Shop
                 load();
             }) { text = loadText };
             loadButton.AddToClassList("shop-buy");
+            loadButton.AddToClassList("shop-primary");
             loadButton.SetEnabled(!active);
             side.Add(loadButton);
             var renameButton = new Button(() => StartRename(key)) { text = "重新命名" };

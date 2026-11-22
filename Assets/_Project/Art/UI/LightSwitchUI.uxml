@@ -1,34 +1,45 @@
 <ui:UXML xmlns:ui="UnityEngine.UIElements">
-    <!-- 魚缸燈光：點缸櫃正面的開關開啟。狀態與時刻由 AquariumLightSwitch 填入。 -->
+    <!-- 魚缸燈光：點缸櫃正面的開關開啟。狀態、時刻與亮度由 AquariumLightSwitch 填入。 -->
     <Style src="LightSwitchUI.uss" />
     <ui:VisualElement name="ls-root" class="ls-root" picking-mode="Ignore">
         <ui:VisualElement name="ls-panel" class="ls-panel">
             <ui:VisualElement class="ls-header">
                 <ui:Label text="魚缸燈光" class="ls-title" />
-                <ui:Button name="ls-close" class="ls-button" text="關閉" />
+                <ui:Button name="ls-close" class="ls-button ls-close" text="關閉" />
             </ui:VisualElement>
             <ui:Label name="ls-status" class="ls-status" text="" />
+            <ui:Label text="模式" class="ls-section" />
             <ui:VisualElement class="ls-modes">
-                <ui:Button name="ls-mode-schedule" class="ls-button ls-mode" text="定時" />
-                <ui:Button name="ls-mode-on" class="ls-button ls-mode" text="常亮" />
-                <ui:Button name="ls-mode-off" class="ls-button ls-mode ls-mode-last" text="關閉" />
+                <ui:Button name="ls-mode-schedule" class="ls-mode" text="定時" />
+                <ui:Button name="ls-mode-on" class="ls-mode" text="常亮" />
+                <ui:Button name="ls-mode-off" class="ls-mode" text="關閉" />
             </ui:VisualElement>
+            <ui:VisualElement class="ls-section-row">
+                <ui:Label text="亮度" class="ls-section ls-section-grow" />
+                <ui:Label name="ls-brightness-value" class="ls-brightness-value" text="100%" />
+                <ui:Button name="ls-brightness-reset" class="ls-button ls-reset" text="重設" />
+            </ui:VisualElement>
+            <ui:Slider name="ls-brightness" low-value="0.2" high-value="2" value="1" class="ls-slider" />
             <ui:VisualElement name="ls-schedule">
-                <ui:VisualElement class="ls-row">
-                    <ui:Label text="開燈（開始漸亮）" class="ls-row-label" />
-                    <ui:Button name="ls-on-minus" class="ls-button ls-step" text="−" />
-                    <ui:Label name="ls-on-value" class="ls-time" text="05:30" />
-                    <ui:Button name="ls-on-plus" class="ls-button ls-step" text="+" />
-                </ui:VisualElement>
-                <ui:VisualElement class="ls-row">
-                    <ui:Label text="關燈（完全熄燈）" class="ls-row-label" />
-                    <ui:Button name="ls-off-minus" class="ls-button ls-step" text="−" />
-                    <ui:Label name="ls-off-value" class="ls-time" text="19:30" />
-                    <ui:Button name="ls-off-plus" class="ls-button ls-step" text="+" />
+                <ui:Label text="時段" class="ls-section" />
+                <ui:VisualElement class="ls-card">
+                    <ui:VisualElement class="ls-row">
+                        <ui:Label text="開燈（開始漸亮）" class="ls-row-label" />
+                        <ui:Button name="ls-on-minus" class="ls-button ls-step" text="−" />
+                        <ui:Label name="ls-on-value" class="ls-time" text="05:30" />
+                        <ui:Button name="ls-on-plus" class="ls-button ls-step" text="+" />
+                    </ui:VisualElement>
+                    <ui:VisualElement class="ls-divider" />
+                    <ui:VisualElement class="ls-row">
+                        <ui:Label text="關燈（完全熄燈）" class="ls-row-label" />
+                        <ui:Button name="ls-off-minus" class="ls-button ls-step" text="−" />
+                        <ui:Label name="ls-off-value" class="ls-time" text="19:30" />
+                        <ui:Button name="ls-off-plus" class="ls-button ls-step" text="+" />
+                    </ui:VisualElement>
                 </ui:VisualElement>
                 <ui:Button name="ls-moon" class="ls-button ls-moon" text="夜間月光燈：開" />
             </ui:VisualElement>
-            <ui:Label class="ls-hint" text="時刻為缸內時間（預設 60 倍速，現實 1 分鐘 = 缸內 1 小時；[ ] 調整倍速、P 暫停）。關燈時水草與藻類沒有光照。" />
+            <ui:Label class="ls-hint" text="時刻為缸內時間（預設 60 倍速，現實 1 分鐘 = 缸內 1 小時；[ ] 調整倍速、P 暫停）。亮度也影響水草與藻類的光照；關燈時兩者都沒有光照。" />
         </ui:VisualElement>
     </ui:VisualElement>
 </ui:UXML>

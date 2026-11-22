@@ -119,6 +119,7 @@ namespace Aquarium.Shop
                 var target = commission;
                 card.Claim = new Button(() => Claim(target)) { text = "領取獎勵" };
                 card.Claim.AddToClassList("shop-buy");
+                card.Claim.AddToClassList("shop-primary");
                 card.Root.Add(card.Claim);
                 list.Add(card.Root);
                 cards.Add(card);

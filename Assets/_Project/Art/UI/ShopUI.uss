@@ -1,4 +1,4 @@
-/* 商店 UI（AQ-108）。沿用造景 UI 的深色半透明面板與綠色強調色。 */
+/* 商店 UI（AQ-108）。共用 AquariumTokens.uss 的設計 token：深色毛玻璃面板、細邊框、薄荷綠強調色。 */
 .shop-root {
     position: absolute;
     left: 0;
@@ -7,23 +7,28 @@
     bottom: 0;
 }
 
-/* 右上角：造景模式按鈕（top 16）下方。 */
+/* 右上角工具列：造景模式按鈕（top 16）下方，所有入口收在同一條 Dock。 */
 .shop-hud {
     position: absolute;
     right: 16px;
-    top: 58px;
+    top: 60px;
     flex-direction: row;
     align-items: center;
+    padding: 4px;
+    background-color: var(--aq-surface);
+    border-width: 1px;
+    border-color: var(--aq-hairline);
+    border-radius: var(--aq-radius-pill);
 }
 
 .shop-money {
-    margin-right: 8px;
-    padding: 6px 12px;
+    margin: 0 6px 0 2px;
+    padding: 5px 12px;
     font-size: 14px;
     -unity-font-style: bold;
-    color: rgb(240, 222, 160);
-    background-color: rgba(20, 30, 32, 0.72);
-    border-radius: 6px;
+    color: var(--aq-warm);
+    background-color: var(--aq-warm-soft);
+    border-radius: 14px;
 }
 
 .shop-open,
@@ -32,38 +37,78 @@
 .shop-buy {
     padding: 6px 14px;
     font-size: 14px;
-    color: rgb(235, 240, 238);
-    background-color: rgba(20, 30, 32, 0.72);
+    color: var(--aq-text);
+    background-color: var(--aq-surface-raised);
     border-width: 1px;
-    border-color: rgba(255, 255, 255, 0.18);
-    border-radius: 6px;
+    border-color: var(--aq-hairline);
+    border-radius: var(--aq-radius-control);
+    transition-duration: 0.12s;
+    transition-timing-function: ease-out;
 }
 
 .shop-open:hover,
 .shop-close:hover,
 .shop-tab:hover,
 .shop-buy:hover {
-    background-color: rgba(40, 60, 62, 0.85);
+    background-color: var(--aq-surface-hover);
+    border-color: var(--aq-outline);
+}
+
+.shop-open:active,
+.shop-close:active,
+.shop-tab:active,
+.shop-buy:active {
+    background-color: var(--aq-surface-pressed);
+    scale: 0.97 0.97;
+}
+
+/* Dock 內的入口：平時透明，滑過才浮出底色。 */
+.shop-open {
+    padding: 6px 12px;
+    font-size: 13px;
+    color: var(--aq-text-secondary);
+    background-color: rgba(0, 0, 0, 0);
+    border-color: rgba(0, 0, 0, 0);
+    border-radius: 14px;
+}
+
+.shop-open:hover {
+    color: var(--aq-text);
+    background-color: var(--aq-surface-hover);
+    border-color: rgba(0, 0, 0, 0);
 }
 
 .shop-open.shop-active,
 .shop-tab.shop-active {
-    background-color: rgba(46, 110, 96, 0.9);
-    border-color: rgba(150, 230, 200, 0.6);
+    color: var(--aq-accent);
+    background-color: var(--aq-accent-soft);
+    border-color: var(--aq-accent-line);
+}
+
+/* 關閉按鈕：低調的次要按鈕。 */
+.shop-close {
+    padding: 5px 12px;
+    font-size: 13px;
+    color: var(--aq-text-secondary);
+    border-radius: 14px;
+}
+
+.shop-close:hover {
+    color: var(--aq-text);
 }
 
 .shop-panel {
     position: absolute;
     left: 50%;
-    top: 104px;
+    top: 108px;
     bottom: 64px;
     width: 760px;
     translate: -50% 0;
-    padding: 14px;
-    background-color: rgba(14, 20, 22, 0.96);
+    padding: 18px;
+    background-color: var(--aq-surface-solid);
     border-width: 1px;
-    border-color: rgba(255, 255, 255, 0.14);
-    border-radius: 10px;
+    border-color: var(--aq-hairline);
+    border-radius: var(--aq-radius-panel);
     display: none;
 }
 
@@ -74,30 +119,43 @@
 .shop-header {
     flex-direction: row;
     align-items: center;
-    margin-bottom: 10px;
+    margin-bottom: 14px;
 }
 
 .shop-title {
     flex-grow: 1;
-    font-size: 20px;
+    font-size: 21px;
     -unity-font-style: bold;
-    color: rgb(235, 240, 238);
+    color: var(--aq-text);
 }
 
 .shop-panel-money {
     margin-right: 12px;
-    font-size: 16px;
+    padding: 4px 12px;
+    font-size: 15px;
     -unity-font-style: bold;
-    color: rgb(240, 222, 160);
+    color: var(--aq-warm);
+    background-color: var(--aq-warm-soft);
+    border-radius: 14px;
 }
 
+/* 分頁：一排膠囊。 */
 .shop-tabs {
     flex-direction: row;
-    margin-bottom: 10px;
+    flex-wrap: wrap;
+    margin-bottom: 14px;
 }
 
 .shop-tab {
-    margin-right: 6px;
+    margin: 0 6px 6px 0;
+    padding: 6px 14px;
+    font-size: 13px;
+    color: var(--aq-text-secondary);
+    border-radius: 16px;
+}
+
+.shop-tab:hover {
+    color: var(--aq-text);
 }
 
 .shop-list {
@@ -108,31 +166,37 @@
     flex-direction: row;
     align-items: center;
     margin-bottom: 8px;
-    padding: 10px;
-    background-color: rgba(255, 255, 255, 0.05);
+    padding: 12px;
+    background-color: var(--aq-surface-raised);
     border-width: 1px;
-    border-color: rgba(255, 255, 255, 0.08);
-    border-radius: 8px;
+    border-color: var(--aq-hairline);
+    border-radius: var(--aq-radius-card);
+    transition-duration: 0.12s;
+}
+
+.shop-card:hover {
+    background-color: rgba(255, 255, 255, 0.02);
+    border-color: var(--aq-outline);
 }
 
 /* 沒有圖示時以分類的代表字與顏色當圖示。 */
 .shop-icon {
-    width: 56px;
-    height: 56px;
-    margin-right: 12px;
-    border-radius: 8px;
+    width: 60px;
+    height: 60px;
+    margin-right: 14px;
+    border-radius: 14px;
     -unity-text-align: middle-center;
     font-size: 22px;
     -unity-font-style: bold;
-    color: rgba(255, 255, 255, 0.9);
+    color: rgba(255, 255, 255, 0.92);
     -unity-background-scale-mode: scale-to-fit;
 }
 
-.shop-icon-livestock { background-color: rgb(40, 96, 140); }
-.shop-icon-plant { background-color: rgb(52, 120, 64); }
-.shop-icon-equipment { background-color: rgb(90, 96, 110); }
-.shop-icon-hardscape { background-color: rgb(110, 92, 72); }
-.shop-icon-consumable { background-color: rgb(140, 110, 52); }
+.shop-icon-livestock { background-color: rgb(42, 92, 120); }
+.shop-icon-plant { background-color: rgb(48, 112, 70); }
+.shop-icon-equipment { background-color: rgb(78, 84, 96); }
+.shop-icon-hardscape { background-color: rgb(110, 90, 70); }
+.shop-icon-consumable { background-color: rgb(136, 106, 54); }
 
 .shop-info {
     flex-grow: 1;
@@ -142,72 +206,92 @@
 .shop-name {
     font-size: 16px;
     -unity-font-style: bold;
-    color: rgb(235, 240, 238);
+    color: var(--aq-text);
 }
 
 .shop-description {
     font-size: 12px;
-    color: rgb(180, 196, 192);
+    color: var(--aq-text-secondary);
     white-space: normal;
-    margin-top: 2px;
+    margin-top: 3px;
 }
 
 .shop-owned {
     font-size: 12px;
-    color: rgb(150, 210, 190);
-    margin-top: 4px;
+    color: var(--aq-accent);
+    margin-top: 5px;
 }
 
 .shop-side {
     align-items: flex-end;
     min-width: 120px;
+    margin-left: 12px;
 }
 
 .shop-price {
     font-size: 16px;
     -unity-font-style: bold;
-    color: rgb(240, 222, 160);
-    margin-bottom: 6px;
+    color: var(--aq-warm);
+    margin-bottom: 8px;
+}
+
+.shop-side > .shop-buy {
+    margin: 3px 0;
+}
+
+/* 購買、讀取等主要動作：實心強調色。 */
+.shop-primary {
+    color: var(--aq-accent-ink);
+    -unity-font-style: bold;
+    background-color: var(--aq-accent);
+    border-color: var(--aq-accent);
+}
+
+.shop-primary:hover {
+    background-color: var(--aq-accent-hover);
+    border-color: var(--aq-accent-hover);
 }
 
 .shop-buy:disabled {
-    color: rgba(235, 240, 238, 0.4);
-    background-color: rgba(20, 30, 32, 0.4);
+    color: var(--aq-text-tertiary);
+    -unity-font-style: normal;
+    background-color: rgba(255, 255, 255, 0.01);
+    border-color: var(--aq-hairline);
 }
 
 .shop-remove {
-    margin-top: 4px;
     font-size: 12px;
     padding: 4px 10px;
+    color: var(--aq-text-secondary);
 }
 
 .shop-reason {
     font-size: 11px;
-    color: rgb(230, 150, 130);
-    margin-top: 4px;
+    color: var(--aq-danger);
+    margin-top: 5px;
 }
 
 .shop-message {
-    margin-top: 8px;
+    margin-top: 10px;
     font-size: 13px;
-    color: rgb(150, 230, 200);
+    color: var(--aq-accent);
 }
 
 /* 維護面板（AQ-115）：右側，不擋住缸的中央。 */
 .maint-open {
-    margin-left: 6px;
+    margin-left: 2px;
 }
 
 .maint-panel {
     position: absolute;
     right: 16px;
-    top: 104px;
-    width: 300px;
-    padding: 12px;
-    background-color: rgba(14, 20, 22, 0.92);
+    top: 108px;
+    width: 316px;
+    padding: 16px;
+    background-color: var(--aq-surface);
     border-width: 1px;
-    border-color: rgba(255, 255, 255, 0.14);
-    border-radius: 10px;
+    border-color: var(--aq-hairline);
+    border-radius: var(--aq-radius-panel);
     display: none;
 }
 
@@ -215,52 +299,55 @@
     display: flex;
 }
 
+/* 區段標題：小字、加字距、低調。 */
 .maint-section {
-    font-size: 12px;
-    color: rgb(150, 190, 180);
-    margin-top: 8px;
-    margin-bottom: 4px;
+    font-size: 11px;
+    letter-spacing: 1px;
+    -unity-font-style: bold;
+    color: var(--aq-text-tertiary);
+    margin-top: 14px;
+    margin-bottom: 6px;
 }
 
 .maint-row {
     flex-direction: row;
     align-items: center;
-    margin-bottom: 3px;
+    margin-bottom: 5px;
 }
 
 .maint-row-label {
     width: 72px;
     font-size: 12px;
-    color: rgb(225, 232, 230);
+    color: var(--aq-text-secondary);
 }
 
 .maint-bar {
     flex-grow: 1;
-    height: 8px;
+    height: 6px;
     margin-right: 8px;
-    background-color: rgba(255, 255, 255, 0.08);
-    border-radius: 4px;
+    background-color: rgba(255, 255, 255, 0.025);
+    border-radius: 3px;
 }
 
 .maint-bar-fill {
     height: 100%;
-    border-radius: 4px;
-    background-color: rgb(120, 200, 170);
+    border-radius: 3px;
+    background-color: var(--aq-accent);
 }
 
 .maint-bar-fill.maint-bad {
-    background-color: rgb(220, 150, 90);
+    background-color: var(--aq-warning);
 }
 
 .maint-row-value {
     width: 56px;
     font-size: 12px;
     -unity-text-align: middle-right;
-    color: rgb(225, 232, 230);
+    color: var(--aq-text);
 }
 
 .maint-action {
-    margin-top: 4px;
+    margin-top: 6px;
 }
 
 .maint-message {
@@ -275,27 +362,30 @@
 .settings-fps {
     margin-top: 8px;
     font-size: 13px;
-    color: rgb(225, 232, 230);
+    color: var(--aq-text-secondary);
 }
 
 .settings-hint {
     font-size: 12px;
-    color: rgb(150, 190, 180);
+    color: var(--aq-text-tertiary);
 }
 
 /* 設定面板中以程式建立的欄位（桌面動態背景、靜音）：預設主題是淺色底深色字，在深色面板上看不清楚。 */
 #settings-panel .unity-base-field__label,
 #settings-panel .unity-foldout__text {
     font-size: 12px;
-    color: rgb(225, 232, 230);
+    color: var(--aq-text);
 }
 
 #settings-panel .unity-base-field {
-    margin: 3px 0;
+    margin: 4px 0;
 }
 
 .wallpaper-settings {
-    margin-top: 10px;
+    margin-top: 12px;
+    padding-top: 8px;
+    border-top-width: 1px;
+    border-color: var(--aq-hairline);
 }
 
 .wallpaper-settings .unity-foldout__text {
@@ -304,7 +394,7 @@
 }
 
 .wallpaper-settings .unity-foldout__checkmark {
-    -unity-background-image-tint-color: rgb(150, 230, 200);
+    -unity-background-image-tint-color: var(--aq-accent);
 }
 
 .wallpaper-settings .unity-foldout__content {
@@ -315,33 +405,25 @@
     min-width: 0;
     flex-grow: 1;
     flex-shrink: 1;
+    flex-basis: 0;
     white-space: normal;
 }
 
 #settings-panel .unity-base-popup-field__input {
     min-width: 130px;
     flex-grow: 0;
-    background-color: rgba(20, 30, 32, 0.9);
-    border-color: rgba(255, 255, 255, 0.22);
-    border-radius: 4px;
+    padding: 3px 8px;
+    background-color: var(--aq-surface-inset);
+    border-color: var(--aq-outline);
+    border-radius: 8px;
 }
 
 #settings-panel .unity-base-popup-field__text {
-    color: rgb(235, 240, 238);
+    color: var(--aq-text);
 }
 
 #settings-panel .unity-base-popup-field__arrow {
-    -unity-background-image-tint-color: rgb(150, 230, 200);
-}
-
-#settings-panel .unity-toggle__checkmark {
-    background-color: rgba(20, 30, 32, 0.9);
-    border-color: rgba(255, 255, 255, 0.35);
-    -unity-background-image-tint-color: rgb(150, 230, 200);
-}
-
-.wallpaper-settings .unity-base-field__label {
-    flex-basis: 0;
+    -unity-background-image-tint-color: var(--aq-accent);
 }
 
 .wallpaper-settings .unity-toggle__input {
@@ -355,33 +437,6 @@
     padding-right: 8px;
 }
 
-#settings-scroll .unity-scroller--vertical {
-    width: 8px;
-    border-width: 0;
-    background-color: rgba(0, 0, 0, 0);
-}
-
-#settings-scroll .unity-scroller--vertical .unity-repeat-button {
-    display: none;
-}
-
-#settings-scroll .unity-scroller--vertical .unity-base-slider__tracker {
-    background-color: rgba(255, 255, 255, 0.06);
-    border-width: 0;
-    border-radius: 4px;
-}
-
-#settings-scroll .unity-scroller--vertical .unity-base-slider__dragger {
-    background-color: rgba(150, 190, 180, 0.55);
-    border-width: 0;
-    border-radius: 4px;
-}
-
-#settings-scroll .unity-scroller--vertical .unity-base-slider__drag-container {
-    top: 0;
-    bottom: 0;
-}
-
 .wallpaper-settings .unity-base-slider__input {
     min-width: 130px;
     flex-grow: 0;
@@ -391,14 +446,14 @@
     margin: 4px 0;
     font-size: 11px;
     white-space: normal;
-    color: rgb(150, 190, 180);
+    color: var(--aq-text-tertiary);
 }
 
 .wallpaper-status {
     margin-top: 6px;
     font-size: 12px;
     white-space: normal;
-    color: rgb(240, 222, 160);
+    color: var(--aq-warm);
 }
 
 .wallpaper-button {
@@ -408,24 +463,31 @@
 
 .wallpaper-apply {
     margin-top: 8px;
-    background-color: rgba(46, 110, 96, 0.9);
-    border-color: rgba(150, 230, 200, 0.6);
+    color: var(--aq-accent-ink);
+    -unity-font-style: bold;
+    background-color: var(--aq-accent);
+    border-color: var(--aq-accent);
 }
 
-/* 提示（AQ-122）：畫面上方中央，例如魚死亡。 */
+.wallpaper-apply:hover {
+    background-color: var(--aq-accent-hover);
+    border-color: var(--aq-accent-hover);
+}
+
+/* 提示（AQ-122）：畫面上方中央的膠囊，例如魚死亡。 */
 .shop-toast {
     position: absolute;
     top: 16px;
     left: 50%;
     translate: -50% 0;
-    padding: 8px 16px;
-    font-size: 15px;
+    padding: 9px 18px;
+    font-size: 14px;
     -unity-font-style: bold;
-    color: rgb(255, 226, 200);
-    background-color: rgba(70, 30, 24, 0.88);
+    color: rgb(255, 228, 214);
+    background-color: rgb(52, 24, 21);
     border-width: 1px;
-    border-color: rgba(255, 180, 140, 0.5);
-    border-radius: 8px;
+    border-color: var(--aq-danger-line);
+    border-radius: 20px;
     display: none;
 }
 
@@ -441,9 +503,9 @@
 }
 
 .maint-rating-total {
-    font-size: 18px;
+    font-size: 22px;
     -unity-font-style: bold;
-    color: rgb(240, 222, 160);
+    color: var(--aq-warm);
 }
 
 .maint-rating-reason {
@@ -451,7 +513,7 @@
     margin-bottom: 4px;
     font-size: 11px;
     white-space: normal;
-    color: rgb(150, 190, 180);
+    color: var(--aq-text-tertiary);
 }
 
 /* 維護面板固定在畫面右側上下之間，內容過長時捲動（AQ-129）；設定面板維持依內容高度。 */
@@ -468,14 +530,14 @@
 .comm-panel {
     position: absolute;
     left: 16px;
-    top: 104px;
+    top: 108px;
     bottom: 96px;
-    width: 320px;
-    padding: 12px;
-    background-color: rgba(14, 20, 22, 0.92);
+    width: 330px;
+    padding: 16px;
+    background-color: var(--aq-surface);
     border-width: 1px;
-    border-color: rgba(255, 255, 255, 0.14);
-    border-radius: 10px;
+    border-color: var(--aq-hairline);
+    border-radius: var(--aq-radius-panel);
     display: none;
 }
 
@@ -485,19 +547,20 @@
 
 .comm-card {
     margin-bottom: 8px;
-    padding: 8px;
-    background-color: rgba(255, 255, 255, 0.05);
+    padding: 10px 12px;
+    background-color: var(--aq-surface-raised);
     border-width: 1px;
-    border-color: rgba(255, 255, 255, 0.08);
-    border-radius: 8px;
+    border-color: var(--aq-hairline);
+    border-radius: var(--aq-radius-card);
 }
 
 .comm-card.comm-done {
-    border-color: rgba(150, 230, 200, 0.5);
+    background-color: var(--aq-accent-soft);
+    border-color: var(--aq-accent-line);
 }
 
 .comm-card.comm-closed {
-    opacity: 0.55;
+    opacity: 0.5;
 }
 
 .comm-title-row {
@@ -508,27 +571,27 @@
 .comm-title {
     font-size: 14px;
     -unity-font-style: bold;
-    color: rgb(235, 240, 238);
+    color: var(--aq-text);
 }
 
 .comm-reward {
     font-size: 13px;
     -unity-font-style: bold;
-    color: rgb(240, 222, 160);
+    color: var(--aq-warm);
 }
 
 .comm-text {
-    margin-top: 2px;
+    margin-top: 3px;
     font-size: 12px;
     white-space: normal;
-    color: rgb(190, 205, 200);
+    color: var(--aq-text-secondary);
 }
 
 .comm-progress {
-    margin-top: 4px;
+    margin-top: 5px;
     font-size: 12px;
     white-space: normal;
-    color: rgb(150, 230, 200);
+    color: var(--aq-accent);
 }
 
 /* 個體資訊卡（AQ-127）：畫面下方中央，時刻與狀態列上方。 */
@@ -536,13 +599,13 @@
     position: absolute;
     left: 50%;
     bottom: 96px;
-    width: 360px;
+    width: 380px;
     translate: -50% 0;
-    padding: 12px;
-    background-color: rgba(14, 20, 22, 0.92);
+    padding: 16px;
+    background-color: var(--aq-surface);
     border-width: 1px;
-    border-color: rgba(255, 255, 255, 0.14);
-    border-radius: 10px;
+    border-color: var(--aq-hairline);
+    border-radius: var(--aq-radius-panel);
     display: none;
 }
 
@@ -553,12 +616,17 @@
 .fish-card-info {
     font-size: 13px;
     white-space: normal;
-    color: rgb(215, 225, 222);
+    color: var(--aq-text-secondary);
 }
 
 .fish-card-actions {
     flex-direction: row;
-    margin-top: 8px;
+    align-items: center;
+    margin-top: 10px;
+}
+
+.fish-card-actions > .shop-buy {
+    margin-left: 6px;
 }
 
 .fish-card-button {
@@ -566,33 +634,33 @@
     margin-right: 6px;
 }
 
+.fish-card-actions > .fish-card-button {
+    margin-left: 0;
+}
+
 /* 命名（AQ-126） */
 .fish-card-species {
-    margin-top: -6px;
-    margin-bottom: 6px;
+    margin-top: -8px;
+    margin-bottom: 8px;
     font-size: 12px;
-    color: rgb(150, 190, 180);
+    color: var(--aq-text-tertiary);
 }
 
 .fish-card-rename {
     flex-direction: row;
     align-items: center;
-    margin-bottom: 6px;
+    margin-bottom: 8px;
 }
 
 .fish-card-name {
     flex-grow: 1;
-    margin-left: 0;
+    margin: 0 6px 0 0;
     font-size: 13px;
 }
 
 .fish-card-name > .unity-text-field__input,
 .fish-card-name .unity-base-text-field__input {
-    background-color: rgba(255, 255, 255, 0.08);
-    border-color: rgba(255, 255, 255, 0.25);
-    color: rgb(235, 240, 238);
     -unity-text-align: middle-left;
-    padding-left: 6px;
 }
 
 /* 相簿（AQ-130） */
@@ -606,13 +674,15 @@
     height: 80px;
     margin: 0 6px 6px 0;
     border-width: 1px;
-    border-color: rgba(255, 255, 255, 0.18);
-    border-radius: 4px;
+    border-color: var(--aq-hairline);
+    border-radius: 8px;
     -unity-background-scale-mode: scale-and-crop;
+    transition-duration: 0.12s;
 }
 
 .album-thumb:hover {
-    border-color: rgba(150, 230, 200, 0.8);
+    border-color: var(--aq-accent-line);
+    scale: 1.03 1.03;
 }
 
 .album-preview {
@@ -621,11 +691,11 @@
     top: 50%;
     width: 900px;
     translate: -50% -50%;
-    padding: 12px;
-    background-color: rgba(14, 20, 22, 0.96);
+    padding: 14px;
+    background-color: var(--aq-surface-solid);
     border-width: 1px;
-    border-color: rgba(255, 255, 255, 0.14);
-    border-radius: 10px;
+    border-color: var(--aq-hairline);
+    border-radius: var(--aq-radius-panel);
     display: none;
 }
 
@@ -635,6 +705,7 @@
 
 .album-preview-image {
     height: 490px;
+    border-radius: var(--aq-radius-card);
     -unity-background-scale-mode: scale-to-fit;
 }
 
@@ -642,38 +713,38 @@
     flex-grow: 1;
     font-size: 12px;
     white-space: normal;
-    color: rgb(190, 205, 200);
+    color: var(--aq-text-secondary);
 }
 
 /* 入缸建議（AQ-134） */
 .shop-advice {
-    margin-top: 2px;
+    margin-top: 3px;
     font-size: 12px;
-    color: rgb(150, 230, 200);
+    color: var(--aq-accent);
 }
 
 .shop-warning {
     font-size: 12px;
     white-space: normal;
-    color: rgb(240, 170, 110);
+    color: var(--aq-warning);
 }
 
 /* 音量（AQ-135） */
 .settings-volume {
-    margin: 2px 0;
+    margin: 3px 0;
 }
 
 .settings-volume > .unity-label {
     min-width: 110px;
     font-size: 12px;
-    color: rgb(210, 220, 215);
+    color: var(--aq-text-secondary);
 }
 
 /* 生物圖鑑（AQ-136） */
 .ency-unknown {
-    background-color: rgb(8, 10, 12);
+    background-color: rgb(10, 12, 14);
     color: rgb(60, 66, 70);
-    border-color: rgba(255, 255, 255, 0.08);
+    border-color: var(--aq-hairline);
 }
 
 .ency-card-unknown .shop-name,
@@ -682,15 +753,15 @@
 }
 
 .ency-stats {
-    margin-top: 2px;
+    margin-top: 3px;
     font-size: 12px;
-    color: rgb(150, 230, 200);
+    color: var(--aq-accent);
 }
 
 .ency-detail {
     font-size: 12px;
     white-space: normal;
-    color: rgb(200, 210, 205);
+    color: var(--aq-text-secondary);
 }
 
 /* 存檔槽（AQ-138） */
@@ -699,27 +770,34 @@
     margin-right: 8px;
 }
 
+.shop-header > .save-new {
+    color: var(--aq-accent);
+    background-color: var(--aq-accent-soft);
+    border-color: var(--aq-accent-line);
+}
+
 .save-active {
-    border-color: rgba(150, 230, 200, 0.7);
+    border-color: var(--aq-accent-line);
 }
 
 .save-tag {
     margin-left: 8px;
+    padding: 1px 8px;
     font-size: 11px;
-    color: rgb(150, 230, 200);
+    color: var(--aq-accent);
+    background-color: var(--aq-accent-soft);
+    border-radius: 8px;
 }
 
 .save-rename {
     min-width: 200px;
 }
 
-.save-rename > .unity-text-field__input {
-    background-color: rgb(30, 38, 40);
-    color: rgb(230, 235, 232);
-}
-
-.save-confirm {
-    background-color: rgb(140, 50, 45);
+.save-confirm,
+.save-confirm:hover {
+    color: rgb(255, 232, 226);
+    background-color: var(--aq-danger-soft);
+    border-color: var(--aq-danger-line);
 }
 
 /* Esc 暫停選單（AQ-142） */
@@ -729,7 +807,7 @@
     top: 0;
     right: 0;
     bottom: 0;
-    background-color: rgba(0, 0, 0, 0.45);
+    background-color: rgba(4, 6, 8, 0.7);
     align-items: center;
     justify-content: center;
     display: none;
@@ -740,25 +818,33 @@
 }
 
 .pause-panel {
-    width: 280px;
-    padding: 18px;
-    background-color: rgba(14, 20, 22, 0.97);
+    width: 300px;
+    padding: 22px;
+    background-color: var(--aq-surface-solid);
     border-width: 1px;
-    border-color: rgba(255, 255, 255, 0.14);
-    border-radius: 10px;
+    border-color: var(--aq-hairline);
+    border-radius: 20px;
 }
 
 .pause-title {
-    margin-bottom: 12px;
+    margin-bottom: 14px;
     -unity-text-align: middle-center;
 }
 
 .pause-button {
-    height: 36px;
+    height: 40px;
     margin: 4px 0;
+    border-radius: 12px;
 }
 
 .pause-quit {
     margin-top: 14px;
-    background-color: rgb(110, 45, 40);
+    color: rgb(255, 232, 226);
+    background-color: var(--aq-danger-soft);
+    border-color: var(--aq-danger-line);
+}
+
+.pause-quit:hover {
+    background-color: rgba(220, 80, 64, 0.24);
+    border-color: var(--aq-danger);
 }

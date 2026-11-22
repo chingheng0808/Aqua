@@ -34,8 +34,9 @@ namespace Aquarium.Lighting
         private Vector3 placedFor = new Vector3(-1f, -1f, -1f);
         private UIDocument document;
         private VisualElement panel, scheduleRows;
-        private Label status, onValue, offValue;
+        private Label status, onValue, offValue, brightnessValue;
         private Button modeSchedule, modeOn, modeOff, moon;
+        private Slider brightness;
         private float lastStatusMinute = -1f;
 
         public bool IsOpen { get; private set; }
@@ -158,6 +159,29 @@ namespace Aquarium.Lighting
             root.Q<Button>("ls-off-plus").clicked += () => Change(s => { s.offHour += Step; return s; });
             moon.clicked += () => Change(s => { s.moonlight = !s.moonlight; return s; });
             root.Q<Button>("ls-close").clicked += () => SetOpen(false);
+            // 亮度：寫入這座魚缸的燈光倍率（與照片重建共用 LampBrightness，由存檔保存）；色溫維持原值。
+            brightnessValue = root.Q<Label>("ls-brightness-value");
+            brightness = root.Q<Slider>("ls-brightness");
+            brightness?.RegisterValueChangedCallback(e => SetBrightness(e.newValue));
+            var reset = root.Q<Button>("ls-brightness-reset");
+            if (reset != null) reset.clicked += () => SetBrightness(1f);
+        }
+
+        private void SetBrightness(float value)
+        {
+            if (dayCycle == null) return;
+            // 對齊 5% 刻度，拖曳時數值不會出現 103% 這類零碎值。
+            value = Mathf.Round(Mathf.Clamp(value, 0.2f, 2f) * 20f) / 20f;
+            if (!Mathf.Approximately(value, dayCycle.LampBrightness)) dayCycle.SetLampLook(dayCycle.LampKelvin, value);
+            RefreshBrightness();
+        }
+
+        private void RefreshBrightness()
+        {
+            if (dayCycle == null) return;
+            var value = dayCycle.LampBrightness;
+            brightness?.SetValueWithoutNotify(value);
+            if (brightnessValue != null) brightnessValue.text = $"{Mathf.RoundToInt(value * 100f)}%";
         }
 
         private void Change(System.Func<LampSchedule, LampSchedule> edit)
@@ -196,6 +220,7 @@ namespace Aquarium.Lighting
             offValue.text = LampSchedule.Format(s.offHour);
             moon.text = s.moonlight ? "夜間月光燈：開" : "夜間月光燈：關";
             moon.EnableInClassList("ls-active", s.moonlight);
+            RefreshBrightness();
             var now = LampSchedule.Format(dayCycle.Hour);
             if (dayCycle.LampScale <= 0f) status.text = $"缸內 {now} · 尚未安裝燈具（請到商店的設備購買）";
             else if (s.mode == LampMode.AlwaysOn) status.text = $"缸內 {now} · 燈具常亮";
