@@ -18,13 +18,13 @@ MonoBehaviour:
     m_Value: 1
   absorption:
     m_OverrideState: 1
-    m_Value: {x: 1.6, y: 0.5, z: 0.6}
+    m_Value: {x: 0.75, y: 0.36, z: 0.55}
   density:
     m_OverrideState: 1
     m_Value: 1
   scatterColor:
     m_OverrideState: 1
-    m_Value: {r: 0.02, g: 0.07, b: 0.075, a: 1}
+    m_Value: {r: 0.03, g: 0.042, b: 0.03, a: 1}
   causticsIntensity:
     m_OverrideState: 0
     m_Value: 1
@@ -48,7 +48,7 @@ MonoBehaviour:
     m_Value: 2.5
   volumetricIntensity:
     m_OverrideState: 1
-    m_Value: 0.04
+    m_Value: 0.015
   volumetricSteps:
     m_OverrideState: 1
     m_Value: 8
@@ -61,6 +61,9 @@ MonoBehaviour:
   volumetricRippleContrast:
     m_OverrideState: 0
     m_Value: 0.7
+  volumetricBakedPattern:
+    m_OverrideState: 0
+    m_Value: 1
   volumetricRippleScale:
     m_OverrideState: 0
     m_Value: 3

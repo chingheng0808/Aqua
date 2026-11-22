@@ -24,7 +24,7 @@ namespace Aquarium.Simulation
         [SerializeField] private SuspendedParticles particles;
 
         [Header("乾淨的水（取自場景的 UnderwaterVolume）")]
-        [SerializeField] private Vector3 baseAbsorption = new Vector3(1.6f, 0.5f, 0.6f);
+        [SerializeField] private Vector3 baseAbsorption = new Vector3(0.75f, 0.36f, 0.55f);
         [Min(0f)] [SerializeField] private float baseDensity = 1f;
 
         [Header("藻類為 1 時")]

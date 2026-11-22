@@ -22,13 +22,13 @@ namespace Aquarium.Water
         public BoolParameter enable = new BoolParameter(false);
 
         [Tooltip("RGB 各自的吸收係數（1/公尺）。紅光衰減最快")]
-        public Vector3Parameter absorption = new Vector3Parameter(new Vector3(1.6f, 0.5f, 0.6f));
+        public Vector3Parameter absorption = new Vector3Parameter(new Vector3(0.75f, 0.36f, 0.55f));
 
         [Tooltip("整體濃度倍率，同時放大吸收與散射。0 = 完全清澈")]
         public MinFloatParameter density = new MinFloatParameter(1f, 0f);
 
         [Tooltip("水體本身的散射色（線性、HDR）。視線越長越趨近這個顏色")]
-        public ColorParameter scatterColor = new ColorParameter(new Color(0.02f, 0.07f, 0.075f), hdr: true, showAlpha: false, showEyeDropper: true);
+        public ColorParameter scatterColor = new ColorParameter(new Color(0.03f, 0.042f, 0.03f), hdr: true, showAlpha: false, showEyeDropper: true);
 
         [Header("焦散（AQ-28）")]
         [Tooltip("焦散強度。0 = 關閉；只影響使用 Aquarium/UnderwaterLit 等水下 shader 的物件")]
@@ -54,7 +54,7 @@ namespace Aquarium.Water
 
         [Header("體積光（AQ-34）")]
         [Tooltip("水中丁達爾光束強度。0 = 關閉")]
-        public ClampedFloatParameter volumetricIntensity = new ClampedFloatParameter(0.04f, 0f, 3f);
+        public ClampedFloatParameter volumetricIntensity = new ClampedFloatParameter(0.015f, 0f, 3f);
 
         [Tooltip("沿視線的取樣次數；低解析度渲染以節省效能")]
         public ClampedIntParameter volumetricSteps = new ClampedIntParameter(8, 4, 16);

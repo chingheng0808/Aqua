@@ -71,7 +71,7 @@ namespace Aquarium.Editor.Setup
                 school, Object.FindAnyObjectByType<Aquarium.Plants.PlantField>(), operations != null ? operations.HardscapeRoot : null);
 
             // 水色（AQ-111）：乾淨時的吸收與濃度取自場景的 UnderwaterVolume，水質乾淨時畫面與原本相同。
-            var cleanAbsorption = new Vector3(1.6f, 0.5f, 0.6f);
+            var cleanAbsorption = new Vector3(0.75f, 0.36f, 0.55f);
             var cleanDensity = 1f;
             foreach (var volume in Object.FindObjectsByType<UnityEngine.Rendering.Volume>())
                 if (volume.sharedProfile != null && volume.sharedProfile.TryGet<Aquarium.Water.UnderwaterVolume>(out var clean) &&

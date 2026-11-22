@@ -181,7 +181,7 @@ namespace Aquarium.Editor.Setup
                 ? renderer.sharedMaterial.GetColor("_EmissionColor")
                 : new Color(1.35f, 1.44f, 1.5f);
             // 水體散射色的基準：場景 Global Volume 上的 UnderwaterVolume（全亮時的值）。
-            var scatter = new Color(0.02f, 0.07f, 0.075f);
+            var scatter = new Color(0.03f, 0.042f, 0.03f);
             foreach (var volume in Object.FindObjectsByType<Volume>())
                 if (volume.sharedProfile != null && volume.sharedProfile.TryGet<Aquarium.Water.UnderwaterVolume>(out var water) && water.scatterColor.overrideState)
                     scatter = water.scatterColor.value;

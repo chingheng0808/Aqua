@@ -48,7 +48,7 @@ namespace Aquarium.Lighting
 
         [Header("水體")]
         [Tooltip("燈具全亮時的水體散射色（線性，取自場景的 UnderwaterVolume）")]
-        [ColorUsage(false, true)] [SerializeField] private Color waterScatter = new Color(0.02f, 0.07f, 0.075f);
+        [ColorUsage(false, true)] [SerializeField] private Color waterScatter = new Color(0.03f, 0.042f, 0.03f);
 
         [Header("時間")]
         [Tooltip("目前時刻（0～24 小時）")]

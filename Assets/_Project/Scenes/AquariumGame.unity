@@ -166,9 +166,9 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: Aquarium.Runtime::Aquarium.Lighting.AquariumBackdrop
   style: 0
-  bottomColor: {r: 0.8, g: 0.9, b: 1, a: 1}
-  topColor: {r: 0.22, g: 0.42, b: 0.6, a: 1}
-  brightness: 0.8
+  bottomColor: {r: 0.5, g: 0.44, b: 0.32, a: 1}
+  topColor: {r: 0.07, g: 0.07, b: 0.05, a: 1}
+  brightness: 0.5
   nightBrightness: 0.002
   dayCycle: {fileID: 1700671200}
 --- !u!23 &2066381
@@ -1271,7 +1271,7 @@ MonoBehaviour:
   quality: {fileID: 183885296}
   dayCycle: {fileID: 1700671200}
   particles: {fileID: 1813287705}
-  baseAbsorption: {x: 1.6, y: 0.5, z: 0.6}
+  baseAbsorption: {x: 0.75, y: 0.36, z: 0.55}
   baseDensity: 1
   algaeAbsorption: {x: 3.2, y: 0.7, z: 3.8}
   algaeDensity: 0.8
@@ -20885,7 +20885,7 @@ MonoBehaviour:
   - {r: 0.011645429, g: 0.015325204, b: 0.0173891, a: 1}
   - {r: 0.011645429, g: 0.015325204, b: 0.0173891, a: 1}
   roomNight: 0.12
-  waterScatter: {r: 0.01, g: 0.035, b: 0.0375, a: 0.5}
+  waterScatter: {r: 0.015, g: 0.021, b: 0.015, a: 0.5}
   hour: 10
   timeScale: 60
   paused: 0

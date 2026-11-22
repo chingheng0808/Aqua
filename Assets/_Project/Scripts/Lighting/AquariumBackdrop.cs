@@ -8,9 +8,10 @@ namespace Aquarium.Lighting
     public sealed class AquariumBackdrop : MonoBehaviour
     {
         [SerializeField] private BackdropStyle style;
-        [ColorUsage(false, true)] [SerializeField] private Color bottomColor = new Color(0.8f, 0.9f, 1f);
-        [ColorUsage(false, true)] [SerializeField] private Color topColor = new Color(0.22f, 0.42f, 0.6f);
-        [Min(0f)] [SerializeField] private float brightness = 0.8f;
+        // 中性偏暖的柔光背板：舊的淺藍白→藍漸層讓整缸偏藍白，水草的綠也被沖淡。
+        [ColorUsage(false, true)] [SerializeField] private Color bottomColor = new Color(0.5f, 0.44f, 0.32f);
+        [ColorUsage(false, true)] [SerializeField] private Color topColor = new Color(0.07f, 0.07f, 0.05f);
+        [Min(0f)] [SerializeField] private float brightness = 0.5f;
         [Range(0f, 1f)] [SerializeField] private float nightBrightness = 0.002f;
         [SerializeField] private AquariumDayCycle dayCycle;
         private MeshRenderer target;

@@ -247,7 +247,7 @@ namespace Aquarium.Editor.Setup
             temporary.Add(go);
             go.AddComponent<UnityEngine.Rendering.Volume>();
             var appearance = go.AddComponent<WaterAppearance>();
-            var baseAbsorption = new Vector3(1.6f, 0.5f, 0.6f);
+            var baseAbsorption = new Vector3(0.75f, 0.36f, 0.55f);
             appearance.Configure(null, null, null, baseAbsorption, 1f);
             const float path = 0.45f;
             Vector3 Transmit(Vector3 k, float d) => new Vector3(Mathf.Exp(-k.x * d * path), Mathf.Exp(-k.y * d * path), Mathf.Exp(-k.z * d * path));
