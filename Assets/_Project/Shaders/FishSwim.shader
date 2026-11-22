@@ -67,7 +67,7 @@ Shader "Aquarium/Fish Swim"
         _Individual2("Individual Shape (花紋寬度倍率, 魚鰭延伸, 體長倍率, 斑點種子偏移)", Vector) = (1, 0, 1, 0)
         _FinRootZ("Fin Root Z (身體後端；之後的尾鰭沿長軸延伸，由 FishMotor 依網格設定)", Float) = -100
         _FishKitDeform("Fish Kit Independent Fin Motion", Float) = 0
-        _FishKitEnvelope("Fish Kit Body Envelope", Vector) = (0.015, -0.07, 0.16, 0)
+        _FishKitEnvelope("Fish Kit Body Envelope (xyz) and Fin Trail (w)", Vector) = (0.015, -0.07, 0.16, 0)
         _FishKitFinPose("Fish Kit Fin Pose (rest, stroke, sway, fold)", Vector) = (0.08, 0.12, 0.065, 0.15)
         _FishKitStyle("Fish Kit Style (ripple, flag, eye, asymmetry)", Vector) = (0.008, 0.012, 1, 0.06)
         _FishKitSteering("Fish Kit Fin Steering", Float) = 0.14
@@ -183,7 +183,7 @@ Shader "Aquarium/Fish Swim"
                     UNITY_ACCESS_INSTANCED_PROP(PerInstance, _Phase),
                     UNITY_ACCESS_INSTANCED_PROP(PerInstance, _Amplitude),
                     _WaveLength, _HeadZ, _TailZ,
-                    UNITY_ACCESS_INSTANCED_PROP(PerInstance, _FishKitMotion), _FishKitEnvelope.xyz,
+                    UNITY_ACCESS_INSTANCED_PROP(PerInstance, _FishKitMotion), _FishKitEnvelope,
                     UNITY_ACCESS_INSTANCED_PROP(PerInstance, _FishKitFinPose),
                     UNITY_ACCESS_INSTANCED_PROP(PerInstance, _FishKitStyle), _FishKitSteering);
             else ApplyFishDeform(

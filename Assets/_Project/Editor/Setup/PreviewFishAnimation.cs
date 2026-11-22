@@ -58,7 +58,7 @@ namespace Aquarium.Editor.Setup
                     block.SetVector("_FishKitMotion", pose.Motion);
                     block.SetVector("_FishKitFinPose", pose.FinPose);
                     block.SetVector("_FishKitStyle", pose.Style);
-                    block.SetVector("_FishKitEnvelope", animation.bodyEnvelope);
+                    block.SetVector("_FishKitEnvelope", animation.ShaderEnvelope);
                     block.SetFloat("_FishKitSteering", animation.finSteering);
                     block.SetFloat("_WaveLength", animation.wavelength);
                     block.SetFloat("_Phase", pose.Phase);

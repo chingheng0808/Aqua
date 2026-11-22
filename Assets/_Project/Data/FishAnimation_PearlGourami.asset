@@ -20,6 +20,7 @@ MonoBehaviour:
   wavelength: 1
   tailFrequency: {x: 0.25, y: 1.6, z: 3.5}
   bodyAmplitude: {x: 0.08, y: 0.5, z: 0.95}
+  coastingAmplitude: 0.12
   pectoralRest: {x: 0.08, y: 0.3}
   pectoralStroke: {x: 0.12, y: 0.4}
   pectoralFrequency: {x: 1.1, y: 2}
@@ -28,6 +29,7 @@ MonoBehaviour:
   medianSway: 0.065
   finSteering: 0.14
   asymmetry: 0.06
-  fineFlutter: 0.008
+  fineFlutter: 0.022
   flagFlutter: 0.018
   eyeMotion: 1
+  finTrail: 1.2

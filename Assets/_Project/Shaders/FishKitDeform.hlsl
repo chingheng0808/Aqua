@@ -33,7 +33,7 @@ float KitBodyOffset(float t, float phase, float amplitude, float wavelength, flo
 void ApplyFishKitDeform(inout float3 p, inout float3 n, inout float4 tangent,
     float4 rig, float4 pivotData, float2 flutter,
     float phase, float amplitude, float wavelength, float head, float tail,
-    float4 motion, float3 env, float4 finPose, float4 style, float steeringGain)
+    float4 motion, float4 env, float4 finPose, float4 style, float steeringGain)
 {
     float length = max(head - tail, 1e-5);
     float part = floor(rig.x + 0.5), fw = saturate(rig.y), finH = rig.z;
@@ -78,8 +78,9 @@ void ApplyFishKitDeform(inout float3 p, inout float3 n, inout float4 tangent,
     if (root > 0.0 && part > 0.0 && part != 6.0)
     {
         // 原 kit 的細波與非同步旗狀 flutter，尾鰭不套旗狀擺動。
+        // 細波 1.6 Hz 沿鰭往後傳：原本 2.5 Hz 配上較大的幅度會像在抖，放慢後才像鰭膜在水中緩緩起伏。
         float along = (head - p.z) / length;
-        float arg = TWO_PI * (2.5 * clock - along * 2.5 - p.y / length * 1.5);
+        float arg = TWO_PI * (1.6 * clock - along * 2.5 - p.y / length * 1.5);
         float fa = length * style.x * pow(root, 1.5) * (part == 4.0 ? 0.1 : 1.0);
         float offset = fa * (sin(arg) + 0.35 * sin(1.7 * arg + 1.3));
         if (rig.w >= 0.0)
@@ -96,10 +97,18 @@ void ApplyFishKitDeform(inout float3 p, inout float3 n, inout float4 tangent,
         n = normalize(float3(n.x, n.y, n.z + slope * n.x));
         tangent.xyz = normalize(float3(tangent.x - slope * tangent.z, tangent.y, tangent.z));
     }
+    // 鰭的跟隨（次級運動）：鰭膜被水拖著，越靠鰭緣越晚跟上身體的擺動、也擺得越開，
+    // 甩尾時鰭緣慢半拍地追上去；尾鰭上下葉比中央再晚一點，擺動時微微凹成杯形。
+    // 鰭根權重為 0，與魚身的位移完全相同，接縫不會裂開。胸鰭由自己的划動控制，不套用。
+    // env.w 是魚種的跟隨強度（0 = 關閉，與原本相同）；延遲以擺尾相位計，快游時延遲的時間自然變短。
+    float trail = (part > 0.5 && part < 5.5 && part != 4.0) ? max(env.w, 0.0) * root : 0.0;
+    float cup = part == 3.0 ? abs(p.y - pivot.y) / length : 0.0;
+    float trailPhase = phase - trail * (1.1 + 1.5 * cup);
+    float trailAmplitude = amplitude * (1.0 + 0.45 * trail * root);
     float t = saturate((head - p.z) / length), stepZ = length * 0.002;
     float next = saturate((head - p.z - stepZ) / length);
-    float offset = KitBodyOffset(t, phase, amplitude, wavelength, env);
-    float slope = (KitBodyOffset(next, phase, amplitude, wavelength, env) - offset) / stepZ;
+    float offset = KitBodyOffset(t, trailPhase, trailAmplitude, wavelength, env.xyz);
+    float slope = (KitBodyOffset(next, trailPhase, trailAmplitude, wavelength, env.xyz) - offset) / stepZ;
     p.x += offset;
     float angle = atan(slope);
     n = KitRotate(n, float3(0, 1, 0), angle);

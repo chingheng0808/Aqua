@@ -79,13 +79,16 @@ namespace Aquarium.Editor.Setup
                 animationSettings.ApplyModifiedPropertiesWithoutUndo();
                 animation.wavelength = 0.72f;
                 animation.finSteering = 0.23f;
+                animation.finTrail = 0.7f;
                 SetAppearance(profile, appearance);
                 ma.PushToShader(0f, 0.003f, 0f);
                 ra.GetPropertyBlock(pa);
+                var envelope = pa.GetVector("_FishKitEnvelope");
                 Require(Mathf.Abs(pa.GetFloat("_WaveLength") - 0.72f) < 1e-5f &&
                     Mathf.Abs(pa.GetFloat("_FishKitSteering") - 0.23f) < 1e-5f &&
-                    (pa.GetVector("_FishKitEnvelope") - (Vector4)animation.bodyEnvelope).sqrMagnitude < 1e-10f,
-                    "獨立鰭動畫的波長、包絡與舵角沒有保留");
+                    ((Vector3)envelope - animation.bodyEnvelope).sqrMagnitude < 1e-10f &&
+                    Mathf.Abs(envelope.w - 0.7f) < 1e-5f,
+                    "獨立鰭動畫的波長、包絡、鰭的跟隨與舵角沒有保留");
                 var kitMaterial = ra.sharedMaterial;
                 ma.enabled = false;
                 typeof(FishMotor).GetMethod("OnDisable", BindingFlags.Instance | BindingFlags.NonPublic).Invoke(ma, null);

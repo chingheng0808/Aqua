@@ -40,8 +40,15 @@ namespace Aquarium.Fish
         [Range(0f, 0.2f)] public float asymmetry = 0.06f;
 
         [Header("鰭緣與眼球")]
-        [Range(0f, 0.05f)] public float fineFlutter = 0.008f;
+        [Range(0f, 0.05f)] public float fineFlutter = 0.02f;
         [Range(0f, 0.08f)] public float flagFlutter = 0.012f;
         [Range(0f, 2f)] public float eyeMotion = 1f;
+
+        [Header("鰭的跟隨")]
+        [Tooltip("背、臀、腹、尾鰭跟隨魚身擺動的延遲與放大：越靠鰭緣越晚、擺得越開，尾鰭上下葉再晚一點而微微凹成杯形。0 = 鰭與魚身同步（舊行為）")]
+        [Range(0f, 2f)] public float finTrail = 1f;
+
+        /// <summary>傳給 Fish Swim 的 _FishKitEnvelope：xyz 為魚身擺幅包絡，w 為鰭的跟隨強度。</summary>
+        public Vector4 ShaderEnvelope => new Vector4(bodyEnvelope.x, bodyEnvelope.y, bodyEnvelope.z, Mathf.Max(0f, finTrail));
     }
 }

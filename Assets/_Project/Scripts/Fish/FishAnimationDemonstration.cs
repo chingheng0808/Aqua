@@ -35,7 +35,7 @@ namespace Aquarium.Fish
             target.GetPropertyBlock(block);
             if (profile.Appearance != null) profile.Appearance.WriteTo(block);
             block.SetVector("_FishKitMotion", pose.Motion); block.SetVector("_FishKitFinPose", pose.FinPose);
-            block.SetVector("_FishKitStyle", pose.Style); block.SetVector("_FishKitEnvelope", profile.Animation.bodyEnvelope);
+            block.SetVector("_FishKitStyle", pose.Style); block.SetVector("_FishKitEnvelope", profile.Animation.ShaderEnvelope);
             block.SetFloat("_FishKitSteering", profile.Animation.finSteering); block.SetFloat("_WaveLength", profile.Animation.wavelength);
             block.SetFloat("_Phase", pose.Phase); block.SetFloat("_Amplitude", profile.WaveAmplitude * pose.Amplitude);
             block.SetFloat("_TurnBend", pose.Motion.w * profile.MaxTurnBend); block.SetVector("_CurrentPose", Vector4.zero);

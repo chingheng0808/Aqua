@@ -19,7 +19,8 @@ namespace Aquarium.Editor.Setup
             {
                 a.tailFrequency = new Vector3(.3f, 1.8f, 3.8f);
                 a.bodyAmplitude = new Vector3(.10f, .65f, 1.1f);
-                a.flagFlutter = .025f; a.fineFlutter = .012f; a.medianFold = new Vector2(.07f, .02f);
+                a.flagFlutter = .025f; a.fineFlutter = .03f; a.medianFold = new Vector2(.07f, .02f);
+                a.finTrail = 1.4f;
             }
             AssetDatabase.CreateAsset(a, p); return a;
         }

@@ -437,7 +437,7 @@ namespace Aquarium.Fish
                 propertyBlock.SetVector(FishKitFinPoseId, animationPose.FinPose);
                 propertyBlock.SetVector(FishKitStyleId, animationPose.Style);
                 propertyBlock.SetFloat(FishKitSteeringId, Mathf.Clamp(animationProfile.finSteering, 0f, 1f));
-                propertyBlock.SetVector(FishKitEnvelopeId, animationProfile.bodyEnvelope);
+                propertyBlock.SetVector(FishKitEnvelopeId, animationProfile.ShaderEnvelope);
                 propertyBlock.SetFloat(WaveLengthId, Mathf.Max(0.1f, animationProfile.wavelength));
                 phase = animationPose.Phase;
                 amplitude *= animationPose.Amplitude;

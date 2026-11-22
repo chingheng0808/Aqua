@@ -119,7 +119,8 @@ namespace Aquarium.Editor.Setup
                 if (pearl)
                 {
                     a.tailFrequency = new Vector3(.25f, 1.6f, 3.5f); a.bodyAmplitude = new Vector3(.08f, .5f, .95f);
-                    a.flagFlutter = .018f; a.fineFlutter = .008f; a.medianFold = new Vector2(.07f, .02f);
+                    a.flagFlutter = .018f; a.fineFlutter = .022f; a.medianFold = new Vector2(.07f, .02f);
+                    a.finTrail = 1.2f;
                     a.pectoralFrequency = new Vector2(1.1f, 2f);
                 }
                 return a;
