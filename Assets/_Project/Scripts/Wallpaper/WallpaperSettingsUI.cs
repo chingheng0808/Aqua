@@ -123,7 +123,14 @@ namespace Aquarium.Wallpaper
                 observedSettings = controller.Settings;
                 RefreshDisplays(); status.text = controller.Status;
             }
+            // 設定頁可能被移出再放回畫面：重新放回時補上訂閱並刷新狀態，避免顯示建立當下的舊狀態。
             controller.Changed += Refresh;
+            foldout.RegisterCallback<AttachToPanelEvent>(_ =>
+            {
+                controller.Changed -= Refresh;
+                controller.Changed += Refresh;
+                Refresh();
+            });
             foldout.RegisterCallback<DetachFromPanelEvent>(_ => controller.Changed -= Refresh);
         }
 
