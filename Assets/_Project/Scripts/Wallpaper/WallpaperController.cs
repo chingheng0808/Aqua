@@ -21,6 +21,10 @@ namespace Aquarium.Wallpaper
         private long revision;
         private bool ambientGranted = true;
         private bool helperStopped, sceneDirty;
+        /// <summary>每隔多久比對一次畫面；水質、燈光、時刻造成的外觀變化都由這裡補拍。</summary>
+        private const float AppearanceInterval = 60f;
+        /// <summary>缸內中央平均顏色任一通道差超過這個值才重新匯出（魚游動造成的差異遠小於此）。</summary>
+        private const float AppearanceThreshold = .04f;
         private string tapPermissionRequest;
         public bool SettingsRejected { get; private set; }
         public static bool MuteMainAmbient => instance != null && !instance.ambientGranted;
@@ -100,7 +104,11 @@ namespace Aquarium.Wallpaper
             GrantAmbient(!Settings.enabled);
         }
 
-        private void Start() { if (Settings.enabled) SceneChanged(); }
+        private void Start()
+        {
+            if (Settings.enabled) SceneChanged();
+            StartCoroutine(WatchAppearance());
+        }
         private void SceneLoaded(Scene scene, LoadSceneMode mode) { if (mode == LoadSceneMode.Single) SceneChanged(); }
 
         public void Apply(WallpaperSettings settings)
@@ -139,6 +147,26 @@ namespace Aquarium.Wallpaper
             sceneDirty = true;
             if (helperStopped || capture != null) return;
             capture = StartCoroutine(CaptureAfterChanges());
+        }
+
+        /// <summary>
+        /// 桌面是快照：水質（混濁、藻類、單寧）、燈光與時刻會慢慢改變畫面，卻不會發出造景變更。
+        /// 定期以低解析度渲染量缸內中央的平均顏色，與上次匯出時比較，明顯不同才重新匯出。
+        /// </summary>
+        private IEnumerator WatchAppearance()
+        {
+            var wait = new WaitForSecondsRealtime(AppearanceInterval);
+            while (true)
+            {
+                yield return wait;
+                if (!Settings.enabled || helperStopped || capture != null || snapshot == null || WallpaperSceneExport.Capturing) continue;
+                var last = WallpaperSceneExport.LastTankColor;
+                var camera = Camera.main;
+                if (!last.HasValue || camera == null) continue;
+                var now = WallpaperSceneExport.MeanTankColor(camera);
+                var delta = Mathf.Max(Mathf.Abs(now.r - last.Value.r), Mathf.Max(Mathf.Abs(now.g - last.Value.g), Mathf.Abs(now.b - last.Value.b)));
+                if (delta > AppearanceThreshold) SceneChanged();
+            }
         }
 
         private IEnumerator CaptureAfterChanges()
